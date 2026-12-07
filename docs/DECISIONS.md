@@ -940,3 +940,17 @@ So the test that updates an old N8 Tray install onto the native build protects n
   Their code (`migrate/`, `legacy/`) stays until R2 and R3, tested by its Rust tests only.
 - **NSIS:** a `choco install nsis` that got a 503 from chocolatey.org failed a Windows job.
   Every job now uses the composite action `.github/actions/nsis`: the NSIS on the runner image when it is already 3.11, otherwise Chocolatey retried five times with growing waits, then a check that the version is 3.11.
+
+## D55. Every release and candidate waits for the owner's approval in GitHub, and only that job can read the updater key (2026-12-07)
+
+The owner approved this on 2026-12-07, after a review found that the repository variable `STABLE_GO` (D49) could be set by anyone who can push, and that the updater key was a repository secret every workflow on every branch could read.
+The details and the owner's steps are in [RELEASE-APPROVAL.md](RELEASE-APPROVAL.md).
+
+- **The key is a secret of the GitHub environment `release`**: one required reviewer, the owner; admins cannot bypass; only the branch `main` may deploy.
+  `sign-real` in `app-release.yml` and `rc.yml` is the only job that names it, so GitHub holds that job until he clicks "Approve and deploy", and a job that does not name the environment cannot read the key.
+- **His approval is the go word**, for each stable release and each published candidate, patches included; `STABLE_GO` is gone, since a variable anyone could set was a reminder rather than a gate, and a word for one minor opened every patch of it.
+- **Candidates use the same environment**: they are signed with the key every installed copy trusts, so a reviewer-free candidate environment would hand that key to any workflow on main. The cost is one tap per candidate.
+- **Fail closed**: a real run first checks the environment's rules (`scripts/release-environment.sh`), because GitHub creates a missing environment with no rules the first time a job names it; `publish` needs `sign-real`'s success; `native/scripts/check-release.mjs` refuses, in every workflow, a job that names the key without the environment, the key named outside a job, `secrets[...]`, `toJSON(secrets)` and `secrets: inherit`.
+- **Artifacts used after the approval are kept 30 days**, as long as GitHub holds an approval.
+- **Not gated**: release-kit's Release workflow still publishes the notes-only GitHub Release, marked latest, before the click, so the feed returns 404 until he approves (installed copies see no update). Follow-up for release-kit: create it as a draft or not latest, and let App release mark it latest after the feed checks.
+- **What agents cannot do**: approve a deployment or change the environment; Claude Code's deny rules block both. His gh token can, so the rule binds through those rules and through other harnesses only as far as they carry the same rules.

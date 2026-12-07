@@ -263,7 +263,7 @@ jobs:
           name: rc-unsigned
           path: rc-unsigned/*.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30 # GitHub holds an approval up to 30 days
 
   # The only job that names the secrets, and it does not run at all unless this
   # is a real run (from main, not a dry run): a dry run's job list and messages
@@ -321,7 +321,7 @@ jobs:
           name: rc-signature
           path: rc-unsigned/*.sig
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30 # GitHub holds an approval up to 30 days
 
   # Every other run (a dry run, or any run from another branch) proves the
   # signing and the checks with a key made here, which nothing trusts: its feed
@@ -363,7 +363,7 @@ jobs:
             rc-unsigned/*.sig
             rc-unsigned/pubkey-conf.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30 # GitHub holds an approval up to 30 days
 
   # Whichever of the two signing jobs ran (the other is skipped, which is not a
   # failure); a failed or cancelled job stops the feed.
@@ -442,15 +442,15 @@ jobs:
             rc-files
             rc-feed
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30 # GitHub holds an approval up to 30 days
 
   publish:
     name: Add to the beta release
-    needs: [check, feed]
+    needs: [check, sign-real, feed]
     # A real run always skips sign-throwaway, and a skipped job anywhere up the
     # chain makes the default success() false, so name the results instead.
     # `real` is check's own verdict (not a dry run, on main), as for sign-real.
-    if: ${{ github.repository == 'n8watkins/traybay' && !cancelled() && needs.check.result == 'success' && needs.feed.result == 'success' && needs.check.outputs.real == 'true' }}
+    if: ${{ github.repository == 'n8watkins/traybay' && !cancelled() && needs.check.result == 'success' && needs.sign-real.result == 'success' && needs.feed.result == 'success' && needs.check.outputs.real == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
