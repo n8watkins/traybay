@@ -35,7 +35,6 @@ const OLD_NAME_ALLOWED = [
     section: [/^; ---- the move from N8 Tray \(removed in R3\)/, /^; ---- end of the move \(removed in R3\)/],
   },
   { path: 'native/installer/verify-installer.ps1', until: 'R3 (the move from 0.6.0)' },
-  { path: 'native/tests/bridge/', until: 'R3 (updates from installs before the rename)' },
   {
     path: '.github/workflows/ci.yml',
     until: 'R3 (the 0.6.0 release files and the bridge\'s old release), lane 5 (the Tauri app)',
