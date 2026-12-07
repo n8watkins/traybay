@@ -82,9 +82,9 @@ fn draw(png: &[u8], level: LevelName) -> Image<'static> {
     if level == LevelName::Ok {
         return finish(rgba, w, h);
     }
-    // A small dot tucked into the bottom-right corner (the tray's rounded
-    // corner leaves room), with a transparent ring around it so it reads on
-    // any taskbar color and the mark's square stays whole.
+    // A small dot in the bottom-right corner. It overlaps the tray shape's
+    // bottom-right corner, and the transparent ring around it cuts the shape
+    // there so the dot reads on any taskbar color; the square stays whole.
     let r = w as f32 * 0.15;
     let ring = w as f32 * 0.05;
     let (cx, cy) = (w as f32 - r, h as f32 - r);

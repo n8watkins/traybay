@@ -188,10 +188,21 @@ impl Shell {
             Ok(taskbar) => defer(move |s| s.set_taskbar(taskbar)),
             Err(e) => warn!("The tray icon stopped following the taskbar's colour: {e}"),
         });
+        // The icon's size follows the display scale: a layout, resolution or
+        // scale change makes Explorer ask for another size.
+        if !theme::watch_display(|| defer(|s| s.refresh_tray_size())) {
+            info!("The tray icon's size is not followed on this platform");
+        }
         match watch {
             Ok(true) => info!("The tray icon follows the taskbar's colour ({taskbar:?} now)"),
             Ok(false) => info!("The tray icon uses the art for a {taskbar:?} taskbar"),
             Err(e) => warn!("The tray icon cannot follow the taskbar's colour: {e}"),
+        }
+    }
+
+    fn refresh_tray_size(&mut self) {
+        if let Some(tray) = &mut self.tray {
+            tray.refresh_size();
         }
     }
 

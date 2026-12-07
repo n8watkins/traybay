@@ -4,6 +4,7 @@
 
 pub mod clipboard;
 pub mod contrast;
+pub mod display;
 pub mod gpu;
 pub mod job;
 pub mod locale;

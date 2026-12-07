@@ -5,7 +5,7 @@ Run from the repository root:
     python3 tools/icons/make-icons.py
 
 Needs Pillow (only to make these files; the app has no Python at run time).
-Nothing is redrawn (D30, D50); traybay-icon.png, the owner's icon, is only cut
+Nothing is redrawn (D30, D51); traybay-icon.png, the owner's icon, is only cut
 out, resized and, for the light taskbar, has one flat color swapped:
 
 - The app icon (icon.ico, icon.png, 32x32.png, 128x128.png, 128x128@2x.png and

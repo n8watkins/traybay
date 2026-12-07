@@ -324,6 +324,9 @@ pub struct Tray {
     handles: HashMap<String, Handle>,
     level: LevelName,
     taskbar: Taskbar,
+    /// The side in pixels of the art the icon shows now (the notification
+    /// area's icon size on the monitor the icon is on).
+    size: u32,
     tooltip: String,
 }
 
@@ -337,7 +340,8 @@ impl Tray {
             .with_tooltip(PRODUCT_NAME)
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false);
-        if let Some(icon) = crate::badge::tray_icon(taskbar, LevelName::Off) {
+        let size = traybay_platform::theme::tray_icon_size(None);
+        if let Some(icon) = crate::badge::tray_icon(taskbar, LevelName::Off, size) {
             builder = builder.with_icon(icon);
         }
         let icon = builder.build().map_err(|e| e.to_string())?;
@@ -348,6 +352,7 @@ impl Tray {
             handles,
             level: LevelName::Off,
             taskbar,
+            size,
             tooltip: PRODUCT_NAME.into(),
         })
     }
@@ -367,10 +372,25 @@ impl Tray {
         self.set_icon();
     }
 
+    /// Re-picks the art when the icon's size has changed: a display scale
+    /// change (100 to 150 percent, a window moved to another monitor), read
+    /// from the effective DPI of the monitor the icon is on. Without this
+    /// Explorer would stretch the old size.
+    pub fn refresh_size(&mut self) {
+        let near = self.rect().map(|r| (r.x + r.width / 2, r.y + r.height / 2));
+        let size = traybay_platform::theme::tray_icon_size(near);
+        if size == self.size {
+            return;
+        }
+        info!("The tray icon is now {size} px (was {})", self.size);
+        self.size = size;
+        self.set_icon();
+    }
+
     fn set_icon(&self) {
-        if let Err(e) = self
-            .icon
-            .set_icon(crate::badge::tray_icon(self.taskbar, self.level))
+        if let Err(e) =
+            self.icon
+                .set_icon(crate::badge::tray_icon(self.taskbar, self.level, self.size))
         {
             warn!("The tray icon could not be changed: {e}");
         }
@@ -378,6 +398,9 @@ impl Tray {
 
     /// Brings the icon, tooltip and menu in line with a snapshot.
     pub fn update(&mut self, snapshot: &HostSnapshot) {
+        // A catch-up for a scale change whose message came before Windows
+        // finished applying it.
+        self.refresh_size();
         if self.level != snapshot.level {
             self.level = snapshot.level;
             self.set_icon();

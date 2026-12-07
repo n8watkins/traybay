@@ -96,29 +96,18 @@ fn slot(taskbar: Taskbar, level: LevelName, size: usize) -> usize {
     (t * LEVELS.len() + l) * SIZES.len() + size
 }
 
-/// The icon for a taskbar, a level and a side in pixels, drawn once each.
+/// The icon for a taskbar, a level and a side in pixels, drawn on first use
+/// and then kept: only the sizes this machine asks for are ever held.
 pub fn icon(taskbar: Taskbar, level: LevelName, wanted: u32) -> &'static Rgba {
-    static ICONS: OnceLock<Vec<Rgba>> = OnceLock::new();
-    let icons = ICONS.get_or_init(|| {
-        let mut icons = vec![None; TASKBARS.len() * LEVELS.len() * SIZES.len()];
-        for t in TASKBARS {
-            for l in LEVELS {
-                for size in 0..SIZES.len() {
-                    icons[slot(t, l, size)] = Some(draw(base(t, size), l));
-                }
-            }
-        }
-        icons
-            .into_iter()
-            .map(|i| i.expect("every slot is drawn"))
-            .collect()
-    });
-    &icons[slot(taskbar, level, size_index(wanted))]
+    const SLOTS: usize = 2 * LEVELS.len() * SIZES.len();
+    static ICONS: [OnceLock<Rgba>; SLOTS] = [const { OnceLock::new() }; SLOTS];
+    let size = size_index(wanted);
+    ICONS[slot(taskbar, level, size)].get_or_init(|| draw(base(taskbar, size), level))
 }
 
-/// The icon for `tray-icon`, at the notification area's icon size now.
-pub fn tray_icon(taskbar: Taskbar, level: LevelName) -> Option<tray_icon::Icon> {
-    let image = icon(taskbar, level, traybay_platform::theme::tray_icon_size());
+/// The icon for `tray-icon` at a side in pixels (`tray_icon_size`).
+pub fn tray_icon(taskbar: Taskbar, level: LevelName, wanted: u32) -> Option<tray_icon::Icon> {
+    let image = icon(taskbar, level, wanted);
     tray_icon::Icon::from_rgba(image.pixels.clone(), image.width, image.height).ok()
 }
 
@@ -160,9 +149,9 @@ fn draw(png_bytes: &[u8], level: LevelName) -> Rgba {
     }
     let (w, h) = (image.width, image.height);
     let rgba = &mut image.pixels;
-    // A small dot tucked into the bottom-right corner (the tray's rounded
-    // corner leaves room), with a transparent ring around it so it reads on
-    // any taskbar color and the mark's square stays whole.
+    // A small dot in the bottom-right corner. It overlaps the tray shape's
+    // bottom-right corner, and the transparent ring around it cuts the shape
+    // there so the dot reads on any taskbar color; the square stays whole.
     let r = w as f32 * 0.15;
     let ring = w as f32 * 0.05;
     let (cx, cy) = (w as f32 - r, h as f32 - r);
@@ -216,6 +205,21 @@ mod tests {
         assert_eq!(size_index(17), 1);
         assert_eq!(size_index(36), 4);
         assert_eq!(size_index(500), SIZES.len() - 1);
+    }
+
+    /// A display scale change picks other art: what the tray does when the
+    /// effective DPI of its monitor changes (100, 125, 150, 200, 250, 300
+    /// percent).
+    #[test]
+    fn a_scale_change_picks_the_art_for_the_new_size() {
+        use traybay_platform::theme::icon_size_for_dpi;
+        let art = |dpi| icon(Taskbar::Dark, LevelName::Ok, icon_size_for_dpi(dpi));
+        let sides: Vec<u32> = [96, 120, 144, 192, 240, 288]
+            .into_iter()
+            .map(|dpi| art(dpi).width)
+            .collect();
+        assert_eq!(sides, [16, 20, 24, 32, 40, 48]);
+        assert_ne!(art(96), art(144));
     }
 
     #[test]
@@ -312,7 +316,10 @@ mod tests {
     fn the_tray_icon_takes_every_drawing() {
         for taskbar in TASKBARS {
             for level in LEVELS {
-                assert!(tray_icon(taskbar, level).is_some(), "{taskbar:?} {level:?}");
+                assert!(
+                    tray_icon(taskbar, level, 16).is_some(),
+                    "{taskbar:?} {level:?}"
+                );
             }
         }
     }

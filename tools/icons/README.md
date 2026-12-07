@@ -1,6 +1,6 @@
 # Icons
 
-Traybay's icons are made from the owner's Traybay icon; nothing is redrawn (D30 and D50 in `docs/DECISIONS.md`).
+Traybay's icons are made from the owner's Traybay icon; nothing is redrawn (D30 and D51 in `docs/DECISIONS.md`).
 The one source, `traybay-icon.png` (1254 x 1254, a blue tray shape holding a pale square on near-black), is only cut out, resized and, for a light taskbar, has one flat color swapped:
 
 | Output | Treatment |

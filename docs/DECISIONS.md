@@ -847,7 +847,18 @@ The owner's word: "go ahead and move the name over to tray bay now"; his rule: "
 - **From 0.6.0 too:** every 0.6.x install takes R1 straight from the stepping stone `latest.json` (section 5, "The update feed after the repo rename"), so the Bridge jobs also run from the Tauri app 0.6.0 built from its tag (`-R0Kind tauri`), once in a test home and once in the real home: Install in its window's update banner (WebDriver) takes R1 from a feed named `latest.json`, and the same checks follow, the WebView folder its window made included.
   The old copy's steps and the crash runs are R0's only.
 
-## D50. Traybay has its own icon; the light taskbar's square is recolored (2026-12-06)
+## D50. The day log keeps its last 7 days by the date in the file name (2026-12-06)
+
+On the owner's PC, 0.8.0-rc.1 installed over 0.7.0-rc.1 lost `traybay.<day of the move>.log`: Traybay's first start, the move's own lines and N8 Tray's last day carried into it.
+The cause was tracing-appender's `max_log_files(7)`, which removes the files that were created first, not the oldest days.
+The log opens the day's file before the move runs (the move logs into it), and the move then creates the five earlier days' files, so the day of the move was the oldest file by creation time and the second rollover after the move removed it.
+- **The log is `traybay_core::logging::DayLog`**, a `Write` of our own behind tracing-appender's non-blocking writer: one `traybay.<YYYY-MM-DD>.log` per UTC day, opened for appending, and at the start and at each new day the files of this name older than the last 7 days removed by the date in the name, as the history's day files are (`history::History::prune`).
+  Other files in the folder are never touched.
+- **Not reordered instead:** moving the log's start after the move would lose the move's own lines, and copying the old days with their file times would still leave the creation order to chance (the order a folder lists its files in).
+- **Tested** by `the_day_of_the_move_keeps_its_log_for_the_week` (`migrate::data`), the owner's sequence with fixed clocks, and by the Bridge jobs, which check that the day of the move's file holds Traybay's start line and N8 Tray's lines of that day under their marker.
+- The lines already lost on the owner's PC are not recoverable from Traybay's folder; N8 Tray's own file of that day is still in the old data folder until R2 removes it.
+
+## D51. Traybay has its own icon; the light taskbar's square is recolored (2026-12-06)
 
 The owner said Traybay should not use the n8builds monogram, so the app icon and the tray icon are now his own Traybay icon (`tools/icons/traybay-icon.png`: a blue tray shape holding a pale square, on near-black).
 This supersedes the three sources of D30; the rule of D30 stays: nothing is redrawn, the artwork is only cut out and resized.
@@ -861,6 +872,9 @@ This supersedes the three sources of D30; the rule of D30 stays: nothing is redr
   This is a recolor of one flat color, not a redraw.
 
 The tray art is made at each size the notification area asks for (16, 20, 24, 32, 40, 48 and 64 px), each from the full-resolution art with the mark's straight edges moved to whole pixels (a fraction of a pixel at most) so they are crisp and not a gray half-covered row, instead of one 64 px image that Windows scales down.
-The native shell asks Windows for the small icon size at the system DPI (`traybay_platform::theme::tray_icon_size`) and takes the art of the smallest size that is at least that big.
+The native shell asks Windows for the small icon size at the effective DPI of the monitor the tray icon is on (`traybay_platform::theme::tray_icon_size`, from the icon's rectangle, else the primary monitor; not the system DPI, which a per-monitor aware process keeps from sign-in) and takes the art of the smallest size that is at least that big.
+It follows a scale change: a hidden top-level window (`traybay_platform::theme::watch_display`) hears `WM_DISPLAYCHANGE`, `WM_DPICHANGED` and `WM_SETTINGCHANGE` and has the tray re-pick and set its icon when the size differs, and every snapshot update re-checks as a catch-up, so it does not depend on the window, which usually does not exist.
+The art is drawn on first use and kept per size, so a machine holds only the sizes it asks for.
 `tray.png` and `tray-light.png` stay as the 64 px images the Tauri app reads.
-The status dot is small (15 percent of the frame as its radius) and tucked into the frame's bottom-right corner, where the tray shape's rounded corner leaves room, with a transparent ring around it, so the square stays whole and the tray shape still reads at 16 px.
+The status dot is small (15 percent of the frame as its radius) and sits flush in the frame's bottom-right corner.
+It does overlap the tray shape's bottom-right corner, and its transparent ring cuts into the shape there, so the dot reads on any taskbar color; the square stays whole and the shape still reads.
