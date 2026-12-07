@@ -1,6 +1,9 @@
 # CI with release-kit lanes (docs/CI_LANES.md in release-kit): a docs-only pull
 # request runs nothing but the commit check, a kit-only update runs
-# release-kit verify, and everything else runs the checks on all three OSes.
+# release-kit verify, and everything else runs the checks. Traybay ships on
+# Windows only: Windows jobs test what ships, and the Linux jobs (Lint, Test,
+# Native, Release check) keep the non-Windows code compiling and tested, which
+# is the path agents run under WSL.
 # Branch protection requires only "CI result".
 name: CI
 
@@ -102,7 +105,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-  # Unit, schema and integration tests on every OS the tray ships on.
+  # Unit, schema and integration tests on Windows (where the tray runs) and
+  # on Linux (the non-Windows code, as agents run it under WSL).
   test:
     name: Test (${{ matrix.os }})
     needs: changes
@@ -110,7 +114,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -161,9 +165,10 @@ jobs:
             exit 1
           fi
 
-  # The window's view models and keyboard (Vitest), then every view against
-  # recorded snapshots in Chromium: pictures for review, the keyboard path
-  # and an accessibility scan (Playwright). The pictures are an artifact.
+  # The old window's view models and keyboard (Vitest), which include the
+  # check that the JSON fixtures in native/fixtures match what the app/ui
+  # generator writes, and the release scripts' tests. No browser: the old
+  # window's pictures (Playwright) are no longer made per pull request.
   ui:
     name: Window
     needs: changes
@@ -187,114 +192,11 @@ jobs:
         working-directory: app/ui
       # The release scripts' tests (the Tauri CLI they sign with is installed above).
       - run: node --test scripts/*.test.mjs
-      - name: Chromium and its Linux packages (retried, as the apt steps)
-        working-directory: app/ui
-        run: |
-          for attempt in 1 2 3 4 5; do
-            npx playwright install --with-deps chromium && exit 0
-            echo "::warning::playwright install failed (attempt $attempt of 5)"; sleep $((attempt * 15))
-          done
-          exit 1
-      - run: npm run screens
-        working-directory: app/ui
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: window-screens
-          path: app/ui/screens/
-          if-no-files-found: ignore
 
-  # The real app, built for release, on each OS: its own memory and CPU
-  # against the budgets (plan 3.6), enforced on Windows and reported
-  # elsewhere, and the real window through WebDriver on Windows and Linux
-  # (tauri-driver has no macOS support).
-  app:
-    name: App (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.checks == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Linux packages for the tray, the WebView and its WebDriver
-        if: runner.os == 'Linux'
-        # The package mirrors' DNS fails now and then: retry the whole step.
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if sudo apt-get -o Acquire::Retries=3 update --error-on=any; then
-              # WebKitWebDriver: webkitgtk-webdriver from Ubuntu 26.04, webkit2gtk-driver before.
-              driver=webkitgtk-webdriver; apt-cache show "$driver" > /dev/null 2>&1 || driver=webkit2gtk-driver
-              sudo apt-get -o Acquire::Retries=3 install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev "$driver" xvfb && exit 0
-            fi
-            echo "::warning::apt failed (attempt $attempt of 5)"; sleep $((attempt * 15))
-          done
-          exit 1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/ui/package-lock.json
-      - name: Build the window (the app embeds it)
-        run: npm ci --prefix app/ui && npm run build --prefix app/ui
-      - run: rustup toolchain install # the version in rust-toolchain.toml
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: release
-      - run: cargo build --release --locked -p n8tray -p traybay-conformance --bin n8tray --bin traybay-fake-module
-      - name: Budget (enforced on Windows)
-        shell: bash
-        run: |
-          app=target/release/n8tray; [ "$RUNNER_OS" = Windows ] && app=target/release/n8tray.exe
-          run=""; [ "$RUNNER_OS" = Linux ] && run="xvfb-run -a"
-          enforce=""; [ "$RUNNER_OS" = Windows ] && enforce="--enforce"
-          $run node scripts/tray-budget.mjs --app "$app" $enforce --out "budget-${RUNNER_OS}.json"
-      - name: WebDriver tools (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          cargo install tauri-driver --locked --version 2.1.0
-          # msedgedriver must match the WebView2 runtime exactly.
-          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-          $version = (Get-ItemProperty $key).pv
-          Write-Host "WebView2 $version"
-          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile edgedriver.zip
-          Expand-Archive edgedriver.zip -DestinationPath edgedriver
-          "NATIVE_DRIVER=$PWD\edgedriver\msedgedriver.exe" | Out-File -Append $env:GITHUB_ENV
-      - name: WebDriver tools (Linux)
-        if: runner.os == 'Linux'
-        run: cargo install tauri-driver --locked --version 2.1.0
-      - name: The real window through WebDriver
-        if: runner.os != 'macOS'
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            node app/ui/tests/e2e/webdriver.mjs --app target/release/n8tray.exe --fake target/release/traybay-fake-module.exe --native-driver "$NATIVE_DRIVER" --out screens
-          else
-            xvfb-run -a node app/ui/tests/e2e/webdriver.mjs --app target/release/n8tray --fake target/release/traybay-fake-module --out screens
-          fi
-      - name: The real window, pictured and measured (Windows)
-        if: always() && runner.os == 'Windows'
-        shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows-hub-shots.ps1 -Tray target\release\n8tray.exe -Fake target\release\traybay-fake-module.exe -Out hub-shots
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: app-${{ matrix.os }}
-          path: |
-            budget-*.json
-            screens/
-            hub-shots/
-          if-no-files-found: ignore
-
-  # The native shell (traybay-native, D33): lint, tests and a release build on
-  # each OS. It runs on Windows only for now and ships nowhere: App release
-  # builds the Tauri app alone, which the last step checks.
+  # The native shell (traybay-native, D33): lint and tests on Windows and Linux
+  # (the Linux run compiles and tests the non-Windows stubs), and on Windows a
+  # release build with its checks and the installer. App release builds the
+  # native shell alone, which the Linux run's last step checks.
   native:
     name: Native (${{ matrix.os }})
     needs: changes
@@ -302,7 +204,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -365,6 +267,7 @@ jobs:
           path: native/target/golden-diffs
           if-no-files-found: ignore
       - name: cargo build --release
+        if: runner.os == 'Windows'
         shell: bash
         run: |
           for attempt in 1 2 3; do
@@ -379,6 +282,7 @@ jobs:
       # (ui/main.slint) must not. The exe itself proves nothing: link-time
       # optimisation drops an unused gallery's text either way.
       - name: The release build carries no gallery
+        if: runner.os == 'Windows'
         shell: bash
         run: |
           newest() { ls -t "$1"/build/traybay-native-*/out/"$2" 2>/dev/null | head -1; }
@@ -548,8 +452,8 @@ jobs:
           app/ui/node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/throwaway.key"
           app/ui/node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/other.key"
       # This version and the next two patches, each a test build with its own
-      # version (the root workspace's, which the exe reports), as the Update
-      # job raises the Tauri app's. The tree is put back afterwards.
+      # version (the root workspace's, which the exe reports). The tree is put
+      # back afterwards.
       - name: Three test builds that trust the throwaway key
         shell: bash
         run: |
@@ -803,7 +707,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/exe/r1" && cp native/target/release/traybay.exe "$RUNNER_TEMP/exe/r1/"
       # Tauri downloads NSIS and its plugin from GitHub releases, which now and
       # then answers with something else: a failed download is tried again,
-      # any other failure stops at once (as in job Update).
+      # any other failure stops at once.
       - name: The Tauri app 0.6.0's installer, from its tag, trusting the throwaway key
         working-directory: bridge-tauri/app/src-tauri
         shell: bash
@@ -1054,354 +958,12 @@ jobs:
           key: release-check
       - run: npm run release:check
 
-  # The release path with a throwaway key: two NSIS installers built and signed
-  # the way the App release workflow does it (this version and the next patch),
-  # then an update end to end, as a user gets it. The older one is installed,
-  # finds the newer in a feed served from the runner, and Install in its
-  # window downloads it, verifies it, installs it and starts it again. The
-  # test builds trust the throwaway key and allow the plain-HTTP local feed
-  # (--config); the real key never reaches a pull request.
-  update:
-    name: Update (Windows)
-    needs: changes
-    if: needs.changes.outputs.checks == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/ui/package-lock.json
-      - run: npm ci --prefix app/ui
-      - run: rustup toolchain install # the version in rust-toolchain.toml
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: installer
-      - name: A throwaway updater key, trusted by the test builds only
-        shell: bash
-        run: |
-          app/ui/node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/throwaway.key"
-          node -e '
-            const fs = require("fs");
-            const pubkey = fs.readFileSync(process.argv[1], "utf8").trim();
-            fs.writeFileSync(process.argv[2], JSON.stringify({ plugins: { updater: { pubkey, dangerousInsecureTransportProtocol: true } } }));
-          ' "$RUNNER_TEMP/throwaway.key.pub" "$RUNNER_TEMP/test-config.json"
-      - name: This version's installer
-        working-directory: app/src-tauri
-        shell: bash
-        run: |
-          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
-          # Tauri downloads NSIS and its plugin from GitHub releases, which now and
-          # then answers with something else ("hash mismatch of downloaded file"):
-          # try again, from a clean copy of what it downloaded.
-          # Only a failed download is tried again; any other failure stops at once.
-          set +e # a failing pipeline must not end the step before PIPESTATUS is read
-          for attempt in 1 2 3; do
-            ../ui/node_modules/.bin/tauri build --ci --bundles nsis --config "$RUNNER_TEMP/test-config.json" 2>&1 | tee "$RUNNER_TEMP/tauri-build.log"
-            [ "${PIPESTATUS[0]}" = 0 ] && break
-            if [ "$attempt" = 3 ] || ! grep -qiE 'hash mismatch|failed to download|error sending request|timed out|connection (reset|closed)' "$RUNNER_TEMP/tauri-build.log"; then exit 1; fi
-            echo "::warning::tauri build failed on a download (attempt $attempt of 3)"; rm -rf "${LOCALAPPDATA:?}/tauri"; sleep 20
-          done
-          set -e
-          mkdir -p "$RUNNER_TEMP/old" && cp ../../target/release/bundle/nsis/*-setup.exe* "$RUNNER_TEMP/old/" && ls -la "$RUNNER_TEMP/old"
-      - name: The next patch's installer
-        working-directory: app/src-tauri
-        shell: bash
-        run: |
-          next="$(node -e '
-            const fs = require("fs");
-            const text = fs.readFileSync("../../Cargo.toml", "utf8");
-            const [, v] = text.match(/^version = "(\d+\.\d+\.\d+)"$/m);
-            const [a, b, c] = v.split(".").map(Number);
-            const next = `${a}.${b}.${c + 1}`;
-            fs.writeFileSync("../../Cargo.toml", text.replace(`version = "${v}"`, `version = "${next}"`));
-            console.log(next);
-          ')"
-          echo "NEXT=$next" >> "$GITHUB_ENV"
-          rm -rf ../../target/release/bundle/nsis
-          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
-          set +e # a failing pipeline must not end the step before PIPESTATUS is read
-          for attempt in 1 2 3; do
-            ../ui/node_modules/.bin/tauri build --ci --bundles nsis --config "$RUNNER_TEMP/test-config.json" 2>&1 | tee "$RUNNER_TEMP/tauri-build.log"
-            [ "${PIPESTATUS[0]}" = 0 ] && break
-            if [ "$attempt" = 3 ] || ! grep -qiE 'hash mismatch|failed to download|error sending request|timed out|connection (reset|closed)' "$RUNNER_TEMP/tauri-build.log"; then exit 1; fi
-            echo "::warning::tauri build failed on a download (attempt $attempt of 3)"; rm -rf "${LOCALAPPDATA:?}/tauri"; sleep 20
-          done
-          set -e
-          mkdir -p "$RUNNER_TEMP/new" && cp ../../target/release/bundle/nsis/*-setup.exe* "$RUNNER_TEMP/new/" && ls -la "$RUNNER_TEMP/new"
-      - name: WebDriver tools
-        shell: pwsh
-        run: |
-          cargo install tauri-driver --locked --version 2.1.0
-          # msedgedriver must match the WebView2 runtime exactly.
-          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-          $version = (Get-ItemProperty $key).pv
-          Write-Host "WebView2 $version"
-          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile edgedriver.zip
-          Expand-Archive edgedriver.zip -DestinationPath edgedriver
-          "NATIVE_DRIVER=$PWD\edgedriver\msedgedriver.exe" | Out-File -Append $env:GITHUB_ENV
-      - name: An update, end to end
-        shell: bash
-        run: |
-          old="$(ls "$RUNNER_TEMP"/old/*-setup.exe)"; new="$(ls "$RUNNER_TEMP"/new/*-setup.exe)"
-          node app/ui/tests/e2e/update.mjs --old "$old" --new "$new" --new-version "$NEXT" --native-driver "$NATIVE_DRIVER" --out update-shots
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: update-windows
-          path: update-shots/
-          if-no-files-found: ignore
-
-  # The macOS and Linux bundles, built the way App release will build them but
-  # with a throwaway updater key (the real key never reaches a pull request):
-  # a universal .dmg and .app.tar.gz on macOS, an AppImage and a .deb on
-  # ubuntu-22.04 (the older glibc). Each is installed and started with the fake
-  # app hosted, then an older build updates itself to a newer one (the test
-  # build's --install-update, cargo feature e2e). The bundles tested are the
-  # test builds: the real config plus the throwaway key, the plain-HTTP feed
-  # and the e2e feature. The deb's own update path (pkexec) is not exercised;
-  # the AppImage's is.
-  bundles-linux:
-    name: Bundles (Linux)
-    needs: changes
-    if: needs.changes.outputs.checks == 'true'
-    runs-on: ubuntu-22.04
-    timeout-minutes: 60
-    env:
-      APPIMAGE_EXTRACT_AND_RUN: "1" # runners have no FUSE
-      NO_STRIP: "true"
-      # A runner has no accessibility bus: without this GTK waits out D-Bus
-      # timeouts (about 25 s) on start and again on exit.
-      NO_AT_BRIDGE: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Linux packages for the tray, the WebView, the bundles and Xvfb
-        # The package mirrors' DNS fails now and then: retry the whole step.
-        run: |
-          for attempt in 1 2 3 4 5; do
-            sudo apt-get -o Acquire::Retries=3 update --error-on=any \
-              && sudo apt-get -o Acquire::Retries=3 install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf file xvfb dbus \
-              && exit 0
-            echo "::warning::apt failed (attempt $attempt of 5)"; sleep $((attempt * 15))
-          done
-          exit 1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/ui/package-lock.json
-      - run: npm ci --prefix app/ui
-      - run: rustup toolchain install # the version in rust-toolchain.toml
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: bundles-linux
-      - run: cargo build --release --locked -p traybay-conformance --bin traybay-fake-module
-      - name: A throwaway updater key, trusted by the test builds only
-        run: |
-          app/ui/node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/throwaway.key"
-          node -e '
-            const fs = require("fs");
-            const pubkey = fs.readFileSync(process.argv[1], "utf8").trim();
-            fs.writeFileSync(process.argv[2], JSON.stringify({ plugins: { updater: { pubkey, dangerousInsecureTransportProtocol: true } } }));
-          ' "$RUNNER_TEMP/throwaway.key.pub" "$RUNNER_TEMP/test-config.json"
-      - name: This version's AppImage and deb
-        shell: bash
-        run: |
-          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
-          # The bundler downloads linuxdeploy from GitHub releases, which now and
-          # then fails: only a failed download is tried again.
-          set +e
-          for attempt in 1 2 3; do
-            (cd app/src-tauri && ../ui/node_modules/.bin/tauri build --ci --bundles appimage,deb --features e2e --config "$RUNNER_TEMP/test-config.json") 2>&1 | tee "$RUNNER_TEMP/tauri-build.log"
-            [ "${PIPESTATUS[0]}" = 0 ] && break
-            if [ "$attempt" = 3 ] || ! grep -qiE 'hash mismatch|failed to download|error sending request|timed out|connection (reset|closed)' "$RUNNER_TEMP/tauri-build.log"; then exit 1; fi
-            echo "::warning::tauri build failed on a download (attempt $attempt of 3)"; sleep 20
-          done
-          set -e
-          mkdir -p "$RUNNER_TEMP/old" && cp target/release/bundle/appimage/*.AppImage* target/release/bundle/deb/*.deb "$RUNNER_TEMP/old/" && ls -la "$RUNNER_TEMP/old"
-      - name: The deb installs and starts with the fake app hosted
-        run: |
-          deb="$(ls "$RUNNER_TEMP"/old/*.deb)"
-          sudo apt-get install -y "$deb"
-          pkg="$(dpkg-deb -f "$deb" Package)"
-          dpkg -L "$pkg" | head -20
-          # The tray icon needs libayatana-appindicator at run time: the deb must say so.
-          depends="$(dpkg-deb -f "$deb" Depends)"
-          echo "Depends: $depends"
-          case "$depends" in *libayatana-appindicator3-1*) ;; *) echo "::error::the deb's Depends has no libayatana-appindicator3-1"; exit 1 ;; esac
-          dpkg-deb -f "$deb" Maintainer Section
-          dbus-run-session -- xvfb-run -a node app/ui/tests/e2e/bundle-start.mjs --exe "$(command -v n8tray)" --fake target/release/traybay-fake-module
-          sudo apt-get remove -y "$pkg"
-      - name: The AppImage installs and starts with the fake app hosted
-        run: |
-          mkdir -p "$RUNNER_TEMP/appimage" && cp "$RUNNER_TEMP"/old/*.AppImage "$RUNNER_TEMP/appimage/n8tray.AppImage" && chmod +x "$RUNNER_TEMP/appimage/n8tray.AppImage"
-          dbus-run-session -- xvfb-run -a node app/ui/tests/e2e/bundle-start.mjs --exe "$RUNNER_TEMP/appimage/n8tray.AppImage" --fake target/release/traybay-fake-module
-      - name: The next patch's AppImage
-        shell: bash
-        run: |
-          next="$(node -e '
-            const fs = require("fs");
-            const text = fs.readFileSync("Cargo.toml", "utf8");
-            const [, v] = text.match(/^version = "(\d+\.\d+\.\d+)"$/m);
-            const [a, b, c] = v.split(".").map(Number);
-            const next = `${a}.${b}.${c + 1}`;
-            fs.writeFileSync("Cargo.toml", text.replace(`version = "${v}"`, `version = "${next}"`));
-            console.log(next);
-          ')"
-          echo "NEXT=$next" >> "$GITHUB_ENV"
-          rm -rf target/release/bundle
-          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
-          set +e
-          for attempt in 1 2 3; do
-            (cd app/src-tauri && ../ui/node_modules/.bin/tauri build --ci --bundles appimage --features e2e --config "$RUNNER_TEMP/test-config.json") 2>&1 | tee "$RUNNER_TEMP/tauri-build.log"
-            [ "${PIPESTATUS[0]}" = 0 ] && break
-            if [ "$attempt" = 3 ] || ! grep -qiE 'hash mismatch|failed to download|error sending request|timed out|connection (reset|closed)' "$RUNNER_TEMP/tauri-build.log"; then exit 1; fi
-            echo "::warning::tauri build failed on a download (attempt $attempt of 3)"; sleep 20
-          done
-          set -e
-          mkdir -p "$RUNNER_TEMP/new" && cp target/release/bundle/appimage/*.AppImage* "$RUNNER_TEMP/new/" && ls -la "$RUNNER_TEMP/new"
-      - name: An update through the AppImage, end to end
-        run: |
-          new="$(ls "$RUNNER_TEMP"/new/*.AppImage)"
-          mkdir -p "$RUNNER_TEMP/installed" && cp "$RUNNER_TEMP"/old/*.AppImage "$RUNNER_TEMP/installed/n8tray.AppImage" && chmod +x "$RUNNER_TEMP/installed/n8tray.AppImage"
-          dbus-run-session -- xvfb-run -a node app/ui/tests/e2e/update-unix.mjs --exe "$RUNNER_TEMP/installed/n8tray.AppImage" --installed "$RUNNER_TEMP/installed/n8tray.AppImage" \
-            --payload "$new" --sig "$new.sig" --platform linux-x86_64-appimage --new-version "$NEXT" --fake target/release/traybay-fake-module
-      - name: Bundle sizes
-        if: always()
-        run: |
-          {
-            echo "### Linux bundles (test builds)"
-            echo "Built with a throwaway updater key and the test-only e2e feature: they cannot update from, or to, a real release."
-            for f in "$RUNNER_TEMP"/old/*.AppImage "$RUNNER_TEMP"/old/*.deb; do
-              stat -c '%s %n' "$f" | awk '{size=$1; $1=""; sub(/^ /, ""); n=split($0, p, "/"); printf "- %s: %.1f MiB\n", p[n], size/1048576}'
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bundles-linux-test-build
-          path: |
-            ${{ runner.temp }}/old/*.AppImage
-            ${{ runner.temp }}/old/*.deb
-          retention-days: 7
-          if-no-files-found: ignore
-
-  bundles-macos:
-    name: Bundles (macOS)
-    needs: changes
-    if: needs.changes.outputs.checks == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/ui/package-lock.json
-      - run: npm ci --prefix app/ui
-      - run: rustup toolchain install # the version in rust-toolchain.toml
-      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: bundles-macos
-      - run: cargo build --release --locked -p traybay-conformance --bin traybay-fake-module
-      - name: A throwaway updater key, trusted by the test builds only
-        run: |
-          app/ui/node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/throwaway.key"
-          node -e '
-            const fs = require("fs");
-            const pubkey = fs.readFileSync(process.argv[1], "utf8").trim();
-            fs.writeFileSync(process.argv[2], JSON.stringify({ plugins: { updater: { pubkey, dangerousInsecureTransportProtocol: true } } }));
-          ' "$RUNNER_TEMP/throwaway.key.pub" "$RUNNER_TEMP/test-config.json"
-      - name: This version's universal dmg and .app.tar.gz
-        run: |
-          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
-          (cd app/src-tauri && ../ui/node_modules/.bin/tauri build --ci --target universal-apple-darwin --bundles app,dmg --features e2e --config "$RUNNER_TEMP/test-config.json")
-          bundle=target/universal-apple-darwin/release/bundle
-          mkdir -p "$RUNNER_TEMP/old" && cp "$bundle"/dmg/*.dmg "$bundle"/macos/*.app.tar.gz* "$RUNNER_TEMP/old/" && ls -la "$RUNNER_TEMP/old"
-      - name: The dmg's app is a universal accessory app, and it starts with the fake app hosted
-        run: |
-          dmg="$(ls "$RUNNER_TEMP"/old/*.dmg)"
-          mount="$RUNNER_TEMP/dmg-mount"; mkdir -p "$mount" "$RUNNER_TEMP/dmg-app"
-          # hdiutil attach fails now and then on a busy runner ("resource busy"): try again.
-          for attempt in 1 2 3 4 5; do
-            hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount" && break
-            [ "$attempt" = 5 ] && { echo "::error::hdiutil could not attach $dmg"; exit 1; }
-            echo "::warning::hdiutil attach failed (attempt $attempt of 5)"; sleep $((attempt * 5))
-          done
-          cp -R "$mount"/*.app "$RUNNER_TEMP/dmg-app/"
-          hdiutil detach "$mount"
-          app="$(ls -d "$RUNNER_TEMP"/dmg-app/*.app)"
-          plist="$app/Contents/Info.plist"
-          exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
-          lsui="$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$plist")"
-          archs="$(lipo -archs "$exe")"
-          echo "LSUIElement=$lsui archs=$archs"
-          [ "$lsui" = true ] || { echo "::error::LSUIElement is '$lsui', not true"; exit 1; }
-          case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::not universal: $archs"; exit 1 ;; esac
-          codesign --verify --verbose=2 "$app"
-          node app/ui/tests/e2e/bundle-start.mjs --exe "$exe" --fake target/release/traybay-fake-module
-      - name: The next patch's .app.tar.gz
-        run: |
-          next="$(node -e '
-            const fs = require("fs");
-            const text = fs.readFileSync("Cargo.toml", "utf8");
-            const [, v] = text.match(/^version = "(\d+\.\d+\.\d+)"$/m);
-            const [a, b, c] = v.split(".").map(Number);
-            const next = `${a}.${b}.${c + 1}`;
-            fs.writeFileSync("Cargo.toml", text.replace(`version = "${v}"`, `version = "${next}"`));
-            console.log(next);
-          ')"
-          echo "NEXT=$next" >> "$GITHUB_ENV"
-          rm -rf target/universal-apple-darwin/release/bundle
-          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
-          (cd app/src-tauri && ../ui/node_modules/.bin/tauri build --ci --target universal-apple-darwin --bundles app --features e2e --config "$RUNNER_TEMP/test-config.json")
-          mkdir -p "$RUNNER_TEMP/new" && cp target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz* "$RUNNER_TEMP/new/" && ls -la "$RUNNER_TEMP/new"
-      - name: An update by replacing the .app, end to end
-        run: |
-          new="$(ls "$RUNNER_TEMP"/new/*.app.tar.gz)"
-          mkdir -p "$RUNNER_TEMP/installed" && tar -xzf "$(ls "$RUNNER_TEMP"/old/*.app.tar.gz)" -C "$RUNNER_TEMP/installed"
-          app="$(ls -d "$RUNNER_TEMP"/installed/*.app)"
-          exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
-          # The updater's platform is the one this runner's slice reports.
-          platform="darwin-$(uname -m | sed 's/arm64/aarch64/')"
-          node app/ui/tests/e2e/update-unix.mjs --exe "$exe" --installed "$app" \
-            --payload "$new" --sig "$new.sig" --platform "$platform" --new-version "$NEXT" --fake target/release/traybay-fake-module
-      - name: Bundle sizes
-        if: always()
-        run: |
-          {
-            echo "### macOS bundles (test builds)"
-            echo "Built with a throwaway updater key and the test-only e2e feature: they cannot update from, or to, a real release."
-            for f in "$RUNNER_TEMP"/old/*.dmg "$RUNNER_TEMP"/old/*.app.tar.gz; do
-              stat -f '%z %N' "$f" | awk '{size=$1; $1=""; sub(/^ /, ""); n=split($0, p, "/"); printf "- %s: %.1f MiB\n", p[n], size/1048576}'
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bundles-macos-test-build
-          path: |
-            ${{ runner.temp }}/old/*.dmg
-            ${{ runner.temp }}/old/*.app.tar.gz
-          retention-days: 7
-          if-no-files-found: ignore
-
   # The only required check: passes when every job above passed or was
   # skipped on purpose by its lane.
   result:
     name: CI result
     if: always()
-    needs: [changes, kit, lint, lint-windows, test, ui, app, native, native-e2e, native-update, bridge-scope, bridge-build, bridge-test-home, bridge-real-home, bridge, update, bundles-linux, bundles-macos, release-check]
+    needs: [changes, kit, lint, lint-windows, test, ui, native, native-e2e, native-update, bridge-scope, bridge-build, bridge-test-home, bridge-real-home, bridge, release-check]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

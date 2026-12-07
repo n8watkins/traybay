@@ -49,8 +49,6 @@ const OLD_NAME_ALLOWED = [
       // The Tauri app's crate, exe and bundles (lane 5).
       /(-p|--bin) n8tray\b/g,
       /target[\\/]release[\\/]n8tray(\.exe)?\b/g,
-      /command -v n8tray\b/g,
-      /\bn8tray\.AppImage\b/g,
     ],
   },
   // The Tauri app, kept as it was until it is deleted (D46), and the places

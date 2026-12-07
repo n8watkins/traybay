@@ -16,7 +16,7 @@ Traybay is a public repo: everything here is readable by anyone, so never commit
 - Never use the em dash; write a plain "-". `npm run lint` checks it.
 - Long Markdown: one sentence per line.
 - Checks before a pull request: `npm run lint` and `npm test` (they run `cargo fmt --check`, `cargo clippy -D warnings`, the text check and every test).
-- CI runs on GitHub-hosted runners (Linux, Windows, macOS); never on a self-hosted machine.
+- CI runs on GitHub-hosted runners (Windows, which ships, and Linux, where agents run the tests under WSL; Traybay has no macOS build); never on a self-hosted machine.
 - Squash-merge pull requests once CI is green; the pull request title becomes the commit message, so it must be a Conventional Commit.
 
 <!-- release-kit -->
