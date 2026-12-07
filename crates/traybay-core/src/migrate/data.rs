@@ -876,6 +876,66 @@ mod tests {
         );
     }
 
+    /// The owner's PC (0.7.0-rc.1 to 0.8.0-rc.1): the log opens the day's
+    /// file before the move copies the earlier days, so that file is the
+    /// oldest by creation time. Two days later the log's clean-up removed it
+    /// with tracing-appender's `max_log_files`, and with it Traybay's first
+    /// start, the move's own lines and N8 Tray's last day. The day log keeps
+    /// the last 7 days by the date in the name.
+    #[test]
+    fn the_day_of_the_move_keeps_its_log_for_the_week() {
+        use crate::logging::{DayLog, LOG_KEEP_DAYS, LOG_PREFIX};
+        let h = homes();
+        for day in ["11-30", "12-02", "12-03", "12-04", "12-05"] {
+            std::fs::write(
+                h.old.base.join(format!("logs/n8tray.2026-{day}.log")),
+                format!("N8 Tray on {day}\n"),
+            )
+            .unwrap();
+        }
+        let at = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+        // native/src/main.rs: the log starts, then the move runs.
+        let mut log = DayLog::open_at(
+            &h.folders.logs,
+            LOG_PREFIX,
+            LOG_KEEP_DAYS,
+            at("2026-12-05T03:23:39Z"),
+        )
+        .unwrap();
+        log.write_at(at("2026-12-05T03:23:39Z"), b"Traybay starts\n")
+            .unwrap();
+        assert_eq!(
+            run(&h.old, &h.folders, &mut |_| true),
+            Outcome::Migrated { restart: vec![] }
+        );
+        // The process runs on for days.
+        for day in ["2026-12-06", "2026-12-07", "2026-12-08"] {
+            log.write_at(at(&format!("{day}T01:00:00Z")), b"later\n")
+                .unwrap();
+        }
+        let moved = std::fs::read_to_string(h.folders.logs.join("traybay.2026-12-05.log"))
+            .expect("the day of the move is kept");
+        assert!(moved.starts_with("Traybay starts\n"), "{moved}");
+        assert!(
+            moved.contains(
+                "--- N8 Tray's log, moved from n8tray.2026-12-05.log ---\nN8 Tray on 12-05\n"
+            ),
+            "{moved}"
+        );
+        // The last 7 days by name: 12-02 to 12-08.
+        assert!(!h.folders.logs.join("traybay.2026-11-30.log").exists());
+        assert!(!h.folders.logs.join("traybay.2026-12-01.log").exists());
+        for day in 2..=8 {
+            assert!(
+                h.folders
+                    .logs
+                    .join(format!("traybay.2026-12-0{day}.log"))
+                    .is_file(),
+                "12-0{day}"
+            );
+        }
+    }
+
     #[test]
     fn no_old_folder_is_nothing_to_do() {
         let dir = tempfile::tempdir().unwrap();
