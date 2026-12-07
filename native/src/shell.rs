@@ -1,6 +1,6 @@
 //! One shell on the UI thread: the host's handle and latest snapshot, the
 //! tray icon and the window. Everything that happens elsewhere (host
-//! events, the taskbar's colour, tray and menu clicks, requests from a later
+//! events, the taskbar's color, tray and menu clicks, requests from a later
 //! copy) is posted to the UI thread with `slint::invoke_from_event_loop`
 //! and handled here, one at a time.
 #![forbid(unsafe_code)]
@@ -186,7 +186,7 @@ impl Shell {
         let taskbar = self.taskbar;
         let watch = theme::watch_taskbar(|report| match report {
             Ok(taskbar) => defer(move |s| s.set_taskbar(taskbar)),
-            Err(e) => warn!("The tray icon stopped following the taskbar's colour: {e}"),
+            Err(e) => warn!("The tray icon stopped following the taskbar's color: {e}"),
         });
         // The icon's size follows the display scale: a layout, resolution or
         // scale change makes Explorer ask for another size.
@@ -194,9 +194,9 @@ impl Shell {
             info!("The tray icon's size is not followed on this platform");
         }
         match watch {
-            Ok(true) => info!("The tray icon follows the taskbar's colour ({taskbar:?} now)"),
+            Ok(true) => info!("The tray icon follows the taskbar's color ({taskbar:?} now)"),
             Ok(false) => info!("The tray icon uses the art for a {taskbar:?} taskbar"),
-            Err(e) => warn!("The tray icon cannot follow the taskbar's colour: {e}"),
+            Err(e) => warn!("The tray icon cannot follow the taskbar's color: {e}"),
         }
     }
 
