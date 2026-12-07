@@ -846,3 +846,21 @@ The owner's word: "go ahead and move the name over to tray bay now"; his rule: "
 - **The Bridge jobs' runs from before the rename are gone:** the rollback to the Tauri app and the by-hand 0.6.0 run no longer apply after the rename (a rollback after R1 is a Traybay fix release, section 5), and safe mode is tested by job Native update.
 - **From 0.6.0 too:** every 0.6.x install takes R1 straight from the stepping stone `latest.json` (section 5, "The update feed after the repo rename"), so the Bridge jobs also run from the Tauri app 0.6.0 built from its tag (`-R0Kind tauri`), once in a test home and once in the real home: Install in its window's update banner (WebDriver) takes R1 from a feed named `latest.json`, and the same checks follow, the WebView folder its window made included.
   The old copy's steps and the crash runs are R0's only.
+
+## D50. Traybay has its own icon; the light taskbar's square is recolored (2026-12-06)
+
+The owner said Traybay should not use the n8builds monogram, so the app icon and the tray icon are now his own Traybay icon (`tools/icons/traybay-icon.png`: a blue tray shape holding a pale square, on near-black).
+This supersedes the three sources of D30; the rule of D30 stays: nothing is redrawn, the artwork is only cut out and resized.
+`tools/icons/make-icons.py` makes every file from the one source:
+
+- The app icon (every `icon.ico` entry from 16 to 256 px, `icon.png`, `32x32.png`, `128x128.png`, `128x128@2x.png` and Traybay's own icon in the hub) is the mark on the source's own near-black, cropped so the mark fills 70 percent of the tile's width, with rounded corners made transparent.
+- The tray on a dark taskbar is the mark alone, cropped to its width, with the near-black keyed out to transparent.
+  The art is two flat colors over near-black, so alpha follows the pixel's brightness and each part keeps its own flat color, which leaves no dark fringe.
+- The tray on a light taskbar has the same shapes.
+  The pale square would vanish on a light taskbar, so only the square is recolored to a dark navy (`#1b2b54`) and the blue tray shape is kept.
+  This is a recolor of one flat color, not a redraw.
+
+The tray art is made at each size the notification area asks for (16, 20, 24, 32, 40, 48 and 64 px), each from the full-resolution art with the mark's straight edges moved to whole pixels (a fraction of a pixel at most) so they are crisp and not a gray half-covered row, instead of one 64 px image that Windows scales down.
+The native shell asks Windows for the small icon size at the system DPI (`traybay_platform::theme::tray_icon_size`) and takes the art of the smallest size that is at least that big.
+`tray.png` and `tray-light.png` stay as the 64 px images the Tauri app reads.
+The status dot is small (15 percent of the frame as its radius) and tucked into the frame's bottom-right corner, where the tray shape's rounded corner leaves room, with a transparent ring around it, so the square stays whole and the tray shape still reads at 16 px.

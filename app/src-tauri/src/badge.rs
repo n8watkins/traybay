@@ -1,5 +1,5 @@
 //! The tray icon for the overall level, in the art for the taskbar's colour:
-//! the logo alone when healthy, and a dot on it otherwise: amber, red or grey.
+//! the mark alone when healthy, and a dot on it otherwise: amber, red or grey.
 
 use std::sync::OnceLock;
 
@@ -7,9 +7,9 @@ use tauri::image::Image;
 use traybay_core::model::LevelName;
 use traybay_platform::theme::Taskbar;
 
-/// The n8builds logo (white n, blue 8), for a dark taskbar.
+/// The Traybay mark (pale square, blue tray), for a dark taskbar.
 const DARK: &[u8] = include_bytes!("../icons/tray.png");
-/// The cyan and navy monogram, for a light taskbar.
+/// The same mark with a navy square, for a light taskbar.
 const LIGHT: &[u8] = include_bytes!("../icons/tray-light.png");
 
 /// Every level and every taskbar; `slot` places each pair in the cache.
@@ -77,16 +77,17 @@ fn draw(png: &[u8], level: LevelName) -> Image<'static> {
     let base = Image::from_bytes(png).expect("the tray icon is a valid PNG");
     let (w, h) = (base.width(), base.height());
     let mut rgba = base.rgba().to_vec();
-    // Healthy shows the logo alone: the dot appears only when something needs
+    // Healthy shows the mark alone: the dot appears only when something needs
     // a look (D30), so the mark is not half covered all day.
     if level == LevelName::Ok {
         return finish(rgba, w, h);
     }
-    // A dot in the bottom-right corner with a transparent ring around it,
-    // so it reads on any taskbar color.
-    let r = w as f32 * 0.24;
-    let ring = w as f32 * 0.07;
-    let (cx, cy) = (w as f32 - r - 1.0, h as f32 - r - 1.0);
+    // A small dot tucked into the bottom-right corner (the tray's rounded
+    // corner leaves room), with a transparent ring around it so it reads on
+    // any taskbar color and the mark's square stays whole.
+    let r = w as f32 * 0.15;
+    let ring = w as f32 * 0.05;
+    let (cx, cy) = (w as f32 - r, h as f32 - r);
     let [cr, cg, cb] = color(level);
     for y in 0..h {
         for x in 0..w {
@@ -146,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn healthy_is_the_logo_alone_and_trouble_has_a_dot() {
+    fn healthy_is_the_mark_alone_and_trouble_has_a_dot() {
         for taskbar in TASKBARS {
             let plain = Image::from_bytes(base(taskbar)).unwrap();
             assert_eq!(

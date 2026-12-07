@@ -47,6 +47,24 @@ pub fn taskbar() -> Option<Taskbar> {
     }
 }
 
+/// The side in pixels of the notification-area icon (16 at 100 percent
+/// scaling, 20, 24, 32, 40, 48 at 125 to 300), so the tray can hand Windows
+/// art made at that size instead of one it scales. 16 where the platform
+/// cannot say.
+pub fn tray_icon_size() -> u32 {
+    #[cfg(windows)]
+    {
+        match crate::win::theme::small_icon_size() {
+            0 => 16,
+            size => size,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        16
+    }
+}
+
 /// Watches the taskbar's colour from a thread of its own, until the process
 /// ends. `report` gets the colour once the watch is armed (so a change since
 /// [`taskbar`] was read is not lost), then each change, and a last `Err` if

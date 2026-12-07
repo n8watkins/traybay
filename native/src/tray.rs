@@ -529,16 +529,16 @@ mod tests {
     }
 
     /// Low system memory is pushed to apps as pressure, but Traybay's own
-    /// level stays the apps': healthy apps keep the plain logo, no dot (D34).
+    /// level stays the apps': healthy apps keep the plain mark, no dot (D34).
     #[test]
     fn memory_pressure_puts_no_dot_on_the_icon() {
         let mut s = fixture("healthy");
         s.pressure = LevelName::Problem;
         assert_eq!(s.level, LevelName::Ok);
         for taskbar in [Taskbar::Dark, Taskbar::Light] {
-            let drawn = crate::badge::icon(taskbar, s.level);
-            assert_eq!(drawn, crate::badge::icon(taskbar, LevelName::Ok));
-            assert_ne!(drawn, crate::badge::icon(taskbar, LevelName::Attention));
+            let drawn = crate::badge::icon(taskbar, s.level, 16);
+            assert_eq!(drawn, crate::badge::icon(taskbar, LevelName::Ok, 16));
+            assert_ne!(drawn, crate::badge::icon(taskbar, LevelName::Attention, 16));
         }
     }
 
