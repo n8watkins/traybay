@@ -2,7 +2,7 @@
   "name": "traybay",
   "version": "0.8.0",
   "private": true,
-  "description": "Traybay: one tray for Windows, macOS and Linux that hosts independent local apps through an open contract.",
+  "description": "Traybay: one tray for Windows that hosts independent local apps through an open contract.",
   "license": "MIT",
   "repository": {
     "type": "git",
