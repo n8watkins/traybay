@@ -581,6 +581,20 @@ function Check-Renamed($stage) {
   if ($h -notmatch ",traybay,5\.0," -or $h -notmatch ",fake2,7\.0," -or $h -match ",n8tray,") { Fail "$stage the moved history $history is: $h" }
   $r.history = "$($script:historyDay).csv moved, the host's rows under traybay"
   if ((New-Log) -notmatch "N8 Tray $([regex]::Escape($R0Version)) started") { Fail "$stage N8 Tray's log was not carried over into $newHome\logs" }
+  # The day of the move (UTC, as the file names): one file with Traybay's
+  # start and N8 Tray's lines of that day under their marker. On 0.8.0-rc.1
+  # the log's clean-up went by creation time and removed this file two days
+  # later, as the oldest (traybay_core::logging::DayLog).
+  $moveDay = ([datetime]$j.started).ToUniversalTime().ToString("yyyy-MM-dd")
+  $dayFile = Join-Path $newHome "logs\traybay.$moveDay.log"
+  $dayText = Wait-Until { if (Test-Path -LiteralPath $dayFile) { $t = Get-Content -Raw -LiteralPath $dayFile; if ($t -match "Traybay $([regex]::Escape($R1Version)) started \(native shell") { $t } } } 60 "$stage $dayFile holds Traybay's start line"
+  $oldDay = Join-Path $oldHome "logs\n8tray.$moveDay.log"
+  if (Test-Path -LiteralPath $oldDay) {
+    $firstOld = @(Get-Content -LiteralPath $oldDay | Where-Object { $_ })[0]
+    $carried = "--- N8 Tray's log, moved from n8tray.$moveDay.log ---`n$firstOld"
+    if (($dayText -replace "`r", "").IndexOf($carried) -lt 0) { Fail "$stage $dayFile does not hold N8 Tray's lines of $moveDay under their marker" }
+  }
+  $r.dayLog = "traybay.$moveDay.log holds Traybay's start$(if (Test-Path -LiteralPath $oldDay) { " and N8 Tray's lines of that day" })"
   if (-not (Test-Path -LiteralPath (Join-Path $oldHome "settings.json")) -or -not (Test-Path -LiteralPath (Join-Path $oldHome "modules\fake2.json"))) { Fail "$stage the old folder lost its originals or the contract 2 manifests" }
 
   # The apps: contract 2 through the bridge, contract 3 natively.

@@ -857,3 +857,13 @@ The owner's word: "go ahead and move the name over to tray bay now"; his rule: "
   The palette (`view::icons::PALETTE`) is checked in a test for 4.5:1 against white.
   Under High Contrast the tile takes the system colors.
 
+## D50. The day log keeps its last 7 days by the date in the file name (2026-12-06)
+
+On the owner's PC, 0.8.0-rc.1 installed over 0.7.0-rc.1 lost `traybay.<day of the move>.log`: Traybay's first start, the move's own lines and N8 Tray's last day carried into it.
+The cause was tracing-appender's `max_log_files(7)`, which removes the files that were created first, not the oldest days.
+The log opens the day's file before the move runs (the move logs into it), and the move then creates the five earlier days' files, so the day of the move was the oldest file by creation time and the second rollover after the move removed it.
+- **The log is `traybay_core::logging::DayLog`**, a `Write` of our own behind tracing-appender's non-blocking writer: one `traybay.<YYYY-MM-DD>.log` per UTC day, opened for appending, and at the start and at each new day the files of this name older than the last 7 days removed by the date in the name, as the history's day files are (`history::History::prune`).
+  Other files in the folder are never touched.
+- **Not reordered instead:** moving the log's start after the move would lose the move's own lines, and copying the old days with their file times would still leave the creation order to chance (the order a folder lists its files in).
+- **Tested** by `the_day_of_the_move_keeps_its_log_for_the_week` (`migrate::data`), the owner's sequence with fixed clocks, and by the Bridge jobs, which check that the day of the move's file holds Traybay's start line and N8 Tray's lines of that day under their marker.
+- The lines already lost on the owner's PC are not recoverable from Traybay's folder; N8 Tray's own file of that day is still in the old data folder until R2 removes it.
