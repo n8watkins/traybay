@@ -847,16 +847,6 @@ The owner's word: "go ahead and move the name over to tray bay now"; his rule: "
 - **From 0.6.0 too:** every 0.6.x install takes R1 straight from the stepping stone `latest.json` (section 5, "The update feed after the repo rename"), so the Bridge jobs also run from the Tauri app 0.6.0 built from its tag (`-R0Kind tauri`), once in a test home and once in the real home: Install in its window's update banner (WebDriver) takes R1 from a feed named `latest.json`, and the same checks follow, the WebView folder its window made included.
   The old copy's steps and the crash runs are R0's only.
 
-## App icons: ICO, and a default tile per app
-
-- The native window reads an app's `icon` as SVG, PNG or ICO (the contract already lists `.ico`, and the contract 2 apps hosted through the bridge name `.ico` files).
-  An ICO entry is picked for 56 px (the 28 px icon at 200 %): the smallest entry at least that large, else the largest; PNG-compressed and 32-bit BMP entries both decode.
-  The `ico` crate does the parsing (it reuses the `png` crate the window already has; the only new crates are `ico` and its `byteorder`).
-  The 256 KB limit stays for every format.
-- An app with no icon, or one that cannot be read, shows a tile of its own instead of the one generic glyph: its name's initials (first letter or digit of the first two words, upper case; "?" when there is none) in white on one of eight colors picked by a fixed hash of the app's id.
-  The palette (`view::icons::PALETTE`) is checked in a test for 4.5:1 against white.
-  Under High Contrast the tile takes the system colors.
-
 ## D50. The day log keeps its last 7 days by the date in the file name (2026-12-06)
 
 On the owner's PC, 0.8.0-rc.1 installed over 0.7.0-rc.1 lost `traybay.<day of the move>.log`: Traybay's first start, the move's own lines and N8 Tray's last day carried into it.
@@ -867,3 +857,25 @@ The log opens the day's file before the move runs (the move logs into it), and t
 - **Not reordered instead:** moving the log's start after the move would lose the move's own lines, and copying the old days with their file times would still leave the creation order to chance (the order a folder lists its files in).
 - **Tested** by `the_day_of_the_move_keeps_its_log_for_the_week` (`migrate::data`), the owner's sequence with fixed clocks, and by the Bridge jobs, which check that the day of the move's file holds Traybay's start line and N8 Tray's lines of that day under their marker.
 - The lines already lost on the owner's PC are not recoverable from Traybay's folder; N8 Tray's own file of that day is still in the old data folder until R2 removes it.
+
+## D52. App icons: ICO, and a default tile per app (2026-12-06)
+
+- The native window reads an app's `icon` as SVG, PNG or ICO (the contract already lists `.ico`, and the contract 2 apps hosted through the bridge name `.ico` files).
+  The 256 KB limit stays for every format, and the file is read through a reader that stops one byte past it, so a file that grows after the size check is refused too.
+- **ICO files go through a small reader of our own** (`view::icons`), not the `ico` crate.
+  Icon files come from other apps' install folders, so they are untrusted input, and a review of `ico` 0.6.0 found that a crafted file of under 1 KB could crash the window (a short color table indexed out of bounds) or make it allocate gigabytes (a PNG header claiming 30000 x 30000, thousands of directory entries each copied, an 8192 x 8192 BMP header).
+  Its limits:
+  - one read of at most 256 KB, the directory read as slices of it, never copied;
+  - the type must be 1 and every entry's span must lie inside the file, or the file is refused; only the first 64 entries are looked at;
+  - an entry is decoded only as a PNG of at most 256 x 256 (its own header checked before any pixel is read, the decoder's memory capped) or a 32-bit uncompressed BMP of at most 256 x 256 whose pixels are all in the entry; 1, 4, 8 and 24-bit entries are skipped;
+  - a 32-bit BMP with no alpha takes its AND mask, as Windows draws it, and one that is still all transparent is no image;
+  - sizes and offsets use checked math, and the whole read runs under `catch_unwind`: a fault is an empty image and one line in the log, never the end of the UI thread.
+- The entry is picked for 84 px, the 28 px row icon at 300 %: the smallest at least that large, else the largest; on equal size the higher bit depth (a PNG counts as 32); an entry that fails to decode passes to the next.
+  The cache lives as long as the window and is filled before the window knows its monitor, so it takes the largest common scale rather than the window's own.
+- A PNG icon (a `.png` file, or a PNG named `.ico`) goes through the same capped PNG decoder, up to 1024 x 1024; before, a `.png` went to Slint's own loader with no limit on its size, so a 15000 x 15000 image that compresses under 256 KB decoded to hundreds of MB.
+  SVG icons are unchanged (Slint's loader, 256 KB).
+- An app with no icon, or one that cannot be read, shows a tile of its own instead of the one generic glyph: its name's initials (first letter or digit of the first two words, upper case and then cut to one character, with a combining accent kept; "?" when there is none) in white on one of eight colors picked by a fixed hash of the app's id.
+  Under 20 px (compact rows) the tile shows the first initial only, at 9 px or more.
+  A manifest that could not be read shows "!" on the gray tile, so it never looks like an app with no letters in its name.
+  The palette (`view::icons::PALETTE`) is checked in tests for 4.5:1 against white and for hues apart from each other and from the attention and problem colors (no red, no amber).
+  Under High Contrast the tile takes the system colors with a 1 px edge in the text color.
