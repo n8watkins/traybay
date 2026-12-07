@@ -174,7 +174,7 @@ component GalleryPage inherits VerticalLayout {
                     title: "VoiceDock";
                     back: true;
                     show-icon: true;
-                    icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                    icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                     icon-level: Level.ok;
                     show-pill: true;
                     level: Level.ok;
@@ -226,7 +226,7 @@ component GalleryPage inherits VerticalLayout {
                         spark-line: root.spark-lines[0];
                         spark-fill: root.spark-fills[0];
                         level: Level.ok;
-                        icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         action: RowAction.stop;
                         action-label: "Stop VoiceDock";
                         action-tooltip: "Stop";
@@ -242,7 +242,7 @@ component GalleryPage inherits VerticalLayout {
                         spark-line: root.spark-lines[1];
                         spark-fill: root.spark-fills[1];
                         level: Level.attention;
-                        icon: @image-url("../../spec/examples/icons/leadscraper.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/leadscraper.svg") };
                         action: RowAction.stop;
                         action-label: "Stop Lead Scraper";
                         demo-hover: true;
@@ -257,7 +257,7 @@ component GalleryPage inherits VerticalLayout {
                         spark-line: root.spark-lines[2];
                         spark-fill: root.spark-fills[2];
                         level: Level.ok;
-                        icon: @image-url("../../spec/examples/icons/n8hotkeys.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/n8hotkeys.svg") };
                         action: RowAction.stop;
                         action-label: "Stop N8 Hotkeys";
                         action-tooltip: "Restarting";
@@ -271,7 +271,7 @@ component GalleryPage inherits VerticalLayout {
                         tooltip: "Start failed: bin/voicedock-hub.exe is missing from the app's folder";
                         tone: Tone.problem;
                         level: Level.problem;
-                        icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         action: RowAction.start;
                         action-label: "Start VoiceDock";
                         demo-focus: true;
@@ -282,7 +282,7 @@ component GalleryPage inherits VerticalLayout {
                         name: "N8 Commentary";
                         line: "Installed but not running";
                         level: Level.off;
-                        icon: @image-url("../../spec/examples/icons/n8commentary.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/n8commentary.svg") };
                         action: RowAction.stop;
                         action-label: "Confirm: Stop N8 Commentary";
                         armed: true;
@@ -305,7 +305,7 @@ component GalleryPage inherits VerticalLayout {
                         spark-line: root.spark-lines[3];
                         spark-fill: root.spark-fills[3];
                         level: Level.ok;
-                        icon: @image-url("../../app/src-tauri/icons/128x128.png");
+                        icon: { image: @image-url("../../app/src-tauri/icons/128x128.png") };
                     }
                 }
             }
@@ -339,7 +339,7 @@ component GalleryPage inherits VerticalLayout {
                         line: "Kokoro ready · Piper idle";
                         memory: "643 MB";
                         level: Level.ok;
-                        icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         action: RowAction.stop;
                         action-label: "Stop VoiceDock";
                     }
@@ -350,7 +350,7 @@ component GalleryPage inherits VerticalLayout {
                         tone: Tone.attention;
                         memory: "1.2 GB";
                         level: Level.attention;
-                        icon: @image-url("../../spec/examples/icons/leadscraper.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/leadscraper.svg") };
                         action: RowAction.stop;
                         action-label: "Stop Lead Scraper";
                         demo-hover: true;
@@ -361,7 +361,7 @@ component GalleryPage inherits VerticalLayout {
                         line: "Restarting";
                         memory: "24 MB";
                         level: Level.ok;
-                        icon: @image-url("../../spec/examples/icons/n8hotkeys.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/n8hotkeys.svg") };
                         action: RowAction.stop;
                         action-label: "Stop N8 Hotkeys";
                         action-enabled: false;
@@ -372,7 +372,7 @@ component GalleryPage inherits VerticalLayout {
                         line: "Start failed: bin/voicedock-hub.exe is missing";
                         tone: Tone.problem;
                         level: Level.problem;
-                        icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         action: RowAction.start;
                         action-label: "Start VoiceDock";
                         demo-focus: true;
@@ -382,7 +382,7 @@ component GalleryPage inherits VerticalLayout {
                         name: "N8 Commentary";
                         line: "Installed but not running";
                         level: Level.off;
-                        icon: @image-url("../../spec/examples/icons/n8commentary.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/n8commentary.svg") };
                         action: RowAction.start;
                         action-label: "Confirm: Start N8 Commentary";
                         armed: true;
@@ -400,7 +400,7 @@ component GalleryPage inherits VerticalLayout {
                         line: "This app";
                         memory: "13 MB";
                         level: Level.ok;
-                        icon: @image-url("../../app/src-tauri/icons/128x128.png");
+                        icon: { image: @image-url("../../app/src-tauri/icons/128x128.png") };
                     }
                 }
             }
@@ -581,7 +581,7 @@ component GalleryPage inherits VerticalLayout {
                         ToggleRow { first: true; text: "Start at sign-in"; checked: true; }
                         ToggleRow { text: "Notifications"; hint: "Only for problems, once each"; checked: true; }
                         ToggleRow { text: "Beta versions"; hint: "Pre-releases, for trying what comes next"; checked: false; enabled: false; }
-                        ToggleRow { text: "Lead Scraper"; show-icon: true; icon: @image-url("../../spec/examples/icons/leadscraper.svg"); hint: "Uses its own tray icon"; checked: false; demo-focus: true; }
+                        ToggleRow { text: "Lead Scraper"; show-icon: true; icon: { image: @image-url("../../spec/examples/icons/leadscraper.svg") }; hint: "Uses its own tray icon"; checked: false; demo-focus: true; }
                     }
                 }
             }
@@ -693,7 +693,7 @@ component GalleryPage inherits VerticalLayout {
                             text: "VoiceDock";
                             plain: true;
                             show-icon: true;
-                            icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                            icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         }
                         Say {
                             SayLine { text: "Nothing recorded in the last 24 hours."; }

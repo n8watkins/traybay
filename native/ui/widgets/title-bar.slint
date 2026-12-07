@@ -11,7 +11,7 @@
 import { Theme, Level, Product } from "../theme.slint";
 import { Glyph, GlyphName, Label, Pressable } from "base.slint";
 import { IconButton, LinkButton, LinkSwitch } from "buttons.slint";
-import { AppIcon, Pill } from "status.slint";
+import { AppIcon, AppMark, Pill } from "status.slint";
 
 // One of a panel's buttons in its title bar (Stop, Restart), from Rust
 // (`view::action`): its words, tooltip, state and whether it is armed.
@@ -94,7 +94,7 @@ export component TitleBar {
     in property <bool> back;
     // An app's small icon after Back (a panel).
     in property <bool> show-icon;
-    in property <image> icon;
+    in property <AppMark> icon;
     in property <Level> icon-level: Level.off;
     in property <bool> show-pill;
     in property <Level> level: Level.ok;
@@ -156,7 +156,10 @@ export component TitleBar {
         if root.show-icon: VerticalLayout {
             alignment: center;
             AppIcon {
-                source: root.icon;
+                source: root.icon.image;
+                initials: root.icon.initials;
+                initial: root.icon.initial;
+                tint: root.icon.tint;
                 level: root.icon-level;
                 size: Theme.app-icon-small;
             }

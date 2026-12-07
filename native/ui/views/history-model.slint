@@ -3,6 +3,8 @@
 // No component in a model file (README, "Your types reach Rust"). It ends
 // the kit's export chain: it re-exports no other file.
 
+import { AppMark } from "../widgets.slint";
+
 // What a section shows under its heading.
 export enum HistoryState {
     // "Reading": no reply yet.
@@ -19,7 +21,7 @@ export enum HistoryState {
 export struct HistorySection {
     id: string,
     name: string,
-    icon: image,
+    icon: AppMark,
     week: bool,
     state: HistoryState,
     memory-line: string,

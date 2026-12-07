@@ -70,30 +70,59 @@ export component Tag inherits Rectangle {
     }
 }
 
-// The generic app glyph (AppIcon.tsx's GenericIcon): four rounded squares on
-// a soft tile, for an app without a usable icon.
-component GenericIcon inherits Rectangle {
-    // One unit of the 32 x 32 drawing.
-    property <length> u: self.width / 32;
-    background: Theme.off-bg;
-    border-radius: 7 * root.u;
+// What a view hands an icon: the app's own image (empty when it has none or
+// it cannot be read), and the default tile that stands in for it: the app
+// name's initials on a color `view::icons::tint` picks from its id.
+// `initial` is the first of the initials alone, for a tile too small for two.
+export struct AppMark {
+    image: image,
+    initials: string,
+    initial: string,
+    tint: color,
+}
 
-    for cell in [{ x: 8, y: 8 }, { x: 17, y: 8 }, { x: 8, y: 17 }, { x: 17, y: 17 }]: Rectangle {
-        // The stroke sits on the outline: half of it outside.
-        x: (cell.x - 0.9) * root.u;
-        y: (cell.y - 0.9) * root.u;
-        width: 8.8 * root.u;
-        height: 8.8 * root.u;
-        border-radius: 2.5 * root.u;
-        border-width: 1.8 * root.u;
-        border-color: Theme.muted;
+// The default tile for an app without a usable icon: a rounded square in the
+// app's color with its initials, in the UI's own font (docs/DECISIONS.md,
+// D52). The initials are white on every color of the palette (4.5:1 or
+// better); under 20 px (compact rows) only the first shows, so the letter
+// stays 9 px or more. Under High Contrast the tile is the system's own
+// colors, with a 1 px edge in the text color so it stands out of the canvas.
+component DefaultTile inherits Rectangle {
+    in property <string> initials;
+    in property <string> initial;
+    in property <color> tint;
+    property <string> shown: self.height < 20px && root.initial != "" ? root.initial : root.initials;
+    property <length> text-size: max(9px, self.height * (root.shown.character-count > 1 ? 0.4 : 0.5));
+
+    background: Theme.contrast ? Theme.system.canvas : root.tint;
+    border-width: Theme.contrast ? 1px : 0px;
+    border-color: Theme.system.canvas-text;
+    // `AppIcon` clips it to the same corners.
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.shown;
+        font-size: root.text-size;
+        font-weight: 700;
+        letter-spacing: 0px;
+        color: Theme.contrast ? Theme.system.canvas-text : #ffffff;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
     }
 }
 
-// An app's icon (`.appicon`), its own image or the generic glyph, with the
+// An app's icon (`.appicon`), its own image or its default tile, with the
 // app's level as a dot on its corner. 28 px; 24 px small; 18 px compact.
 export component AppIcon {
     in property <image> source;
+    // The default tile's initials (and the first alone) and color, for an
+    // app without an image.
+    in property <string> initials;
+    in property <string> initial;
+    // A neutral gray (white on it: 4.8:1) for a tile nothing colors.
+    in property <color> tint: #6b7280;
     in property <bool> has-image: root.source.width > 0;
     in property <Level> level;
     in property <bool> show-dot: true;
@@ -108,7 +137,7 @@ export component AppIcon {
     height: root.size;
     accessible-role: none;
 
-    Rectangle {
+    corner := Rectangle {
         border-radius: root.tiny ? 4px : Theme.radius-icon;
         clip: true;
 
@@ -120,9 +149,13 @@ export component AppIcon {
             // Decorative: the row's words carry the app and its state.
             accessible-role: none;
         }
-        if !root.has-image: GenericIcon {
+        if !root.has-image: DefaultTile {
             width: parent.width;
             height: parent.height;
+            initials: root.initials == "" ? "?" : root.initials;
+            initial: root.initial;
+            tint: root.tint;
+            border-radius: corner.border-radius;
         }
     }
 

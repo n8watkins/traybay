@@ -2,7 +2,7 @@
 // (`.group`), the divider, and the settings switch with its row (`.toggle`).
 import { Theme, Level } from "../theme.slint";
 import { Label, Pressable, WrapLabel } from "base.slint";
-import { AppIcon } from "status.slint";
+import { AppIcon, AppMark } from "status.slint";
 
 // A card for one part of a panel. Its children are stacked; put a
 // `SectionHeading` first when it has a title. Screens stack sections with
@@ -35,7 +35,7 @@ export component SectionHeading {
     in property <string> text;
     in property <bool> has-links;
     in property <bool> plain;
-    in property <image> icon;
+    in property <AppMark> icon;
     in property <bool> show-icon;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
@@ -59,7 +59,10 @@ export component SectionHeading {
         if root.plain && root.show-icon: VerticalLayout {
             alignment: center;
             AppIcon {
-                source: root.icon;
+                source: root.icon.image;
+                initials: root.icon.initials;
+                initial: root.icon.initial;
+                tint: root.icon.tint;
                 size: Theme.app-icon-small;
                 show-dot: false;
                 surface: Theme.card;
@@ -196,7 +199,7 @@ export component ToggleRow {
     in property <bool> checked;
     in property <bool> enabled: true;
     in property <bool> first;
-    in property <image> icon;
+    in property <AppMark> icon;
     in property <bool> show-icon;
     in property <bool> demo-hover;
     in property <bool> demo-focus;
@@ -234,7 +237,10 @@ export component ToggleRow {
             // `.toggle .appicon { margin-right: -2px }`
             padding-right: -2px;
             AppIcon {
-                source: root.icon;
+                source: root.icon.image;
+                initials: root.icon.initials;
+                initial: root.icon.initial;
+                tint: root.icon.tint;
                 size: Theme.app-icon-small;
                 show-dot: false;
                 surface: Theme.card;

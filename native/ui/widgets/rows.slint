@@ -4,7 +4,7 @@
 import { Theme, Level, Tone } from "../theme.slint";
 import { Glyph, GlyphName, Label, Pressable, WrapLabel } from "base.slint";
 import { IconButton, SmallButton } from "buttons.slint";
-import { AppIcon } from "status.slint";
+import { AppIcon, AppMark } from "status.slint";
 import { Spark } from "charts.slint";
 
 // The row's one action: Stop while running, Start while not (model.ts).
@@ -22,7 +22,7 @@ export struct RowData {
     spark-line: string,
     spark-fill: string,
     level: Level,
-    icon: image,
+    icon: AppMark,
     tooltip: string,
     label: string,
     action: RowAction,
@@ -131,7 +131,7 @@ component RowMain {
     in property <string> spark-fill;
     in property <bool> show-spark;
     in property <Level> level;
-    in property <image> icon;
+    in property <AppMark> icon;
     in property <bool> show-dot;
     in property <string> label;
     in property <string> tooltip;
@@ -194,7 +194,10 @@ component RowMain {
             VerticalLayout {
                 alignment: center;
                 AppIcon {
-                    source: root.icon;
+                    source: root.icon.image;
+                    initials: root.icon.initials;
+                    initial: root.icon.initial;
+                    tint: root.icon.tint;
                     level: root.level;
                     show-dot: root.show-dot;
                     size: root.compact ? Theme.app-icon-compact : Theme.app-icon;
@@ -385,7 +388,7 @@ export component AppRow {
     in property <string> spark-fill;
     in property <bool> show-spark: root.spark-line != "";
     in property <Level> level: Level.off;
-    in property <image> icon;
+    in property <AppMark> icon;
     in property <bool> show-dot: true;
     // The app's detail or the full line, as a tooltip and a description.
     in property <string> tooltip;
@@ -706,8 +709,9 @@ export component RowList inherits VerticalLayout {
 }
 
 // A manifest that could not be read (`.app-main.static`, `role="note"`):
-// the generic icon with a problem dot, the file, and the message on up to
-// two lines. It opens nothing and takes no focus.
+// a gray "!" tile with a problem dot (an app with no letters in its name
+// gets "?", so the two never look alike), the file, and the message on up
+// to two lines. It opens nothing and takes no focus.
 export component ProblemRow {
     in property <string> name;
     in property <string> message;
@@ -727,6 +731,7 @@ export component ProblemRow {
         VerticalLayout {
             alignment: center;
             AppIcon {
+                initials: "!";
                 level: Level.problem;
                 size: root.compact ? Theme.app-icon-compact : Theme.app-icon;
             }

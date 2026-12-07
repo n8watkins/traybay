@@ -544,7 +544,7 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     }
     m.set_app_id(app.id.as_str().into());
     m.set_name(app.name.as_str().into());
-    m.set_icon(ctx.icons.get(app.icon.as_deref()));
+    m.set_icon(ctx.icons.mark(&app.id, &app.name, app.icon.as_deref()));
     m.set_level(rows::level(app.level));
     m.set_words(words(app).into());
     // Every list below is updated in place, nested lists too: a new model
