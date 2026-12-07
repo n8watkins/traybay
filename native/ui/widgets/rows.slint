@@ -196,6 +196,7 @@ component RowMain {
                 AppIcon {
                     source: root.icon.image;
                     initials: root.icon.initials;
+                    initial: root.icon.initial;
                     tint: root.icon.tint;
                     level: root.level;
                     show-dot: root.show-dot;
@@ -708,8 +709,9 @@ export component RowList inherits VerticalLayout {
 }
 
 // A manifest that could not be read (`.app-main.static`, `role="note"`):
-// the generic icon with a problem dot, the file, and the message on up to
-// two lines. It opens nothing and takes no focus.
+// a gray "!" tile with a problem dot (an app with no letters in its name
+// gets "?", so the two never look alike), the file, and the message on up
+// to two lines. It opens nothing and takes no focus.
 export component ProblemRow {
     in property <string> name;
     in property <string> message;
@@ -729,7 +731,7 @@ export component ProblemRow {
         VerticalLayout {
             alignment: center;
             AppIcon {
-                initials: "?";
+                initials: "!";
                 level: Level.problem;
                 size: root.compact ? Theme.app-icon-compact : Theme.app-icon;
             }
