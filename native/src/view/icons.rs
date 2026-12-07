@@ -19,18 +19,21 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer};
-use tracing::warn;
+use tracing::{info, warn};
 
 use crate::ui::AppMark;
 
 /// Today's limit on an icon file.
 pub const MAX_BYTES: u64 = 256 * 1024;
 
-/// The size an ICO entry is picked for, in physical pixels: the 28 px row
-/// icon at 300 %. The cache lives as long as the window and is filled before
-/// the window knows its monitor, so it takes the largest scale Windows
-/// commonly uses rather than the window's own.
-pub const WANTED_PX: u32 = 84;
+/// The size an ICO entry is picked for, in physical pixels, and the largest
+/// side of any raster icon handed to Slint: the 28 px row icon at 200 %.
+/// Slint's software renderer samples the 2 x 2 pixels around each point with
+/// no mipmaps, so an image shrunk more than about 2x when drawn aliases; a
+/// larger icon is shrunk here first (`fit`), with a box filter. The cache
+/// lives as long as the window and is filled before the window knows its
+/// monitor, so the size is fixed rather than the window's own scale.
+pub const WANTED_PX: u32 = 56;
 
 /// The largest ICO entry read, in pixels a side (an ICO directory cannot
 /// name more; 0 there means 256).
@@ -48,16 +51,17 @@ const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
 const TRAYBAY_PNG: &[u8] = include_bytes!("../../../app/src-tauri/icons/128x128.png");
 
 /// The default tile's colors: dark enough for white initials at 4.5:1 or
-/// better, clear of both themes' surfaces, and apart from each other and
-/// from the status colors (no red, no amber).
+/// better, clear of both themes' surfaces, apart from each other (CIELAB
+/// distance 25 or more), and in hue clear of both themes' problem and
+/// attention colors (no red, orange, amber or the ok green).
 pub const PALETTE: [u32; 8] = [
     0x2563eb, // blue
     0x7c3aed, // violet
-    0xbe185d, // pink
+    0xb0157a, // magenta
     0xa21caf, // fuchsia
-    0xc2410c, // orange
+    0x0369a1, // sky
     0x4d7c0f, // olive
-    0x15803d, // green
+    0x475569, // slate
     0x0f766e, // teal
 ];
 
@@ -156,16 +160,11 @@ impl Icons {
 /// one line in the log (once per path while Traybay runs), never the end of
 /// the UI thread.
 fn guarded(path: &Path, read: impl FnOnce() -> Image) -> Image {
+    static LOGGED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(read)) {
         Ok(image) => image,
         Err(_) => {
-            static LOGGED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
-            let first = LOGGED
-                .get_or_init(Mutex::default)
-                .lock()
-                .map(|mut seen| seen.insert(path.to_path_buf()))
-                .unwrap_or(true);
-            if first {
+            if first_time(&LOGGED, path) {
                 warn!(
                     "The icon {} could not be read (its reader failed); the app's tile shows instead",
                     path.display()
@@ -176,21 +175,52 @@ fn guarded(path: &Path, read: impl FnOnce() -> Image) -> Image {
     }
 }
 
+/// True the first time `path` is seen in `seen` while Traybay runs (a
+/// window's cache is dropped with it, the log lines are not repeated).
+fn first_time(seen: &'static OnceLock<Mutex<HashSet<PathBuf>>>, path: &Path) -> bool {
+    seen.get_or_init(Mutex::default)
+        .lock()
+        .map(|mut set| set.insert(path.to_path_buf()))
+        .unwrap_or(true)
+}
+
+/// The icon at `path`, or an empty image; why one is not shown goes to the
+/// log once per path.
 fn load(path: &Path) -> Image {
+    static REFUSED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    match read_icon(path) {
+        Ok(image) => image,
+        Err(why) => {
+            if first_time(&REFUSED, path) {
+                info!(
+                    "The icon {} is not shown ({why}); the app's tile shows instead",
+                    path.display()
+                );
+            }
+            Image::default()
+        }
+    }
+}
+
+fn read_icon(path: &Path) -> Result<Image, &'static str> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase);
-    let fits = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES);
-    if !fits {
-        return Image::default();
+    let meta = std::fs::metadata(path).map_err(|_| "the file cannot be found or opened")?;
+    if !meta.is_file() {
+        return Err("it is not a file");
+    }
+    if meta.len() > MAX_BYTES {
+        return Err("the file is over 256 KB");
     }
     match ext.as_deref() {
-        Some("svg") => Image::load_from_path(path).unwrap_or_default(),
-        Some("png" | "ico") => read_capped(path)
-            .and_then(|bytes| decode_icon_file(&bytes))
-            .unwrap_or_default(),
-        _ => Image::default(),
+        Some("svg") => Image::load_from_path(path).map_err(|_| "the SVG cannot be read"),
+        Some("png" | "ico") => {
+            let bytes = read_capped(path).ok_or("the file cannot be read or is over 256 KB")?;
+            decode_icon_file(&bytes).map(fit)
+        }
+        _ => Err("only SVG, PNG and ICO icons are read"),
     }
 }
 
@@ -203,14 +233,104 @@ fn read_capped(path: &Path) -> Option<Vec<u8>> {
     (bytes.len() as u64 <= MAX_BYTES).then_some(bytes)
 }
 
-/// A `.png` or `.ico` file's image: by its first bytes, a PNG (also one
-/// named `.ico`) or an ICO.
-fn decode_icon_file(bytes: &[u8]) -> Option<Image> {
+/// A `.png` or `.ico` file's image at its own size: by its first bytes, a
+/// PNG (also one named `.ico`) or an ICO; else why it is none.
+fn decode_icon_file(bytes: &[u8]) -> Result<Image, &'static str> {
     if bytes.starts_with(PNG_MAGIC) {
-        decode_png(bytes, MAX_PNG_PX)
+        let (width, height) = png_size(bytes).ok_or("the PNG has no header")?;
+        if width > MAX_PNG_PX || height > MAX_PNG_PX {
+            return Err("the PNG is larger than 1024 px a side");
+        }
+        decode_png(bytes, MAX_PNG_PX).ok_or("the PNG cannot be decoded")
     } else {
-        decode_ico(bytes, WANTED_PX)
+        let list = candidates(bytes).ok_or("not an ICO file, or an entry lies outside the file")?;
+        if list.is_empty() {
+            return Err(
+                "the ICO has no entry within the limits (PNG or 32-bit BMP, at most 256 px)",
+            );
+        }
+        decode_ranked(list, WANTED_PX).ok_or("none of the ICO's entries can be decoded")
     }
+}
+
+/// The width and height a PNG's IHDR claims.
+fn png_size(data: &[u8]) -> Option<(u32, u32)> {
+    if !data.starts_with(PNG_MAGIC) || data.get(12..16)? != b"IHDR" {
+        return None;
+    }
+    Some((u32_be(data, 16)?, u32_be(data, 20)?))
+}
+
+/// The image as Slint gets it: at most `WANTED_PX` a side, a larger one
+/// shrunk with its aspect ratio kept.
+fn fit(image: Image) -> Image {
+    let Some(buffer) = image.to_rgba8() else {
+        return image;
+    };
+    let (width, height) = (buffer.width(), buffer.height());
+    let long = width.max(height);
+    if long <= WANTED_PX || width == 0 || height == 0 {
+        return image;
+    }
+    let side = |s: u32| {
+        ((u64::from(s) * u64::from(WANTED_PX) + u64::from(long) / 2) / u64::from(long)).max(1)
+            as u32
+    };
+    let (w, h) = (side(width), side(height));
+    Image::from_rgba8(shrink(buffer.as_bytes(), width, height, w, h))
+}
+
+/// For each of `to` pixels along one side, the `from` pixels it covers and
+/// how much of each (an area-averaging box filter).
+fn coverage(from: u32, to: u32) -> Vec<Vec<(usize, f32)>> {
+    let scale = f64::from(from) / f64::from(to);
+    (0..to)
+        .map(|o| {
+            let (start, end) = (f64::from(o) * scale, f64::from(o + 1) * scale);
+            let first = start.floor() as usize;
+            let last = (end.ceil() as usize).min(from as usize);
+            (first..last)
+                .filter_map(|i| {
+                    let cover = end.min(i as f64 + 1.0) - start.max(i as f64);
+                    (cover > 0.0).then_some((i, cover as f32))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Straight RGBA `src` (`width` x `height`) shrunk to `w` x `h`: each pixel
+/// the area average of the pixels it covers, on premultiplied color, so
+/// transparent pixels lend no color and edges get no dark fringe.
+fn shrink(src: &[u8], width: u32, height: u32, w: u32, h: u32) -> SharedPixelBuffer<Rgba8Pixel> {
+    let (xs, ys) = (coverage(width, w), coverage(height, h));
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(w, h);
+    let out = buffer.make_mut_bytes();
+    let stride = width as usize * 4;
+    for (row, ycover) in out.chunks_exact_mut(w as usize * 4).zip(&ys) {
+        for (dst, xcover) in row.chunks_exact_mut(4).zip(&xs) {
+            let (mut r, mut g, mut b, mut a, mut total) = (0f32, 0f32, 0f32, 0f32, 0f32);
+            for &(y, wy) in ycover {
+                for &(x, wx) in xcover {
+                    let Some(p) = src.get(y * stride + x * 4..y * stride + x * 4 + 4) else {
+                        continue;
+                    };
+                    let weight = wx * wy;
+                    let alpha = f32::from(p[3]) * weight;
+                    r += f32::from(p[0]) * alpha;
+                    g += f32::from(p[1]) * alpha;
+                    b += f32::from(p[2]) * alpha;
+                    a += alpha;
+                    total += weight;
+                }
+            }
+            let byte = |v: f32| v.round().clamp(0.0, 255.0) as u8;
+            if a > 0.0 && total > 0.0 {
+                dst.copy_from_slice(&[byte(r / a), byte(g / a), byte(b / a), byte(a / total)]);
+            }
+        }
+    }
+    buffer
 }
 
 fn u16_le(bytes: &[u8], at: usize) -> Option<u16> {
@@ -286,11 +406,7 @@ fn candidates(bytes: &[u8]) -> Option<Vec<Candidate<'_>>> {
 fn sniff(data: &[u8]) -> Option<Candidate<'_>> {
     let sane = |w: u32, h: u32| (1..=MAX_ICO_PX).contains(&w) && (1..=MAX_ICO_PX).contains(&h);
     if data.starts_with(PNG_MAGIC) {
-        // The first chunk is IHDR: its length, its name, then the size.
-        if data.get(12..16)? != b"IHDR" {
-            return None;
-        }
-        let (width, height) = (u32_be(data, 16)?, u32_be(data, 20)?);
+        let (width, height) = png_size(data)?;
         return sane(width, height).then_some(Candidate {
             data,
             kind: Kind::Png,
@@ -358,12 +474,15 @@ fn ranked(mut list: Vec<Candidate<'_>>, px: u32) -> Vec<Candidate<'_>> {
 /// The image of an ICO file best for `px` pixels, or `None` when the file
 /// is not an icon or none of its entries decodes.
 fn decode_ico(bytes: &[u8], px: u32) -> Option<Image> {
-    ranked(candidates(bytes)?, px)
-        .into_iter()
-        .find_map(|c| match c.kind {
-            Kind::Png => decode_png(c.data, MAX_ICO_PX),
-            Kind::Bmp { pixels } => decode_bmp(c.data, pixels, c.width, c.height),
-        })
+    decode_ranked(candidates(bytes)?, px)
+}
+
+/// The first of the entries, in `ranked` order, that decodes.
+fn decode_ranked(list: Vec<Candidate<'_>>, px: u32) -> Option<Image> {
+    ranked(list, px).into_iter().find_map(|c| match c.kind {
+        Kind::Png => decode_png(c.data, MAX_ICO_PX),
+        Kind::Bmp { pixels } => decode_bmp(c.data, pixels, c.width, c.height),
+    })
 }
 
 /// A 32-bit BMP entry: rows bottom-up, BGRA, straight alpha. When no pixel
@@ -742,10 +861,121 @@ mod tests {
         assert_eq!(icons.get(bomb.to_str()).size().width, 0);
         assert_eq!(icons.get(claim.to_str()).size().width, 0);
         assert!(started.elapsed() < Duration::from_secs(2));
-        // At the limit it still reads.
+        let why = |p: &Path| read_icon(p).err();
+        assert_eq!(why(&bomb), Some("the PNG is larger than 1024 px a side"));
+        assert_eq!(why(&claim), Some("the PNG is larger than 1024 px a side"));
+        // At the limit it still reads, shrunk to the size Slint gets.
         let edge = dir.path().join("edge.png");
         std::fs::write(&edge, png_with(1024, 1024, png::ColorType::Grayscale, None)).unwrap();
-        assert_eq!(size(&icons.get(edge.to_str())), (1024, 1024));
+        assert_eq!(size(&icons.get(edge.to_str())), (WANTED_PX, WANTED_PX));
+    }
+
+    #[test]
+    fn a_refused_icon_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let why = |name: &str, bytes: &[u8]| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            read_icon(&path).err()
+        };
+        assert_eq!(
+            why("big.ico", &vec![0; MAX_BYTES as usize + 1]),
+            Some("the file is over 256 KB")
+        );
+        assert_eq!(
+            why("probe.ico", &probe_cases()[0].1),
+            Some("the ICO has no entry within the limits (PNG or 32-bit BMP, at most 256 px)")
+        );
+        assert_eq!(
+            why("text.ico", b"not an icon"),
+            Some("not an ICO file, or an entry lies outside the file")
+        );
+        assert_eq!(
+            why("a.gif", b"GIF89a"),
+            Some("only SVG, PNG and ICO icons are read")
+        );
+        assert_eq!(
+            read_icon(Path::new("/nowhere/a.png")).err(),
+            Some("the file cannot be found or opened")
+        );
+    }
+
+    /// A straight RGBA image made by `f(x, y)`.
+    fn image_of(w: u32, h: u32, f: impl Fn(u32, u32) -> [u8; 4]) -> Image {
+        let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(w, h);
+        for (i, p) in buffer.make_mut_bytes().chunks_exact_mut(4).enumerate() {
+            let i = i as u32;
+            p.copy_from_slice(&f(i % w, i / w));
+        }
+        Image::from_rgba8(buffer)
+    }
+
+    #[test]
+    fn a_large_image_shrinks_to_56_px_by_its_area_average() {
+        // A 1 px checkerboard of black and white: every pixel comes out gray.
+        let checker = image_of(256, 256, |x, y| {
+            let v = if (x + y) % 2 == 0 { 255 } else { 0 };
+            [v, v, v, 255]
+        });
+        let small = fit(checker);
+        assert_eq!(size(&small), (56, 56));
+        let buffer = small.to_rgba8().unwrap();
+        for p in buffer.as_slice() {
+            assert!((118..=137).contains(&p.r), "{p:?}");
+            assert_eq!((p.r, p.g, p.b, p.a), (p.r, p.r, p.r, 255));
+        }
+    }
+
+    #[test]
+    fn a_transparent_edge_lends_no_dark_fringe() {
+        // Red inside, a 30 px border of transparent black around it.
+        let framed = image_of(256, 256, |x, y| {
+            let inside = (30..226).contains(&x) && (30..226).contains(&y);
+            if inside {
+                [255, 0, 0, 255]
+            } else {
+                [0, 0, 0, 0]
+            }
+        });
+        let small = fit(framed);
+        assert_eq!(size(&small), (56, 56));
+        let mut partial = 0;
+        for p in small.to_rgba8().unwrap().as_slice() {
+            if p.a > 0 {
+                assert_eq!((p.r, p.g, p.b), (255, 0, 0), "{p:?}");
+            }
+            if p.a > 0 && p.a < 255 {
+                partial += 1;
+            }
+        }
+        // The edge is soft (partly covered pixels), not cut.
+        assert!(partial > 0);
+        assert_eq!(pixel(&small, 0, 0)[3], 0);
+        assert_eq!(pixel(&small, 28, 28), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_small_image_is_left_as_it_is_and_a_wide_one_keeps_its_shape() {
+        let small = image_of(48, 48, |x, y| [x as u8, y as u8, 7, 200]);
+        let kept = fit(small.clone());
+        assert_eq!(size(&kept), (48, 48));
+        assert_eq!(pixel(&kept, 13, 31), [13, 31, 7, 200]);
+        assert_eq!(
+            size(&fit(image_of(256, 128, |_, _| [1, 2, 3, 255]))),
+            (56, 28)
+        );
+        assert_eq!(
+            size(&fit(image_of(40, 300, |_, _| [1, 2, 3, 255]))),
+            (7, 56)
+        );
+        assert_eq!(
+            size(&fit(image_of(1000, 3, |_, _| [1, 2, 3, 255]))),
+            (56, 1)
+        );
+        assert_eq!(
+            pixel(&fit(image_of(256, 128, |_, _| [1, 2, 3, 255])), 9, 9),
+            [1, 2, 3, 255]
+        );
     }
 
     #[test]
@@ -1028,7 +1258,7 @@ mod tests {
         let mut icons = Icons::default();
         let renamed = dir.path().join("renamed.ico");
         std::fs::write(&renamed, png_rgba(300)).unwrap();
-        assert_eq!(size(&icons.get(renamed.to_str())), (300, 300));
+        assert_eq!(size(&icons.get(renamed.to_str())), (WANTED_PX, WANTED_PX));
         let plain = dir.path().join("plain.png");
         std::fs::write(&plain, png_rgba(48)).unwrap();
         assert_eq!(size(&icons.get(plain.to_str())), (48, 48));
@@ -1080,7 +1310,8 @@ mod tests {
         let mut icons = Icons::default();
         let good = dir.path().join("good.ico");
         std::fs::write(&good, fixture("multi.ico")).unwrap();
-        assert_eq!(icons.get(good.to_str()).size().width, 64);
+        // Its 64 px entry, shrunk to 56.
+        assert_eq!(icons.get(good.to_str()).size().width, WANTED_PX);
         let cut = dir.path().join("cut.ICO");
         std::fs::write(&cut, &fixture("multi.ico")[..100]).unwrap();
         assert_eq!(icons.get(cut.to_str()).size().width, 0);
@@ -1138,23 +1369,42 @@ mod tests {
         assert_eq!(
             PALETTE,
             [
-                0x2563eb, 0x7c3aed, 0xbe185d, 0xa21caf, 0xc2410c, 0x4d7c0f, 0x15803d, 0x0f766e
+                0x2563eb, 0x7c3aed, 0xb0157a, 0xa21caf, 0x0369a1, 0x4d7c0f, 0x475569, 0x0f766e
             ]
         );
     }
 
-    fn luminance(rgb: u32) -> f64 {
-        fn linear(c: u8) -> f64 {
-            let c = f64::from(c) / 255.0;
-            if c <= 0.04045 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
+    fn linear(c: u32) -> f64 {
+        let c = f64::from(c & 0xff) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
         }
-        0.2126 * linear((rgb >> 16) as u8)
-            + 0.7152 * linear((rgb >> 8) as u8)
-            + 0.0722 * linear(rgb as u8)
+    }
+
+    fn luminance(rgb: u32) -> f64 {
+        0.2126 * linear(rgb >> 16) + 0.7152 * linear(rgb >> 8) + 0.0722 * linear(rgb)
+    }
+
+    /// CIELAB (D65) of an sRGB color.
+    fn lab(rgb: u32) -> [f64; 3] {
+        let (r, g, b) = (linear(rgb >> 16), linear(rgb >> 8), linear(rgb));
+        let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
+        let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+        let f = |t: f64| {
+            if t > 0.008856 {
+                t.cbrt()
+            } else {
+                7.787 * t + 16.0 / 116.0
+            }
+        };
+        [
+            116.0 * f(y) - 16.0,
+            500.0 * (f(x) - f(y)),
+            200.0 * (f(y) - f(z)),
+        ]
     }
 
     #[test]
@@ -1165,39 +1415,40 @@ mod tests {
         }
     }
 
-    /// The tile colors' hues stay apart from each other, and from the light
-    /// theme's attention and problem colors (`theme.slint`): no tile reads
-    /// as a warning.
+    /// The tile colors stay apart from each other (CIELAB distance, which
+    /// counts lightness and grayness too, so they hold at 18 px), and each
+    /// colored one is 25 degrees of hue or more from both themes' ok,
+    /// attention and problem colors (`theme.slint`): no tile reads as a
+    /// status.
     #[test]
     fn the_tile_colors_stay_apart_from_each_other_and_the_status_colors() {
-        fn hue(rgb: u32) -> f64 {
-            let [r, g, b] =
-                [(rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff].map(|c| f64::from(c) / 255.0);
-            let (max, min) = (r.max(g).max(b), r.min(g).min(b));
-            let d = max - min;
-            let h = if max == r {
-                ((g - b) / d).rem_euclid(6.0)
-            } else if max == g {
-                (b - r) / d + 2.0
-            } else {
-                (r - g) / d + 4.0
-            };
-            h * 60.0
-        }
-        fn apart(a: u32, b: u32) -> f64 {
-            let d = (hue(a) - hue(b)).abs();
+        // Light and dark: ok, attention, problem.
+        const STATUS: [u32; 6] = [0x0f7b45, 0x6ccb8f, 0x8f5400, 0xf2b84b, 0xc42b1c, 0xff99a4];
+        let hue = |rgb: u32| {
+            let [_, a, b] = lab(rgb);
+            b.atan2(a).to_degrees().rem_euclid(360.0)
+        };
+        let chroma = |rgb: u32| {
+            let [_, a, b] = lab(rgb);
+            a.hypot(b)
+        };
+        let apart = |x: u32, y: u32| {
+            let d = (hue(x) - hue(y)).abs();
             d.min(360.0 - d)
-        }
+        };
         for (i, &a) in PALETTE.iter().enumerate() {
             for &b in &PALETTE[i + 1..] {
-                assert!(apart(a, b) >= 15.0, "{a:06x} {b:06x}: {:.0}", apart(a, b));
+                let (la, lb) = (lab(a), lab(b));
+                let distance = (0..3).map(|k| (la[k] - lb[k]).powi(2)).sum::<f64>().sqrt();
+                assert!(distance >= 25.0, "{a:06x} {b:06x}: {distance:.1}");
             }
-            for status in [0x8f5400, 0xc42b1c] {
-                assert!(
-                    apart(a, status) >= 10.0,
-                    "{a:06x} {status:06x}: {:.0}",
-                    apart(a, status)
-                );
+            // A gray (slate) has no hue to mistake.
+            if chroma(a) < 20.0 {
+                continue;
+            }
+            for status in STATUS {
+                let d = apart(a, status);
+                assert!(d >= 25.0, "{a:06x} {status:06x}: {d:.0}");
             }
         }
     }

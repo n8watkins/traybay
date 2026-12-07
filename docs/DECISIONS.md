@@ -870,12 +870,18 @@ The log opens the day's file before the move runs (the move logs into it), and t
   - an entry is decoded only as a PNG of at most 256 x 256 (its own header checked before any pixel is read, the decoder's memory capped) or a 32-bit uncompressed BMP of at most 256 x 256 whose pixels are all in the entry; 1, 4, 8 and 24-bit entries are skipped;
   - a 32-bit BMP with no alpha takes its AND mask, as Windows draws it, and one that is still all transparent is no image;
   - sizes and offsets use checked math, and the whole read runs under `catch_unwind`: a fault is an empty image and one line in the log, never the end of the UI thread.
-- The entry is picked for 84 px, the 28 px row icon at 300 %: the smallest at least that large, else the largest; on equal size the higher bit depth (a PNG counts as 32); an entry that fails to decode passes to the next.
-  The cache lives as long as the window and is filled before the window knows its monitor, so it takes the largest common scale rather than the window's own.
-- A PNG icon (a `.png` file, or a PNG named `.ico`) goes through the same capped PNG decoder, up to 1024 x 1024; before, a `.png` went to Slint's own loader with no limit on its size, so a 15000 x 15000 image that compresses under 256 KB decoded to hundreds of MB.
+- The entry is picked for 56 px, the 28 px row icon at 200 %: the smallest at least that large, else the largest; on equal size the higher bit depth (a PNG counts as 32); an entry that fails to decode passes to the next.
+  The cache lives as long as the window and is filled before the window knows its monitor, so the size is fixed rather than the window's own scale.
+- **No raster icon reaches Slint larger than 56 px a side.**
+  The software renderer samples only the 2 x 2 pixels around each point, with no mipmaps, so an image shrunk more than about 2x when drawn aliases: a 256 px entry drawn at 28 px on a 100 % display was a 9x shrink.
+  A larger image is shrunk in Rust to 56 px on its longer side, its aspect ratio kept, with an area-averaging (box) filter on premultiplied color and then turned back to straight alpha, so transparent edges get no dark fringe.
+  This also bounds what the cache holds.
+- A PNG icon (a `.png` file, or a PNG named `.ico`) goes through the same capped PNG decoder, up to 1024 x 1024, and is then shrunk as above.
+  Before, a `.png` went to Slint's own loader, which caps its decoder's allocation at 512 MiB but not the conversion to RGBA after it, so a 15000 x 15000 image that compresses under 256 KB still cost hundreds of MB.
   SVG icons are unchanged (Slint's loader, 256 KB).
+- An icon that is not shown (missing, over 256 KB, a PNG over 1024 px, an ICO with no entry within the limits, or one that cannot be decoded) goes to the log once per path at info level, with the reason.
 - An app with no icon, or one that cannot be read, shows a tile of its own instead of the one generic glyph: its name's initials (first letter or digit of the first two words, upper case and then cut to one character, with a combining accent kept; "?" when there is none) in white on one of eight colors picked by a fixed hash of the app's id.
   Under 20 px (compact rows) the tile shows the first initial only, at 9 px or more.
   A manifest that could not be read shows "!" on the gray tile, so it never looks like an app with no letters in its name.
-  The palette (`view::icons::PALETTE`) is checked in tests for 4.5:1 against white and for hues apart from each other and from the attention and problem colors (no red, no amber).
+  The palette (`view::icons::PALETTE`: blue, violet, magenta, fuchsia, sky, olive, slate, teal) is checked in tests for 4.5:1 against white, for a CIELAB distance of 25 or more between any two colors, and for each colored one being 25 degrees of hue or more from both themes' ok, attention and problem colors (no red, orange, amber or ok green).
   Under High Contrast the tile takes the system colors with a 1 px edge in the text color.
