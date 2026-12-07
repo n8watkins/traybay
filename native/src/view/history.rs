@@ -16,7 +16,7 @@ use super::icons;
 use super::intent::{self, HistoryOf, HistoryReply, Range};
 use super::list;
 use super::router::{Ctx, Models};
-use crate::ui::{HistorySection, HistoryState};
+use crate::ui::{AppMark, HistorySection, HistoryState};
 
 /// The view's golden images (`router::Shot`); the fixtures' icons are the
 /// spec's examples (`gallery::fixture` resolves them). Each stage says what
@@ -105,7 +105,7 @@ fn of_id(id: &str) -> HistoryOf {
 }
 
 /// A section that has no reply yet.
-fn reading(id: &str, name: &str, icon: slint::Image, week: bool) -> HistorySection {
+fn reading(id: &str, name: &str, icon: AppMark, week: bool) -> HistorySection {
     HistorySection {
         id: id.into(),
         name: name.into(),
@@ -164,11 +164,21 @@ fn sections(ctx: &mut Ctx, week: bool) -> Vec<HistorySection> {
         .into_iter()
         .map(|id| {
             if id == "traybay" {
-                return reading(&id, super::PRODUCT, icons::traybay(), week);
+                return reading(
+                    &id,
+                    super::PRODUCT,
+                    AppMark {
+                        image: icons::traybay(),
+                        ..AppMark::default()
+                    },
+                    week,
+                );
             }
             let app = ctx.snapshot.apps.iter().find(|a| a.id == id);
             let name = app.map(|a| a.name.as_str()).unwrap_or(&id);
-            let icon = ctx.icons.get(app.and_then(|a| a.icon.as_deref()));
+            let icon = ctx
+                .icons
+                .mark(&id, name, app.and_then(|a| a.icon.as_deref()));
             reading(&id, name, icon, week)
         })
         .collect()

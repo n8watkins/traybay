@@ -6,13 +6,13 @@
 
 use std::time::Instant;
 
-use slint::{Image, Model, SharedString};
+use slint::{Model, SharedString};
 use traybay_core::model::{ActionKindView, AppView, LevelName};
 
 use super::action::action_ui;
 use super::confirm::{self, Confirms};
 use super::format::{self, Tone};
-use crate::ui::{Level, RowAction, RowData, RowFocus, Tone as UiTone};
+use crate::ui::{AppMark, Level, RowAction, RowData, RowFocus, Tone as UiTone};
 
 pub fn level(level: LevelName) -> Level {
     match level {
@@ -43,7 +43,7 @@ fn row_action(kind: ActionKindView) -> RowAction {
 
 /// An app's row. The tooltip is the app's detail, else its whole line, which
 /// the row cuts with an ellipsis when long.
-pub fn row_data(app: &AppView, icon: Image, confirms: &Confirms, now: Instant) -> RowData {
+pub fn row_data(app: &AppView, icon: AppMark, confirms: &Confirms, now: Instant) -> RowData {
     let (line, line_tone) = format::row_line(app);
     let figures = format::row_figures(app);
     let spark = match &app.history {
@@ -141,7 +141,7 @@ mod tests {
 
     fn rows(apps: &[AppView], confirms: &Confirms, now: Instant) -> Vec<RowData> {
         apps.iter()
-            .map(|a| row_data(a, Image::default(), confirms, now))
+            .map(|a| row_data(a, AppMark::default(), confirms, now))
             .collect()
     }
 
@@ -149,7 +149,7 @@ mod tests {
     fn a_row_has_todays_words_figures_and_action() {
         let s = fixture("busy");
         let vd = s.apps.iter().find(|a| a.id == "voicedock").unwrap();
-        let r = row_data(vd, Image::default(), &Confirms::default(), Instant::now());
+        let r = row_data(vd, AppMark::default(), &Confirms::default(), Instant::now());
         assert_eq!(r.memory, "643 MB");
         assert_eq!(r.sub, "12% CPU");
         assert_eq!(r.action, RowAction::Stop);

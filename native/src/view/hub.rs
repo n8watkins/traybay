@@ -20,7 +20,7 @@ use super::intent::{self, HostTarget, Intent};
 use super::list;
 use super::router::{Ctx, Models};
 use super::rows;
-use crate::ui::{BarLink, GlyphName, HubProblem, Level, RowData, Tone};
+use crate::ui::{AppMark, BarLink, GlyphName, HubProblem, Level, RowData, Tone};
 
 /// The view's golden images (`router::Shot`): add a state here.
 #[cfg(debug_assertions)]
@@ -153,7 +153,10 @@ pub fn tray_row(t: &TrayUsage, name: &str) -> RowData {
         spark_line: spark.line.into(),
         spark_fill: spark.fill.into(),
         level: Level::Ok,
-        icon: icons::traybay(),
+        icon: AppMark {
+            image: icons::traybay(),
+            ..AppMark::default()
+        },
         label: SharedString::from(rows::row_label(name, "", line, &memory, &sub)),
         ..RowData::default()
     }
@@ -167,7 +170,7 @@ fn app_rows(ctx: &mut Ctx) -> Vec<RowData> {
     format::main_view_apps(&s.apps)
         .into_iter()
         .map(|a| {
-            let icon = ctx.icons.get(a.icon.as_deref());
+            let icon = ctx.icons.mark(&a.id, &a.name, a.icon.as_deref());
             rows::row_data(a, icon, ctx.confirms, ctx.now)
         })
         .collect()

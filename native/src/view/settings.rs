@@ -215,7 +215,7 @@ pub fn apps(ctx: &mut Ctx) -> Vec<SettingsApp> {
         .map(|a| SettingsApp {
             id: a.id.as_str().into(),
             name: a.name.as_str().into(),
-            icon: ctx.icons.get(a.icon.as_deref()),
+            icon: ctx.icons.mark(&a.id, &a.name, a.icon.as_deref()),
             hint: if a.hosted {
                 ""
             } else {

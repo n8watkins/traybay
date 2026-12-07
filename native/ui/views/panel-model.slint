@@ -5,7 +5,7 @@
 // The kit's export chain: keep this line as it is.
 export * from "details-model.slint";
 
-import { Level, Tone, BarAction, OpenItem, TableRow } from "../widgets.slint";
+import { AppMark, Level, Tone, BarAction, OpenItem, TableRow } from "../widgets.slint";
 
 // One paragraph of the State section; `id` says which (`line`, `detail`,
 // `figures`, `gpu`, `description`, `note-<n>`), so a refill updates it in
@@ -52,7 +52,7 @@ export global PanelModel {
     // The app this panel shows; the callbacks below get it back.
     in-out property <string> app-id;
     in-out property <string> name;
-    in-out property <image> icon;
+    in-out property <AppMark> icon;
     in-out property <Level> level: Level.off;
     in-out property <string> words;
     // The title bar's Stop or Start, and Restart.

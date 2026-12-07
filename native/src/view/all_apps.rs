@@ -85,7 +85,7 @@ fn items(ctx: &mut Ctx) -> Vec<AllAppsItem> {
     let mut out = Vec::new();
     for (heading, apps) in format::all_apps_groups(&s.apps) {
         for (i, a) in apps.into_iter().enumerate() {
-            let icon = ctx.icons.get(a.icon.as_deref());
+            let icon = ctx.icons.mark(&a.id, &a.name, a.icon.as_deref());
             let row = rows::row_data(a, icon, ctx.confirms, ctx.now);
             let (text, label, tooltip) = pin_words(a);
             out.push(AllAppsItem {

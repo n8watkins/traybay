@@ -68,6 +68,7 @@ tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std", "ansi", "registry"] }
 # Pulse's version (D33).
 tray-icon = "0.27.0"
+ico = "0.6.0"
 
 # The accessibility test walks the window's element tree (roles, labels,
 # states) as a screen reader gets it; the crate is slint's own and is already

@@ -931,7 +931,7 @@ pub mod tests {
             .map(|a| {
                 rows::row_data(
                     a,
-                    slint::Image::default(),
+                    crate::ui::AppMark::default(),
                     &Confirms::default(),
                     Instant::now(),
                 )
@@ -1021,7 +1021,7 @@ pub mod tests {
         let now = Instant::now();
         let rows_of = |apps: &[traybay_core::model::AppView], c: &Confirms| -> Vec<RowData> {
             apps.iter()
-                .map(|a| rows::row_data(a, slint::Image::default(), c, now))
+                .map(|a| rows::row_data(a, crate::ui::AppMark::default(), c, now))
                 .collect()
         };
         let model = Rc::new(VecModel::default());
@@ -1103,7 +1103,7 @@ pub mod tests {
                 .map(|a| {
                     rows::row_data(
                         a,
-                        slint::Image::default(),
+                        crate::ui::AppMark::default(),
                         &Confirms::default(),
                         Instant::now(),
                     )
@@ -1184,7 +1184,7 @@ pub mod tests {
             .map(|a| {
                 rows::row_data(
                     a,
-                    slint::Image::default(),
+                    crate::ui::AppMark::default(),
                     &Confirms::default(),
                     Instant::now(),
                 )

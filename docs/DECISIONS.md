@@ -846,3 +846,14 @@ The owner's word: "go ahead and move the name over to tray bay now"; his rule: "
 - **The Bridge jobs' runs from before the rename are gone:** the rollback to the Tauri app and the by-hand 0.6.0 run no longer apply after the rename (a rollback after R1 is a Traybay fix release, section 5), and safe mode is tested by job Native update.
 - **From 0.6.0 too:** every 0.6.x install takes R1 straight from the stepping stone `latest.json` (section 5, "The update feed after the repo rename"), so the Bridge jobs also run from the Tauri app 0.6.0 built from its tag (`-R0Kind tauri`), once in a test home and once in the real home: Install in its window's update banner (WebDriver) takes R1 from a feed named `latest.json`, and the same checks follow, the WebView folder its window made included.
   The old copy's steps and the crash runs are R0's only.
+
+## App icons: ICO, and a default tile per app
+
+- The native window reads an app's `icon` as SVG, PNG or ICO (the contract already lists `.ico`, and the contract 2 apps hosted through the bridge name `.ico` files).
+  An ICO entry is picked for 56 px (the 28 px icon at 200 %): the smallest entry at least that large, else the largest; PNG-compressed and 32-bit BMP entries both decode.
+  The `ico` crate does the parsing (it reuses the `png` crate the window already has; the only new crates are `ico` and its `byteorder`).
+  The 256 KB limit stays for every format.
+- An app with no icon, or one that cannot be read, shows a tile of its own instead of the one generic glyph: its name's initials (first letter or digit of the first two words, upper case; "?" when there is none) in white on one of eight colors picked by a fixed hash of the app's id.
+  The palette (`view::icons::PALETTE`) is checked in a test for 4.5:1 against white.
+  Under High Contrast the tile takes the system colors.
+
