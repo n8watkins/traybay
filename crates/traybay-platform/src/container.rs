@@ -1,6 +1,6 @@
 //! The container an app runs in: a Job Object on Windows (spec 7.2, step 3).
-//! Linux systemd scopes come with the Linux phase; until then, and on macOS,
-//! there is no container and ownership rests on the process tree.
+//! Traybay is a Windows app; on the other systems it is only compiled and
+//! tested in CI, with no container: ownership rests on the process tree.
 
 use std::io;
 #[cfg(windows)]
