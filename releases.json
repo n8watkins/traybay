@@ -4,6 +4,75 @@
   "repository": "n8watkins/n8tray",
   "releases": [
     {
+      "version": "0.8.0",
+      "tag": "v0.8.0",
+      "date": "2026-12-07",
+      "time": "2026-12-07T18:26:41Z",
+      "url": "https://github.com/n8watkins/traybay/releases/tag/v0.8.0",
+      "previous": "v0.7.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "contract",
+          "text": "Apps can now be built against contract 3, the contract under its Traybay names.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "d8b2bdb5ba158bd2b4be0ff7a9f429f9979956e5",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/d8b2bdb5ba158bd2b4be0ff7a9f429f9979956e5"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "rename",
+          "text": "N8 Tray is now Traybay. The update moves your settings, history and apps over, and your apps keep running.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "ba12874c233605602f58949531d08b59ef157614",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/ba12874c233605602f58949531d08b59ef157614"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "icon",
+          "text": "Traybay has its own icon, in the tray and everywhere else the app shows one.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "d8337b0b6e0b8b28a8a620776e5926b03e3e7edc",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/d8337b0b6e0b8b28a8a620776e5926b03e3e7edc"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "native",
+          "text": "Apps with .ico icons show them, and an app without an icon gets a tile with its initials instead of a blank square.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "0efd911fc7eda5f74bd45e0bbc2e47be9dd07255",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/0efd911fc7eda5f74bd45e0bbc2e47be9dd07255"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "rename",
+          "text": "The log of the day you update to Traybay is kept for the week, like any other day.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "f9f89d10727cc1f8605c10bfddc12cc6bc1ec177",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/f9f89d10727cc1f8605c10bfddc12cc6bc1ec177"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.7.0",
       "tag": "v0.7.0",
       "date": "2026-12-04",
