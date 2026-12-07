@@ -1,19 +1,13 @@
-//! The tray log: one file per day in the logs folder, the last 7 kept.
+//! The tray log: one file per day in the logs folder, the last 7 kept
+//! (`traybay_core::logging::DayLog`).
 
 use std::path::{Path, PathBuf};
 
 use tracing_appender::non_blocking::WorkerGuard;
-use tracing_appender::rolling::{Builder, Rotation};
+use traybay_core::logging::{DayLog, LOG_KEEP_DAYS, LOG_PREFIX};
 
 pub fn init(dir: &Path) -> Option<WorkerGuard> {
-    std::fs::create_dir_all(dir).ok()?;
-    let appender = Builder::new()
-        .rotation(Rotation::DAILY)
-        .filename_prefix("traybay")
-        .filename_suffix("log")
-        .max_log_files(7)
-        .build(dir)
-        .ok()?;
+    let appender = DayLog::open(dir, LOG_PREFIX, LOG_KEEP_DAYS).ok()?;
     let (writer, guard) = tracing_appender::non_blocking(appender);
     use tracing_subscriber::prelude::*;
     let file = tracing_subscriber::fmt::layer()
