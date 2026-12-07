@@ -43,6 +43,7 @@ const LEVELS: [LevelName; 5] = [
     LevelName::Attention,
     LevelName::Problem,
 ];
+#[cfg(test)]
 const TASKBARS: [Taskbar; 2] = [Taskbar::Dark, Taskbar::Light];
 
 /// An image as 8-bit RGBA, row by row.
