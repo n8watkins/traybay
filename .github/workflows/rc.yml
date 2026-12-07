@@ -5,9 +5,10 @@
 # no Release workflow.
 #
 # Run it by hand ("Run workflow") with a commit of this repository and a version
-# such as 0.7.0-rc.1. The commit must have passed CI's "Bridge (Windows)" (the
-# update bridge from 0.6.0 in a test home and in the real home), a dry run's
-# too. Four jobs, so that only one holds the signing key and only one can write:
+# such as 0.7.0-rc.1. The commit must have passed CI: "CI result", "Native
+# (windows-latest)", "Native window (Windows)" and "Native update (Windows)"
+# (the native build and tests, the window end to end, and a native Traybay
+# updating to a newer one), a dry run's too. Four jobs, so that only one holds the signing key and only one can write:
 #
 #   build    builds the native installer from the commit, from scratch (no build
 #            cache: a build of an unreviewed commit must leave nothing behind
@@ -90,7 +91,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      checks: read # the commit's "Bridge (Windows)" check run
+      checks: read # the commit's CI check runs
     outputs:
       sha: ${{ steps.inputs.outputs.sha }}
       real: ${{ steps.inputs.outputs.real }}
@@ -138,24 +139,28 @@ jobs:
               exit 1
             fi
           fi
-          # The candidate takes the update bridge on the owner's PC: the commit
-          # must have passed CI's "Bridge (Windows)" (the old-to-new runs in a
-          # test home and in the real home, D47), a dry run too. Each check
-          # suite's latest run of it must have ended in success, and one must
-          # exist (a commit CI skipped, or one still running, is refused).
-          bridge="$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs" \
-            -f check_name='Bridge (Windows)' -f filter=latest -f per_page=100 \
-            --jq '[.check_runs[] | "\(.status)/\(.conclusion // "none")"] | join(" ")')" || bridge="unreadable"
-          echo "Bridge (Windows) on $sha: ${bridge:-none}"
-          if [ -z "$bridge" ] || [ "$bridge" = "unreadable" ]; then
-            echo "::error::$sha has no Bridge (Windows) check run ($bridge); run CI on it first."
-            exit 1
-          fi
-          for run in $bridge; do
-            if [ "$run" != "completed/success" ]; then
-              echo "::error::Bridge (Windows) on $sha is $run, not completed/success; a candidate needs a green bridge."
+          # The candidate goes to the owner's PC, so the commit must have passed
+          # the checks that prove the end result, a dry run too: CI's overall
+          # "CI result", the native build and tests, the window end to end and
+          # a native Traybay updating itself to a newer one (D54). Each check
+          # suite's latest run of each must have ended in success, and one must
+          # exist (a commit CI skipped, or one still running, is refused; a
+          # job a lane skipped reports "skipped", which is refused too).
+          for check in 'CI result' 'Native (windows-latest)' 'Native window (Windows)' 'Native update (Windows)'; do
+            runs="$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs" \
+              -f check_name="$check" -f filter=latest -f per_page=100 \
+              --jq '[.check_runs[] | "\(.status)/\(.conclusion // "none")"] | join(" ")')" || runs="unreadable"
+            echo "$check on $sha: ${runs:-none}"
+            if [ -z "$runs" ] || [ "$runs" = "unreadable" ]; then
+              echo "::error::$sha has no '$check' check run ($runs); run CI on it first."
               exit 1
             fi
+            for run in $runs; do
+              if [ "$run" != "completed/success" ]; then
+                echo "::error::'$check' on $sha is $run, not completed/success; a candidate needs it green."
+                exit 1
+              fi
+            done
           done
           # A candidate is newer than the one the beta feed names now (the same
           # version is allowed: it is a rerun of a publish that failed).
@@ -228,19 +233,16 @@ jobs:
           foreach ($marker in "n8-update: loopback-http test feature compiled in", "TRAYBAY_TEST_FAIL_STARTS", "TRAYBAY_TEST_MIGRATION_CRASH", "WebView2Loader") {
             if ($text.Contains($marker)) { throw "traybay.exe contains '$marker'" }
           }
+      - name: NSIS 3.11
+        id: nsis
+        uses: ./.github/actions/nsis
       - name: Build the installer
         shell: pwsh
+        env:
+          MAKENSIS: ${{ steps.nsis.outputs.makensis }}
         run: |
-          # NSIS 3.11, the version Tauri's bundler uses, whatever the image ships.
-          $nsis = (Get-Command makensis.exe -ErrorAction SilentlyContinue).Source
-          if (-not $nsis) { $nsis = 'C:\Program Files (x86)\NSIS\makensis.exe' }
-          if (-not (Test-Path $nsis) -or ((& $nsis /VERSION) -ne 'v3.11')) {
-            choco install nsis --version 3.11 --allow-downgrade --force --no-progress -y
-            if ($LASTEXITCODE -ne 0) { throw "choco could not install NSIS 3.11" }
-            $nsis = 'C:\Program Files (x86)\NSIS\makensis.exe'
-          }
           powershell -NoProfile -ExecutionPolicy Bypass -File native\installer\build-installer.ps1 `
-            -Exe native\target\release\traybay.exe -Out rc-unsigned -Version $env:VERSION -Makensis $nsis
+            -Exe native\target\release\traybay.exe -Out rc-unsigned -Version $env:VERSION -Makensis $env:MAKENSIS
           if ($LASTEXITCODE -ne 0) { throw "build-installer.ps1 failed" }
           $setup = "rc-unsigned\Traybay_$($env:VERSION)_x64-setup.exe"
           if (-not (Test-Path $setup)) { throw "$setup was not built"; }
