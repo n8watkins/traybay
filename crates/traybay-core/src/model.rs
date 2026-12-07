@@ -114,6 +114,16 @@ pub struct TrayUsage {
 }
 
 /// The last 15 minutes in 10 s steps, oldest first (0 where nothing ran).
+impl TrayUsage {
+    /// What the tray process alone costs: its private memory (the figure
+    /// Task Manager shows), else its in-use memory, the same pick as the hub's
+    /// "This app" row. `None` while the process is not measured yet.
+    pub fn own_mb(&self) -> Option<f64> {
+        self.private_mb
+            .or((self.rss_mb > 0.0).then_some(self.rss_mb))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

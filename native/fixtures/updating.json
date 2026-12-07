@@ -903,7 +903,7 @@
       ]
     }
   },
-  "tooltip": "Traybay: Healthy\nRunning: N8 Hotkeys, VoiceDock\n780 MB in all",
+  "tooltip": "Traybay: Healthy · 13 MB\nRunning: N8 Hotkeys, VoiceDock\n780 MB in all",
   "settings": {
     "launchAtSignIn": true,
     "signInForeign": false,

@@ -17,6 +17,18 @@ fn cut(text: &str, max: usize) -> String {
     out
 }
 
+/// The tooltip's first line: "Traybay: Healthy · 4 MB", Traybay's own memory
+/// (`TrayUsage::own_mb`) after the status, joined with " · " as the hub's
+/// rows and the menu do. Without a measurement yet it is the status alone,
+/// never "0 MB". The status is first and short, so the cut in `format`
+/// never reaches it.
+pub fn status_line(status: &str, own_mb: Option<f64>) -> String {
+    match own_mb {
+        Some(mb) => format!("{status} \u{b7} {}", crate::util::mb_text(mb)),
+        None => status.to_string(),
+    }
+}
+
 /// `status` such as "Traybay: Healthy", `running` the names of running apps in
 /// the main view, `more_running` how many apps outside it run (the snapshot's
 /// `more.running`, said only as "N more running", D32), `notes` lines such as
@@ -138,5 +150,54 @@ mod tests {
         let line = text.lines().nth(1).unwrap();
         assert!(line.starts_with("Running: App number 0"), "{line}");
         assert!(line.ends_with("... · 3 more running"), "{line}");
+    }
+
+    #[test]
+    fn own_memory_follows_the_status() {
+        let line = status_line("Traybay: Healthy", Some(4.2));
+        assert_eq!(line, "Traybay: Healthy \u{b7} 4 MB");
+        let text = format(
+            &line,
+            &["N8 Hotkeys".into(), "VoiceDock".into()],
+            0,
+            &["60 MB in all".into()],
+        );
+        assert_eq!(
+            text,
+            "Traybay: Healthy \u{b7} 4 MB\nRunning: N8 Hotkeys, VoiceDock\n60 MB in all"
+        );
+        assert_eq!(
+            status_line("Traybay: Needs attention", Some(1500.0)),
+            "Traybay: Needs attention \u{b7} 1.5 GB"
+        );
+        assert_eq!(
+            status_line("Traybay: Problem", Some(12.8)),
+            "Traybay: Problem \u{b7} 13 MB"
+        );
+    }
+
+    #[test]
+    fn unmeasured_own_memory_shows_no_number() {
+        let line = status_line("Traybay: Healthy", None);
+        assert_eq!(line, "Traybay: Healthy");
+        assert_eq!(
+            format(&line, &["N8 Hotkeys".into()], 0, &["60 MB in all".into()]),
+            "Traybay: Healthy\nRunning: N8 Hotkeys\n60 MB in all"
+        );
+    }
+
+    #[test]
+    fn a_long_list_is_cut_and_the_first_line_stays_whole() {
+        let many: Vec<String> = (0..30).map(|i| format!("App number {i}")).collect();
+        let line = status_line("Traybay: Needs attention", Some(1500.0));
+        let text = format(&line, &many, 0, &["1.9 GB in all".into()]);
+        assert!(text.chars().count() <= LIMIT, "{}", text.chars().count());
+        assert_eq!(text.lines().next().unwrap(), line);
+        assert!(
+            text.lines()
+                .nth(1)
+                .unwrap()
+                .starts_with("Running: App number 0")
+        );
     }
 }

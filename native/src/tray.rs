@@ -4,7 +4,7 @@
 //! is rebuilt only when it changes (an app or action appears or goes);
 //! otherwise only the texts and states that changed are updated, so a menu
 //! the user has open does not flicker (D17). The icon's art follows the
-//! taskbar's colour (D30).
+//! taskbar's color (D30).
 #![forbid(unsafe_code)]
 
 use std::collections::HashMap;
@@ -362,7 +362,7 @@ impl Tray {
         self.icon.rect().map(physical)
     }
 
-    /// Switches the icon's art when the taskbar changes colour.
+    /// Switches the icon's art when the taskbar changes color.
     pub fn set_taskbar(&mut self, taskbar: Taskbar) {
         if self.taskbar == taskbar {
             return;
