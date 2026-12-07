@@ -75,6 +75,8 @@ impl DayLog {
     fn file_at(&mut self, now: DateTime<Utc>) -> io::Result<&mut File> {
         let today = now.date_naive();
         if self.day != Some(today) || self.file.is_none() {
+            // The folder may have been deleted since the last day began.
+            std::fs::create_dir_all(&self.dir)?;
             let file = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)

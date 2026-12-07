@@ -354,10 +354,9 @@ fn copy_logs(from: &Path, to: &Path) -> io::Result<()> {
             None => name.clone(),
         });
         let marker = format!("--- N8 Tray's log, moved from {name} ---\n");
-        let bytes = std::fs::read(entry.path())?;
+        let mut text = marker.clone().into_bytes();
+        text.extend_from_slice(&std::fs::read(entry.path())?);
         if !target.exists() {
-            let mut text = marker.into_bytes();
-            text.extend_from_slice(&bytes);
             write_atomic(&target, &text)?;
             continue;
         }
@@ -365,9 +364,10 @@ fn copy_logs(from: &Path, to: &Path) -> io::Result<()> {
         if now.windows(marker.len()).any(|w| w == marker.as_bytes()) {
             continue;
         }
+        // One write: the running log appends to this file too, and a line of
+        // its own must not land between the marker and the old lines.
         let mut file = std::fs::OpenOptions::new().append(true).open(&target)?;
-        file.write_all(marker.as_bytes())?;
-        file.write_all(&bytes)?;
+        file.write_all(&text)?;
         file.sync_all()?;
     }
     Ok(())
