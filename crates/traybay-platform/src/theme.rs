@@ -47,6 +47,57 @@ pub fn taskbar() -> Option<Taskbar> {
     }
 }
 
+/// The side in pixels of the notification-area icon at a DPI (16 at 96, 20
+/// at 120, 24 at 144, 32 at 192, 40 at 240, 48 at 288), so the tray can hand
+/// Windows art made at that size instead of one it scales.
+pub fn icon_size_for_dpi(dpi: u32) -> u32 {
+    #[cfg(windows)]
+    {
+        match crate::win::theme::small_icon_size(dpi) {
+            0 => scaled_size(dpi),
+            size => size,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        scaled_size(dpi)
+    }
+}
+
+/// 16 px scaled by the DPI, rounded: what Windows gives at the standard
+/// scales, and the answer where it cannot be asked.
+fn scaled_size(dpi: u32) -> u32 {
+    ((16 * dpi.max(96) + 48) / 96).max(16)
+}
+
+/// The notification-area icon's side in pixels now: the effective DPI of the
+/// monitor at `near` (the tray icon's position; the primary monitor without
+/// one), not the system's, which a per-monitor aware process keeps from
+/// sign-in. 16 where the platform cannot say.
+pub fn tray_icon_size(near: Option<(i32, i32)>) -> u32 {
+    let (x, y) = near.unwrap_or((0, 0));
+    let dpi = crate::window::monitor_at(x, y)
+        .map(|m| (m.scale * 96.0).round() as u32)
+        .unwrap_or(96);
+    icon_size_for_dpi(dpi)
+}
+
+/// Calls `changed` (from a thread of its own) when the display layout or
+/// scale may have changed: `WM_DISPLAYCHANGE`, `WM_DPICHANGED` and
+/// `WM_SETTINGCHANGE` reach a hidden top-level window the watch owns.
+/// Returns whether the watch runs (one per process; `false` elsewhere).
+pub fn watch_display(changed: impl Fn() + Send + Sync + 'static) -> bool {
+    #[cfg(windows)]
+    {
+        crate::win::display::watch(Box::new(changed))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = changed;
+        false
+    }
+}
+
 /// Watches the taskbar's colour from a thread of its own, until the process
 /// ends. `report` gets the colour once the watch is armed (so a change since
 /// [`taskbar`] was read is not lost), then each change, and a last `Err` if
@@ -95,9 +146,26 @@ mod tests {
         assert_eq!(SYSTEM_USES_LIGHT_THEME, "SystemUsesLightTheme");
     }
 
+    #[test]
+    fn the_icon_side_follows_the_scale() {
+        for (dpi, side) in [
+            (96, 16),
+            (120, 20),
+            (144, 24),
+            (192, 32),
+            (240, 40),
+            (288, 48),
+        ] {
+            assert_eq!(icon_size_for_dpi(dpi), side, "{dpi} dpi");
+        }
+        assert_eq!(scaled_size(0), 16);
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn elsewhere_nothing_is_known_or_watched() {
+        assert!(!watch_display(|| {}));
+        assert_eq!(tray_icon_size(None), 16);
         assert_eq!(taskbar(), None);
         assert_eq!(watch_taskbar(|_| {}), Ok(false));
     }

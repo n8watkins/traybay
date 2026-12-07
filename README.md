@@ -68,7 +68,7 @@ docs/
   DECISIONS.md       why things are the way they are
   NATIVE-SWITCH.md   the plan of the native switch and the rename
 tools/
-  icons/             the n8builds logo and the script that makes every icon from it
+  icons/             the Traybay icon and the script that makes every icon from it
 ```
 
 Start with [`spec/contract-v3.md`](spec/contract-v3.md).
