@@ -5,7 +5,7 @@ Newest last; an entry is never rewritten, only superseded by a later one that sa
 
 ## D1. A public repo for the host and the contract (2026-11-09)
 
-The rebuilt N8 Tray (Tauri 2, Windows, macOS and Linux) and its contract live in this public repo, `n8watkins/n8tray`, under the MIT license.
+The rebuilt N8 Tray (Tauri 2 at first, Windows only since D46) and its contract live in this public repo, `n8watkins/n8tray`, under the MIT license.
 The PowerShell tray and the private modules (N8 Commentary, N8 Hotkeys) moved to the private repo `n8watkins/n8tray-modules` (renamed `n8watkins/n8tray-v1` and archived on 2026-11-11), which held the `n8tray` name until this repo took it.
 Lead Scraper stays private in its own repo.
 Public, because apps such as VoiceDock that anyone can install must be able to read the contract and run its conformance kit.
@@ -678,3 +678,245 @@ Lane `updater` of `docs/NATIVE-SWITCH.md` (sections 1 and 2): the native shell i
   It runs before anything is shown, so it has tight limits (10 s to connect, 20 s without data, 2 min in all for the feed and the download together) and logs how long it took; showing the tray while it checks was left out, since the tray is built from the host's snapshot, which comes after.
   A failure before the single-instance name is taken (the window system not starting) is not counted.
   CI tests it with a test build that fails its first two starts on purpose (`N8TRAY_TEST_FAIL_STARTS`, test builds only).
+- **The end of the session, and a setup closing N8 Tray, stop it as Exit does** (fixed 2026-12-01; at first the shell only took back the start count, so a setup's Restart Manager waited about 30 s for a copy whose host kept running).
+  Both arrive as `WM_ENDSESSION` (a setup's with `ENDSESSION_CLOSEAPP`, after which Windows does not end the process by itself).
+  The watch starts right after the start is counted, before safe mode's check, so a sign-out or a setup during that check (up to 2 min) is answered too.
+  The session thread answers `WM_QUERYENDSESSION` at once.
+  On `WM_ENDSESSION`, once the shell is installed (so the event loop will run), it posts the stop to the UI thread, which stops the host (lock released, apps keep running) and ends the event loop, and `main` removes the tray icon, logs "exited (0)", takes back the start count, writes out the log and exits.
+  Before that (safe mode's check, or starting safe mode's setup) there is no host and no tray icon, and nothing would carry out a posted stop: the session thread takes back the start count, writes out the log and exits at once.
+  The session thread does not return meanwhile, since at a real sign-out Windows may end the process as soon as it does; if the UI thread has not exited within 3 s (1.5 s more if `main` is already taking the shell apart, so the whole wait stays under the 5 s Windows gives at a sign-out), the session thread exits the process itself, the end still counted as on purpose.
+  CI's Native update job runs a setup over a running copy that hosts a fake app and checks all of this.
+- **The setup closes only N8 Tray's own copies.** Tauri's template asked the Restart Manager to shut down every process that held `n8tray.exe` (`RmShutdown` with `RmForceShutdown`, and no `RmRestart`), which on a user's PC can end Explorer (reading the exe's icon) or a virus scanner and leave it down.
+  The native installer lists the holders (`RmGetList`), writes each one (name, Restart Manager type, pid) to `%TEMP%\<product> setup.log`, and shuts down, in a second session that names only those processes, the ones whose image is `$INSTDIR\n8tray.exe`; every other holder is left alone and does not count as a failure.
+  If a copy of ours still runs after five tries, or the Restart Manager failed every time, the install fails (exit code 2 when passive or silent, and `/R` starts the app again) instead of going on: the exe is replaced by renaming, which works while it runs, so going on would report success and leave the old version running.
+  The log says which cause it was.
+  Test setups (built with a test name, define `TEST_HOOKS`) read `N8TRAY_TEST_SETUP_KEEPS_APP=1` to leave the copy running, and CI checks that such an update fails cleanly; release setups do not contain the switch.
+  CI's Native update job checks that a PowerShell holding the exe open survives a setup, which still installs.
+
+## D45. Release candidates go out through the beta feed, signed in a job of their own, from main only (2026-12-01)
+
+The "Release candidate" workflow (`.github/workflows/rc.yml`, lane `rc-channel`) hands the owner a native build through the beta channel (D40, decision 2).
+It builds the installer from any commit, signs it, and replaces `beta.json` on the `beta` release.
+
+- **Four jobs, one key.** `build` runs the commit's code with no secrets and no build cache (a cache written while building an unreviewed commit could be restored into a later signed build); `sign-real` is the only job that names `TAURI_SIGNING_PRIVATE_KEY` and runs only the workflow's own ref, with the installer as data and no npm cache; `build` also checks that the exe carries none of the updater's test input, as D44 asks of this lane; `feed` is read-only; `publish` is the only job with write access and is skipped by a dry run.
+- **The real key is for real publishes only.** The job that names the secrets, `sign-real`, is skipped outright unless the run is from main and not a dry run, so a dry run's job list and messages never carry them. Every other run goes through `sign-throwaway`, which signs with a throwaway key (`tauri signer generate --ci`) and verifies against that key's public half, so a dry run from any branch proves the signing and the checks. The feed job takes whichever signature exists. The published commit must also be on main.
+- **Signed as D44 asks.** `tauri signer sign --app-version <version>` puts `version:<version>` in the trusted comment, which the native updater requires and 0.6.x accepts. `scripts/verify-updater-signature.mjs` checks the result against the public key in `tauri.conf.json` before anything is published (it also verifies the real 0.6.0 setup).
+- **Only `beta.json` is replaced, and by a rename.** The setup, its signature, its checksums and `feed-<version>.json` (the lasting copy of that candidate's feed) carry the version in their names and are never overwritten: a name already on the release must have the same bytes, otherwise the run stops. `beta.json` is then deleted and a second copy, `beta-<version>.json`, renamed to it (so that name does not stay), so a failure before that leaves the old feed in place. A version older than the current feed's, in SemVer order as n8-update compares (`0.7.0-rc.2` is older than `0.7.0`), is refused, and one publishing group serializes real runs.
+- **Reruns and queues.** A failed publish is run again with "Re-run failed jobs" only: the artifacts of the run are reused, so the bytes match and the clash check passes. A full rerun rebuilds and signs again, gets different bytes and stops at the clash check. GitHub also keeps only one pending run per concurrency group, so a third real dispatch cancels a second one that is still queued behind a running one.
+- **The beta tag does not mark the built commit.** The `beta` release is created at the workflow's commit and stays; each feed's notes name the commit that was built.
+- **File names in the signature.** A candidate's signature says `file:N8Tray_<version>_x64-setup.exe`, the stable Tauri bundle's says `file:N8 Tray_<version>_x64-setup.exe`; any future file name prefix check in the updater must accept both.
+- **Publishing runs only from main.** A non-dry run from any other ref is refused, so the code that touches the key is code that was reviewed; a dry run works from any branch.
+- **The candidate knows its version.** The build sets the root `Cargo.toml` version in its own checkout, because release-kit bumps it only at a release, so an installed candidate does not offer itself again.
+
+## D46. Traybay is Windows-only (2026-12-01)
+
+On 2026-12-01 the owner chose to drop the Tauri app for macOS and Linux and make Traybay a Windows-only app: "can't we just drop the tauri element of traybay and just make this a windows only thing and speedline this".
+He picked Windows-only over keeping macOS and Linux.
+This supersedes the 2026-11-29 plan, recorded in D39 and `docs/NATIVE-SWITCH.md`, to ship the Tauri app on macOS and Linux.
+
+- **Cut:** section 3's macOS and Linux shell work; section 4, "First macOS and Linux releases" (formats, the macOS and Linux CI jobs, per-system feeds, unsigned Mac signing and its first-open steps); lane M1 `tauri-catch-up`; the upkeep of `docs/PARITY.md` (M3), which is frozen; lane 5a `shell-common`; lane 5b `feeds-per-system`; lane 4c `first-mac-linux`; the macOS and Linux parts of lane `site-copy`; and every macOS and Linux row of the rename tables (bundles, sign-in entries, data folders), which are not needed.
+- **Lane M2 `bundles`** (the Bundles (Linux) and Bundles (macOS) jobs) was merged in #79 before this decision; its jobs are deleted with the Tauri app.
+- **Stays:** the update bridge (3d) for existing Windows 0.6.x Tauri installs, which the owner chose to finish; `rc-channel`; `switch`; `contract-v3`; `rename`; and the app lanes A1 to A4.
+- **Lane 5 `retire-tauri-windows`** now deletes the whole Tauri app (`app/`) and its CI jobs, including the Bundles (Linux) and Bundles (macOS) jobs from #79, after the switch is confirmed (owner step 6).
+- **README:** Traybay is a Windows app; there is no macOS or Linux version.
+- **A Mac or Linux version can come back** on request: whoever wants one opens a GitHub issue on n8watkins/n8tray, as Pulse does.
+  The cut text stays in `docs/NATIVE-SWITCH.md`, marked "Cut", as the starting point.
+
+## D47. The switch: Windows users get the native shell (2026-12-02)
+
+Lane `switch` of `docs/NATIVE-SWITCH.md` (section 7, release R0, 0.7.0): from this release the native shell is what App release builds and what every installed 0.6.x takes as its next update.
+It is still named N8 Tray and still speaks contract 2; the rename is R1 (D40).
+The order (corrected after review): the lane merges after review and green CI, which releases nothing; release candidate rc.1 is built from main with `rc.yml`; the owner runs it over his own copy through the beta channel (owner step 2); his go word (owner step 3) sets the repository variable `NATIVE_STABLE_GO` to `true`; then the stable release.
+App release refuses every real publish while that variable is not `true` (below), so a release tag from main before the go word cannot hand the native shell to every 0.6.x install.
+Do not tag a stable release before the go word; if one is tagged anyway, set `NATIVE_STABLE_GO` and run App release again with that tag, and until then 0.6.x copies find no feed on that release (404) and simply do not update.
+
+- **The real home.** `native/src/home.rs`, which refused to start without a home of its own (D33), is gone: the shell reads its folders as the Tauri app does (`Folders::from_env`), so `N8TRAY_HOME`, `N8TRAY_RUN_DIR` and `N8TRAY_MODULES_DIR` are test overrides again, and without them it is the user's N8 Tray.
+  Everything below that touches the user's system happens only in the real home; a home of its own (tests, measuring on the owner's PC) still never touches the sign-in entry, the WebView data or another copy.
+- **The real home is the installed exe's alone** (`native/src/real_home.rs`): only `n8tray.exe` in the folder the installer recorded (`InstallLocation` of the Installed-apps entry, `n8tray_platform::install::installed_location`) or in `%LOCALAPPDATA%\N8 Tray` may use it.
+  Any other copy (a developer's build, a copy on the desktop) refuses before it writes anything, its log included, says so in a message box and on stderr with a pointer to `N8TRAY_HOME`, and exits with code 3, unless it is started with `--real-home` on purpose; so it never writes the sign-in entry, asks a running 0.6.x copy to exit, deletes the WebView data or hosts the user's apps by accident.
+- **The exe is `n8tray.exe`** (`[[bin]]` in `native/Cargo.toml`), the name 0.6.x's sign-in entry, Start menu shortcut and update restart use; the crate keeps the name `n8tray-native`, and so does the exe's InternalName, which is how a test tells a release build of this shell from the Tauri app's exe of the same name (the bridge used the test-only updater marker before, which a release build lacks).
+- **Start at sign-in** is the native shell's: the host gets `"<exe>" --autostart` as the Tauri app passed it, so the entry 0.6.x wrote for the same folder is already "ours" and is not rewritten, and the switch in the menu, the footer and Settings is enabled (locked only for an entry another program made, as in the Tauri window).
+  `SIGN_IN_EDITABLE` and its refusals are gone; before the first snapshot a click does nothing, since only the snapshot says which way is the other way.
+  The Settings goldens change for it: the switch is enabled and its "another program" hint shows only for such an entry.
+- **Updates install without a test feed** in the real home: `N8TRAY_UPDATE_FEED` only replaces the feeds, for tests, and Install and safe mode read the channel's published feeds (D44).
+  A copy in a home of its own still installs only from a test feed (`update::installs_enabled`): without one, Install opens the release page and safe mode does nothing, so a test copy never runs a real signed setup over the real install.
+- **The feeds** (`n8tray_core::update::feed_urls`, docs/NATIVE-SWITCH.md "The update feed after the repo rename"): stable reads `traybay-windows.json` at `n8watkins/traybay` (`releases/latest/download`) first, then `latest.json` at `n8watkins/n8tray`; beta reads `traybay-beta-windows.json` on the `beta` release of `n8watkins/traybay` first, then `beta.json`.
+  The plan named only the stable pair; the beta pair follows the same rule with section 4's name for the beta feed, so the owner's copy on the beta channel also reaches R1's candidate without the redirect.
+  A feed that cannot be reached, answers 404 or another error, or cannot be read passes to the next; the first readable one decides, even when it names an older version than the next would (after the rename the new feed is the truth); when none can be read, the last one's outcome stands.
+  The host's check, the native updater (`native/src/update.rs`, `find`) and the Tauri app's updater (the plugin's endpoints, tried in order) read the same list, so the version a check finds is the one Install installs.
+  Until the repository is renamed the first address answers 404 on every check, which costs one request.
+- **A 0.6.x copy that still runs** (a failed exit, a copy started by hand) is asked to exit once at start, in the real home, before the start is counted: the shell finds the Tauri plugin's mutex (`com.n8watkins.n8tray-sim`) and sends its message window (`-sic`, `-siw`) what a later copy started with `--exit` sends (tauri-plugin-single-instance 2.4's `WM_COPYDATA`, data 1542), then waits up to 15 s for the mutex to go.
+  This is `n8tray_platform::single::tauri_copy_exit`; a mutex this process may not open (a copy running as administrator) counts as there (`mutex_exists` takes access denied as "exists").
+  If it does not go, this copy logs why, tells the user in a message box (it has no tray icon yet) to close the earlier copy, and exits with code 1 without counting a failed start: the old copy holds the host lock, so this one could not host anyway.
+  The native single-instance name stays `N8TrayNative-<hash of the home>`.
+- **The Tauri window's WebView data** (`%LOCALAPPDATA%\com.n8watkins.n8tray`) is deleted by the first start in the real home, on a thread of its own, and the log says how many files and MB went (`native/src/leftovers.rs`).
+  The folder is renamed first and only the renamed folder deleted: Windows refuses to rename a folder while a file in it is open (checked on Windows with a file held open as a WebView2 process holds its profile), so a WebView2 still using it leaves it whole.
+  The plan said to look for `msedgewebview2.exe` first; the rename is the same test without naming another product's process, and it also covers a WebView2 started by something else for that folder.
+  A folder in use is tried again every 15 s, 20 times, then at the next start; what an interrupted try left (`<folder>.removing-<pid>`) goes too.
+- **Notifications** log their sender in the real home as in a test home (`Notification shown (sender com.n8watkins.n8tray)`), so a test can see the installer's AppUserModelID is the one used.
+  When Windows cannot say what is set for the sender (`ToastNotifier.Setting()` fails, as it did on a runner even with the installer's shortcut), the toast is still handed over and the log says so at info level, not as a warning that it may be dropped; whether a toast appears on a real desktop is in owner step 2's checklist.
+- **App release** (`.github/workflows/app-release.yml`) builds the native shell from the tag (`cargo build --manifest-path native/Cargo.toml --release --locked`, no features), checks the exe for the updater's test input and for WebView code (`WebView2Loader`) and that its version details are the native shell's at the release's version, builds the installer under the product's name, signs it with `tauri signer sign --app-version` and verifies it against the app's key, then writes the same files the 0.6.x updater reads: `N8Tray_<version>_x64-setup.exe`, its `.sig`, `N8Tray_<version>_SHA256SUMS.txt` and `latest.json` (Tauri's format, platform `windows-x86_64`).
+  It is split as `rc.yml` is (D45): a build job with no secrets, one signing job that alone names the key and runs main's code with the installer as data, a read-only feed job, and the only job that can write; nothing is ever replaced on a release.
+  New: a run that publishes must run from main (a dispatch from another branch can only be a dry run) and needs the repository variable `NATIVE_STABLE_GO` set to `true`, the owner's go word (its check job fails with the reason otherwise, and `check-release.mjs` requires the check), and `dry_run` builds the branch's commit stamped with the given version, signs with a throwaway key and leaves the files as an artifact, publishing nothing.
+  From R1 the gate is per version (D49): `STABLE_GO` must be the tag's major.minor, since `true` would have stayed open for every later release.
+  The Tauri app is no longer built or released; it stays in the repository as the rollback build (D40, decision 4) until lane 5 deletes it.
+- **`native/scripts/check-release.mjs` is turned around**: it requires App release to build the native shell (no cargo features, no test key, no test config, no plain HTTP), to check the shipped exe for both test markers and `WebView2Loader`, to build the installer with `build-installer.ps1` under the real name, to sign with `--app-version` and to verify the signature, and refuses `tauri build`; it requires the installer script to install one file, the exe, as `n8tray.exe`; and it refuses any Tauri or WebView crate in `native/Cargo.lock`.
+  It is tested against bad samples in the same CI step, as before.
+- **The bridge** (CI, `native/tests/bridge/bridge.ps1`) is now four jobs: "Bridge builds (Windows)" makes every setup once; "Bridge, test home (Windows)" runs the existing steps (old to new, safe mode, new to old, by hand) in `N8TRAY_HOME`; "Bridge, real home (Windows)" (`-RealHome`) installs 0.6.0 and updates it to the native shell through its own window with no `N8TRAY_HOME`, only the test feed, and then checks what only the real home does: the sign-in entry the native shell writes (turned off and on in its own window) is byte-identical to 0.6.0's, the WebView data folder is gone and its deletion logged, a notification goes out as `com.n8watkins.n8tray` (a memory limit set by hand on the fake app makes the host raise a problem), the PowerShell tray's mutex makes the host watch only and its end makes it take over (D13), an app the native host starts again finds the real runtime folder on its own (`N8TRAY_RUN_DIR` is not set for it), and a 0.6.0 copy started from a folder of its own (which may point the sign-in entry at itself) is asked to exit when the native shell starts, which then hosts with the entry byte-identical to 0.6.0's.
+  Each run installs the real product name, so each takes a fresh runner. "Bridge (Windows)" is the verdict: it passes only when the builds and both runs passed.
+- **Release candidates need a green bridge.** `rc.yml`'s first job reads the commit's check runs and refuses it unless each check suite's latest "Bridge (Windows)" run has completed with success (one must exist), for a dry run as well, so the owner is never handed a candidate whose update path was not proven on that very commit.
+
+## D48. Contract 3 is contract 2 with the names changed (2026-12-02)
+
+Lane `contract-v3` (`docs/NATIVE-SWITCH.md`, section 7, lane 4b-1), the first half of the rename to Traybay.
+The owner's rule (2026-11-29): "Everything should be renamed. Nothing should be n8tray." His go word for the rename: 2026-12-02, "go ahead and move the name over to tray bay now".
+Renaming the contract's folders, environment variables, placeholders and control plane changes what every app must do, so it is a new major (spec section 10), and nothing else changes in it.
+
+- **What changed, and only that** (`docs/NATIVE-SWITCH.md`, "What changes", the contract table): `spec/contract-v3.md` ("Traybay contract, version 3"), `contract: 3` in manifests, status documents and the lease, the `Traybay` folders (`modules`, `run`, `apps`, `tools`), `TRAYBAY_RUN_DIR` and `TRAYBAY_MODULES_DIR`, `%TRAYBAY_APPS%` and `%TRAYBAY_TOOLS%`, `"host": "traybay"` in the lease, the control plane `/traybay/v3/...` (decision 10), schema `$id`s at `.../n8watkins/traybay/main/spec/schema/...` and "Needs a newer Traybay" (the host's text).
+  The Job Object name `Local\Traybay.App.<id>` is host code and moves in lane 4b-2.
+  Every field, rule, code and limit is the same as in contract 2.
+- **Contract 1 is gone from the kit.** The contract 3 schemas are four (manifest, status, lease, action result); `modular-v1.schema.json`, its fixtures and the `modular-v1` kind are not carried over, because the PowerShell tray they served is deleted by the rename.
+  The two `schema.contract-1` invalid fixtures became `schema.contract-2` ones, so the kit proves it rejects the previous major.
+- **Contract 2 stays in the tree until the bridge ends (R2).** `spec/v2/contract-v2.md` (byte-identical, so its relative links resolve to the v2 files), its schemas, fixtures and examples moved to `spec/v2/` unchanged (their `$id`s keep the old address, which stays a name, not a link anyone needs to follow).
+  Contract 3's text names its predecessor in one line, by tag (`v0.6.0`).
+- **The crates are renamed and the kit is contract 3 only.** `crates/n8tray-contract` is now `crates/traybay-contract` and `crates/n8tray-conformance` is `crates/traybay-conformance`, with the commands `traybay-contract` (check, probe, host) and `traybay-fake-module`.
+  The kit checks and probes contract 3 only; its fake module and test tray speak contract 3.
+  A CI step installs the kit with `cargo install --path` on each OS, checks the contract 3 examples and requires the kit to refuse the contract 2 examples.
+- **The host still reads contract 2, from frozen copies.** The host (`n8tray-core`, the native shell, the Tauri app) and the bridge test must keep hosting the contract 2 apps that are installed today until lane 4b-2 builds the bridge, and nothing is released in between.
+  So the old contract crate stays as `crates/n8tray-contract` (frozen, reading `spec/v2/schema`, tested against `spec/v2/fixtures`), and the contract 2 fake module the host's tests and the bridge run stays as `crates/n8tray-fake-module`.
+  Both are old-name code with an end: lane 4b-2 moves the host to `traybay-contract` and puts contract 2 reading in `traybay-core/src/legacy/`, and R2 deletes what is left; they carry no new features.
+  The host's own names (crates, `n8tray.exe`, `N8TRAY_HOME`, folders, installer) are not touched in this lane.
+- **Two prose changes beyond the names.**
+  Section 10 changed what apps are promised: contract 3 says a host supports its own major, and hosting the previous major is the host's own time-boxed business (`docs/NATIVE-SWITCH.md` line 393), no longer a promise of the contract.
+  Section 8.1 no longer mentions the PowerShell tray's single-instance mutex, because that tray is deleted (`docs/NATIVE-SWITCH.md` line 370, and `Local\N8Tray_SingleInstance` would otherwise have been renamed by mistake).
+- **Between this lane and 4b-2 the host is still a contract 2 host.** An app already on contract 3 is not hosted by a build from this commit; that is why the two lanes merge back to back with no release between them.
+
+## D49. The rename: N8 Tray is Traybay, with a contract 2 bridge and a one-time move (2026-12-02)
+
+Lane `rename` (`docs/NATIVE-SWITCH.md`, section 7, lane 4b-2; release R1, 0.8.0), the second half of the rename after D48.
+The owner's word: "go ahead and move the name over to tray bay now"; his rule: "Everything should be renamed. Nothing should be n8tray. n8 tray is dead."
+
+- **The names.** The host crates are `traybay-core`, `traybay-platform` and `traybay-native`; the exe is `traybay.exe`; the product name is "Traybay" everywhere the shell and the host show one (`PRODUCT_NAME`); the data folder is `%LOCALAPPDATA%\Traybay`; the install folder is `%LOCALAPPDATA%\Programs\Traybay`, so the program and the data never share a name or an uninstall; the Installed-apps entry and the Start menu shortcut are "Traybay", with the AppUserModelID `dev.n8builds.traybay`; the sign-in value is `Traybay`; the single-instance name is `Traybay-<hash of the runtime folder>`; threads and log files are `traybay-*`; every environment variable is `TRAYBAY_*`, with no fallback to the old names; the host's own row and history id is `traybay`; the installer and its files are `Traybay_<version>_x64-setup.exe` and so on.
+- **The host speaks contract 3** through `traybay-contract`; the frozen contract 2 crate is deleted.
+- **The PowerShell tray's support is deleted** as the plan's table says: the watch-only mode (D13), the contract 1 `modular.json` problem kind, and `--import-settings`.
+  The window's "watching" note, its fixture and its golden images went with it; the gallery keeps a sample note so the banner's link stays tested.
+  Its mutex `Local\N8Tray_SingleInstance` is still checked until R2, in `legacy/` (`powershell_tray_running`), as a safety net (no PowerShell tray is known to still start): while it exists it counts as an old host holding the old lock, so nothing moves and the bridge hosts nothing.
+- **The contract 2 bridge** is `crates/traybay-core/src/legacy/`, as section 5 describes, with one call site per concern in the host.
+  A contract 2 manifest is read by changing its names to contract 3's (`contract`, the placeholders, the status URL's path; `$schema` dropped) and checking the result with contract 3's schema and rules, which D48 makes exact: no second copy of the contract crate.
+  The bridge's tests run contract 2's own examples and fixtures (`spec/v2/`) through that translation and require the same verdicts and rule codes.
+  Each app carries its contract (`discovery::Contract`), which picks its runtime folder, its status documents' `contract` and its control plane (`/n8/v2/...` or `/traybay/v3/...`, `status_io::Protocol`).
+  The bridge reads `N8Tray\modules` only while it holds `N8Tray\run\host.lock` (handed on by the move, which held it, without being let go; taken again at each rescan, and tried every 20 s while an old copy holds it), so an old copy that still runs keeps its own apps and nothing is hosted twice; the old lease lists only contract 2 apps, the new one only contract 3 apps; an id in both folders is the contract 3 app's, logged once.
+  Until the move is done, `%N8TRAY_APPS%` and `%N8TRAY_TOOLS%` in an old manifest name the old folders, where those apps still are; from then on Traybay's.
+  Job Objects of contract 2 apps are looked up by their old names (`Container::open_in`); an app started again gets a job under the new name.
+  After an update the old names are gone, though: Windows drops a job's name with its last handle, and the old host has exited before Traybay starts (seen in the Bridge job's runs).
+  So Traybay never force-stops a contract 2 app the old host started (D12): it stops it only its own way (its HTTP stop or stop command, or a close request), and the move's step 4 waits for the next start when such an app does not stop.
+  In a home of its own the bridge is off unless `TRAYBAY_BRIDGE_HOME` names an old folder (tests); the real home never reads that variable.
+  A modules folder that cannot be watched is read again every minute.
+- **The contract 2 fake module** stays as `crates/traybay-fake-module-v2`, standing on `traybay-contract`'s lease logic with contract 2's runtime folder, for the bridge's tests and the Bridge job; it goes with the bridge (R2).
+- **The move** is `crates/traybay-core/src/migrate/`, run by every start in the real home before the host starts (it does nothing once done):
+  an old copy is asked to exit through its single-instance names (the native shell's `N8TrayNative-<hash>`, computed from the old runtime folder exactly as it was, and the Tauri app's); the data folder moves as section 5's five steps say, journaled in `Traybay\migration.json`; the WebView folders and the old install folder (when only our files are left in it) are deleted on a thread of their own.
+  The sign-in value `N8 Tray` goes, when it starts our old exe (quoted or not, with or without `--autostart`), only once Traybay has the user's settings: with no old folder, or once the copy is done; while an old copy or the PowerShell tray keeps the move waiting, Traybay runs on default settings, and removing the value then would leave nothing to start at sign-in.
+  A value under that name that starts something else is left and logged.
+  Steps 1 to 3 run before the host starts; step 4, when there are host-installed apps, is the host's (`Host::advance_move`): once the bridge holds the old lock and has read the old manifests, it writes the apps running from the old `apps` and `tools` to the journal, stops them the way each manifest says (`stop_app`: the app's HTTP stop, its stop command, or a close request, then the grace period and the supervisor's force for what the host started or adopted as the app's, D12; never other processes), renames the folders on a thread of its own (a rename Windows refuses for a file still in use is tried again for 10 s), writes "done", and starts those apps again from the new place.
+  If the rename fails (a process the host may not end still uses a folder), the apps it stopped start again where they were, Details says so, and the next start tries again.
+  Every step can run again after a crash: the copy overwrites from the originals, the move of `apps` and `tools` renames what is left and the journal lists the apps to start again, which the host starts once (`Options::start_first`).
+  The journal keeps that list after "done" until the host has used it (`data::handed_over`, after `auto_start`), so a crash between "done" and the host's start still starts them (found by the Bridge job's crash runs; the rename's retry was found by its test-home run).
+  Each old day's log goes under a marked line, at the end of today's file when this start already writes it, else as a file of its own; a copy run again finds the line and adds nothing.
+  When an old copy will not exit, Traybay starts without moving anything and says so in Details (`Options::notices`), and tries again at the next start.
+  Test builds end the process after a chosen step (`TRAYBAY_TEST_MIGRATION_CRASH`), for the Bridge job's crash runs.
+- **The installer** installs into `Programs\Traybay`, then removes the N8 Tray install it replaces (in any mode, not only `/UPDATE`): its running copy from its own folder (the Restart Manager, as for ours, never failing the install), its files, the Start menu and desktop shortcuts that start its exe (Traybay's are created in their place, even in an update), its jump lists, and its Installed-apps and publisher keys.
+  A test build names a test product as the one it replaces, so it never removes a real install.
+- **The feeds.** Traybay reads `traybay-windows.json` and `traybay-beta-windows.json` at `n8watkins/traybay` only.
+  App release writes `traybay-windows.json` and the same feed as `latest.json`, the stepping stone every install from before the rename reads, until R3 freezes it; `rc.yml` now replaces `traybay-beta-windows.json`, and `beta.json` is never touched again (it names the last candidate before the rename, which reads the new feed first).
+  The repository guards of App release, Release candidate and release-kit's workflows name `n8watkins/traybay`, so nothing is published before the repository is renamed.
+  A dry run of App release or Release candidate publishes nothing, so it runs under either name; their signing and publishing jobs carry the guard themselves as well.
+- **The stable gate is per version.** D47's `NATIVE_STABLE_GO=true` would, once set for 0.7.0, also have opened the stable channel for R1 and every release after it without a word.
+  App release now publishes a tag only while the repository variable `STABLE_GO` is the tag's major.minor (`0.8` for v0.8.0 and its patches), set on the owner's go word for that release (owner step 4); otherwise its check job fails with the reason, and `check-release.mjs` requires the comparison with the tag (and refuses a gate that ignores the version).
+  0.7.0 ships from main under D47's variable before this lands.
+  The release check also requires App release to look for `TRAYBAY_TEST_MIGRATION_CRASH` in the exe it ships, with the other test markers.
+- **The name check.** `scripts/check-text.mjs` fails on the old name in any spelling, in a tracked file's text or path, outside an allowlist in the script that names each place and the release that removes it.
+- **The Tauri app** (`app/`) keeps its own names and builds against the renamed host until lane 5 deletes it; it is on the allowlist.
+- **The Bridge jobs test the rename** (`native/tests/bridge/bridge.ps1`, CI's "Bridge" jobs), from R0 as it was released: the native shell built from the switch's merge commit (`944ccae`, 0.7.0, still N8 Tray, contract 2) with the `test-updates` feature, installed with its own installer script, and R1 built from the commit under test; both trust one throwaway key, and R1's setup is built under the real name, so it removes the real N8 Tray install as a user's update does.
+  R0 hosts two contract 2 apps (`traybay-fake-module-v2`): one installed outside its folder, and one the host installed in its `apps` folder (`%N8TRAY_APPS%`) with start at sign-in turned off before the update, so only the move's own restart starts it again.
+  R0 then installs R1 through its own updater (`--install-update`, what Install in its window runs) from a feed on the runner.
+  The run checks the install (one Installed-apps entry, Traybay's, in `Programs\Traybay`; N8 Tray's entry, publisher key, shortcuts and install folder gone; Traybay's Start menu shortcut with `dev.n8builds.traybay`, and a desktop shortcut only where N8 Tray had one), the move (`migration.json` done, every settings key kept, the host's history rows renamed, N8 Tray's log carried over, the originals and the contract 2 manifests left in place), the bridge (the first app kept its process, the second runs from `Traybay\apps`, both in the old lease, which is Traybay's) and a contract 3 app dropped into `Traybay\modules` (in the new lease only).
+  An old copy (R0's exe) started while Traybay runs finds the old host lock held and exits; started while Traybay does not run, it hosts the contract 2 apps, and the next Traybay start asks it to exit and hosts them again.
+  The test-home job runs it all in folders of the run (`N8TRAY_HOME` for R0, `TRAYBAY_HOME` and `TRAYBAY_BRIDGE_HOME` for Traybay) and checks that the user's folders and sign-in values stay untouched; the real-home jobs run it in the user's folders and also check that the sign-in value `N8 Tray` is replaced by `Traybay`, which then follows the switch in Traybay's window, and that both WebView folders are deleted and logged (the first held open while R0 runs, since R0 deletes it at each start).
+  The real-home run is a matrix: once plain, and once with Traybay's first start ended after each step of the move (`copy`, `move`, `done`; `TRAYBAY_TEST_MIGRATION_CRASH`), after which a start from the Start menu's target must reach the same end state.
+- **The Bridge jobs' runs from before the rename are gone:** the rollback to the Tauri app and the by-hand 0.6.0 run no longer apply after the rename (a rollback after R1 is a Traybay fix release, section 5), and safe mode is tested by job Native update.
+- **From 0.6.0 too:** every 0.6.x install takes R1 straight from the stepping stone `latest.json` (section 5, "The update feed after the repo rename"), so the Bridge jobs also run from the Tauri app 0.6.0 built from its tag (`-R0Kind tauri`), once in a test home and once in the real home: Install in its window's update banner (WebDriver) takes R1 from a feed named `latest.json`, and the same checks follow, the WebView folder its window made included.
+  The old copy's steps and the crash runs are R0's only.
+
+## D50. The day log keeps its last 7 days by the date in the file name (2026-12-06)
+
+On the owner's PC, 0.8.0-rc.1 installed over 0.7.0-rc.1 lost `traybay.<day of the move>.log`: Traybay's first start, the move's own lines and N8 Tray's last day carried into it.
+The cause was tracing-appender's `max_log_files(7)`, which removes the files that were created first, not the oldest days.
+The log opens the day's file before the move runs (the move logs into it), and the move then creates the five earlier days' files, so the day of the move was the oldest file by creation time and the second rollover after the move removed it.
+- **The log is `traybay_core::logging::DayLog`**, a `Write` of our own behind tracing-appender's non-blocking writer: one `traybay.<YYYY-MM-DD>.log` per UTC day, opened for appending, and at the start and at each new day the files of this name older than the last 7 days removed by the date in the name, as the history's day files are (`history::History::prune`).
+  Other files in the folder are never touched.
+- **Not reordered instead:** moving the log's start after the move would lose the move's own lines, and copying the old days with their file times would still leave the creation order to chance (the order a folder lists its files in).
+- **Tested** by `the_day_of_the_move_keeps_its_log_for_the_week` (`migrate::data`), the owner's sequence with fixed clocks, and by the Bridge jobs, which check that the day of the move's file holds Traybay's start line and N8 Tray's lines of that day under their marker.
+- The lines already lost on the owner's PC are not recoverable from Traybay's folder; N8 Tray's own file of that day is still in the old data folder until R2 removes it.
+
+## D51. Traybay has its own icon; the light taskbar's square is recolored (2026-12-06)
+
+The owner said Traybay should not use the n8builds monogram, so the app icon and the tray icon are now his own Traybay icon (`tools/icons/traybay-icon.png`: a blue tray shape holding a pale square, on near-black).
+This supersedes the three sources of D30; the rule of D30 stays: nothing is redrawn, the artwork is only cut out and resized.
+`tools/icons/make-icons.py` makes every file from the one source:
+
+- The app icon (every `icon.ico` entry from 16 to 256 px, `icon.png`, `32x32.png`, `128x128.png`, `128x128@2x.png` and Traybay's own icon in the hub) is the mark on the source's own near-black, cropped so the mark fills 70 percent of the tile's width, with rounded corners made transparent.
+- The tray on a dark taskbar is the mark alone, cropped to its width, with the near-black keyed out to transparent.
+  The art is two flat colors over near-black, so alpha follows the pixel's brightness and each part keeps its own flat color, which leaves no dark fringe.
+- The tray on a light taskbar has the same shapes.
+  The pale square would vanish on a light taskbar, so only the square is recolored to a dark navy (`#1b2b54`) and the blue tray shape is kept.
+  This is a recolor of one flat color, not a redraw.
+
+The tray art is made at each size the notification area asks for (16, 20, 24, 32, 40, 48 and 64 px), each from the full-resolution art with the mark's straight edges moved to whole pixels (a fraction of a pixel at most) so they are crisp and not a gray half-covered row, instead of one 64 px image that Windows scales down.
+The native shell asks Windows for the small icon size at the effective DPI of the monitor the tray icon is on (`traybay_platform::theme::tray_icon_size`, from the icon's rectangle, else the primary monitor; not the system DPI, which a per-monitor aware process keeps from sign-in) and takes the art of the smallest size that is at least that big.
+It follows a scale change: a hidden top-level window (`traybay_platform::theme::watch_display`) hears `WM_DISPLAYCHANGE`, `WM_DPICHANGED` and `WM_SETTINGCHANGE` and has the tray re-pick and set its icon when the size differs, and every snapshot update re-checks as a catch-up, so it does not depend on the window, which usually does not exist.
+The art is drawn on first use and kept per size, so a machine holds only the sizes it asks for.
+`tray.png` and `tray-light.png` stay as the 64 px images the Tauri app reads.
+The status dot is small (15 percent of the frame as its radius) and sits flush in the frame's bottom-right corner.
+It does overlap the tray shape's bottom-right corner, and its transparent ring cuts into the shape there, so the dot reads on any taskbar color; the square stays whole and the shape still reads.
+
+## D52. App icons: ICO, and a default tile per app (2026-12-06)
+
+- The native window reads an app's `icon` as SVG, PNG or ICO (the contract already lists `.ico`, and the contract 2 apps hosted through the bridge name `.ico` files).
+  The 256 KB limit stays for every format, and the file is read through a reader that stops one byte past it, so a file that grows after the size check is refused too.
+- **ICO files go through a small reader of our own** (`view::icons`), not the `ico` crate.
+  Icon files come from other apps' install folders, so they are untrusted input, and a review of `ico` 0.6.0 found that a crafted file of under 1 KB could crash the window (a short color table indexed out of bounds) or make it allocate gigabytes (a PNG header claiming 30000 x 30000, thousands of directory entries each copied, an 8192 x 8192 BMP header).
+  Its limits:
+  - one read of at most 256 KB, the directory read as slices of it, never copied;
+  - the type must be 1 and every entry's span must lie inside the file, or the file is refused; only the first 64 entries are looked at;
+  - an entry is decoded only as a PNG of at most 256 x 256 (its own header checked before any pixel is read, the decoder's memory capped) or a 32-bit uncompressed BMP of at most 256 x 256 whose pixels are all in the entry; 1, 4, 8 and 24-bit entries are skipped;
+  - a 32-bit BMP with no alpha takes its AND mask, as Windows draws it, and one that is still all transparent is no image;
+  - sizes and offsets use checked math, and the whole read runs under `catch_unwind`: a fault is an empty image and one line in the log, never the end of the UI thread.
+- The entry is picked for 56 px, the 28 px row icon at 200 %: the smallest at least that large, else the largest; on equal size the higher bit depth (a PNG counts as 32); an entry that fails to decode passes to the next.
+  The cache lives as long as the window and is filled before the window knows its monitor, so the size is fixed rather than the window's own scale.
+- **No raster icon reaches Slint larger than 56 px a side.**
+  The software renderer samples only the 2 x 2 pixels around each point, with no mipmaps, so an image shrunk more than about 2x when drawn aliases: a 256 px entry drawn at 28 px on a 100 % display was a 9x shrink.
+  A larger image is shrunk in Rust to 56 px on its longer side, its aspect ratio kept, with an area-averaging (box) filter on premultiplied color and then turned back to straight alpha, so transparent edges get no dark fringe.
+  This also bounds what the cache holds.
+- A PNG icon (a `.png` file, or a PNG named `.ico`) goes through the same capped PNG decoder, up to 1024 x 1024, and is then shrunk as above.
+  Before, a `.png` went to Slint's own loader, which caps its decoder's allocation at 512 MiB but not the conversion to RGBA after it, so a 15000 x 15000 image that compresses under 256 KB still cost hundreds of MB.
+  SVG icons are unchanged (Slint's loader, 256 KB).
+- An icon that is not shown (missing, over 256 KB, a PNG over 1024 px, an ICO with no entry within the limits, or one that cannot be decoded) goes to the log once per path at info level, with the reason.
+- An app with no icon, or one that cannot be read, shows a tile of its own instead of the one generic glyph: its name's initials (first letter or digit of the first two words, upper case and then cut to one character, with a combining accent kept; "?" when there is none) in white on one of eight colors picked by a fixed hash of the app's id.
+  Under 20 px (compact rows) the tile shows the first initial only, at 9 px or more.
+  A manifest that could not be read shows "!" on the gray tile, so it never looks like an app with no letters in its name.
+  The palette (`view::icons::PALETTE`: blue, violet, magenta, fuchsia, sky, olive, slate, teal) is checked in tests for 4.5:1 against white, for a CIELAB distance of 25 or more between any two colors, and for each colored one being 25 degrees of hue or more from both themes' ok, attention and problem colors (no red, orange, amber or ok green).
+  Under High Contrast the tile takes the system colors with a 1 px edge in the text color.
+
+## D53. Windows only, with no macOS or Linux version planned (2026-12-07)
+
+On 2026-12-07 the owner settled what D46 left open: "i say we just keep it as a windows project so update documentation accordingly".
+Traybay is a Windows app.
+There are no macOS or Linux versions, and none are planned.
+
+- **Supersedes the request clause of D46.** D46 said a Mac or Linux version could come back on request through a GitHub issue; that offer is withdrawn.
+  The rest of D46 stands.
+- **Documentation:** the README, the package description, the plan (`docs/NATIVE-SWITCH.md`), the parity page and the code comments that described macOS and Linux phases now say Windows only.
+  The roadmap row for macOS and Linux reads "Not planned", with no invitation to ask for one.
+- **The website** says the same on the Traybay page, with no request link (n8builds-web).
+- **Unchanged:** the contract's `platforms` values, which are data a hosted app may list, and the code behind `cfg(...)` that CI still compiles and tests on Linux and macOS.
+  Older decisions stay as written; this one overrides them where they differ.

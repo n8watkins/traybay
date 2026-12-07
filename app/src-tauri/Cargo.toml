@@ -2,6 +2,7 @@
 name = "n8tray"
 description = "N8 Tray: one tray for local apps that follow the N8 Tray contract."
 version.workspace = true
+authors.workspace = true
 edition.workspace = true
 rust-version = "1.90"
 license.workspace = true
@@ -17,6 +18,11 @@ workspace = true
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+# Test builds only (CI's macOS and Linux update tests, `tauri build --features
+# e2e`): `--install-update` installs the available update at start, because
+# WKWebView has no WebDriver to click Install in the window. Releases never
+# enable it.
+e2e = []
 
 [build-dependencies]
 tauri-build = { version = "2.6.3", features = [] }
@@ -24,8 +30,8 @@ tauri-build = { version = "2.6.3", features = [] }
 [dependencies]
 base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
-n8tray-core = { path = "../../crates/n8tray-core" }
-n8tray-platform = { path = "../../crates/n8tray-platform" }
+traybay-core = { path = "../../crates/traybay-core" }
+traybay-platform = { path = "../../crates/traybay-platform" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tauri = { version = "2.11.6", features = ["tray-icon", "image-png"] }

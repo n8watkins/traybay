@@ -1,0 +1,29 @@
+[package]
+name = "traybay-fake-module-v2"
+description = "The contract 2 fake module that the host's tests and the Bridge job host through Traybay's contract 2 bridge; it goes with the bridge (R2)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "traybay-fake-module-v2"
+path = "src/main.rs"
+
+[dependencies]
+traybay-contract = { path = "../traybay-contract" }
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
+clap = { version = "4.6.7", features = ["derive"] }
+getrandom = "0.4.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sysinfo = { version = "0.40.1", default-features = false, features = ["system"] }
+tiny_http = "0.12.0"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -1,18 +1,18 @@
 //! The window: created hidden when it first opens and shown only once it has
 //! drawn itself (so it appears in one piece), placed 2 px from the tray icon
-//! (`n8tray_core::placement`), hidden when it closes or loses focus, and
+//! (`traybay_core::placement`), hidden when it closes or loses focus, and
 //! destroyed 10 s after it was hidden, so the WebView's memory goes back to
 //! the system while nobody looks (plan 3.6 and 9.2, D17).
 
 use std::time::{Duration, Instant};
 
-use n8tray_core::host::Command;
-use n8tray_core::placement::{self, Rect};
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 use tracing::{info, warn};
+use traybay_core::host::Command;
+use traybay_core::placement::{self, Rect};
 
 use crate::state::AppState;
 
@@ -167,7 +167,7 @@ pub fn snapshot_changed(app: &AppHandle, limit: u32) {
 
 fn reveal(app: &AppHandle, window: &WebviewWindow) {
     place(app, window, true);
-    if std::env::var_os("N8TRAY_NO_ACTIVATE").is_some() && show_inactive(window) {
+    if std::env::var_os("TRAYBAY_NO_ACTIVATE").is_some() && show_inactive(window) {
         // Testing on a PC someone uses: shown without taking the focus.
     } else {
         let _ = window.show();
@@ -179,7 +179,7 @@ fn reveal(app: &AppHandle, window: &WebviewWindow) {
 #[cfg(windows)]
 fn frame_insets(window: &WebviewWindow) -> Option<(i32, i32, i32, i32)> {
     let hwnd = window.hwnd().ok()?;
-    n8tray_platform::window::frame_insets(hwnd.0 as isize)
+    traybay_platform::window::frame_insets(hwnd.0 as isize)
 }
 
 #[cfg(not(windows))]
@@ -191,7 +191,7 @@ fn frame_insets(_window: &WebviewWindow) -> Option<(i32, i32, i32, i32)> {
 fn show_inactive(window: &WebviewWindow) -> bool {
     window
         .hwnd()
-        .is_ok_and(|h| n8tray_platform::window::show_inactive(h.0 as isize))
+        .is_ok_and(|h| traybay_platform::window::show_inactive(h.0 as isize))
 }
 
 #[cfg(not(windows))]
@@ -199,21 +199,21 @@ fn show_inactive(_window: &WebviewWindow) -> bool {
     false
 }
 
-/// `N8TRAY_THEME=light|dark`: the window's theme instead of the system's,
+/// `TRAYBAY_THEME=light|dark`: the window's theme instead of the system's,
 /// for screenshots of both on one PC.
 fn test_theme() -> Option<tauri::Theme> {
-    match std::env::var("N8TRAY_THEME").ok()?.as_str() {
+    match std::env::var("TRAYBAY_THEME").ok()?.as_str() {
         "light" => Some(tauri::Theme::Light),
         "dark" => Some(tauri::Theme::Dark),
         _ => None,
     }
 }
 
-/// `N8TRAY_ANCHOR=x,y,w,h[;x,y,w,h]`: a tray icon rectangle, and optionally
+/// `TRAYBAY_ANCHOR=x,y,w,h[;x,y,w,h]`: a tray icon rectangle, and optionally
 /// a work area, in physical pixels, instead of the real ones. For testing
 /// placement on taskbar edges the PC does not have.
 fn test_anchor() -> Option<(Rect, Option<Rect>)> {
-    let value = std::env::var("N8TRAY_ANCHOR").ok()?;
+    let value = std::env::var("TRAYBAY_ANCHOR").ok()?;
     let rect = |text: &str| -> Option<Rect> {
         let n: Vec<i32> = text
             .split(',')
@@ -231,13 +231,13 @@ pub fn hide(app: &AppHandle) {
         return;
     };
     let _ = window.hide();
-    // Shown without activation (N8TRAY_NO_ACTIVATE), the toolkit does not
+    // Shown without activation (TRAYBAY_NO_ACTIVATE), the toolkit does not
     // know the window is shown and leaves it: hide it natively.
     #[cfg(windows)]
     if window.is_visible().unwrap_or(false)
         && let Ok(hwnd) = window.hwnd()
     {
-        n8tray_platform::window::hide(hwnd.0 as isize);
+        traybay_platform::window::hide(hwnd.0 as isize);
     }
     let state = app.state::<AppState>();
     let generation = {
@@ -261,16 +261,16 @@ pub fn hide(app: &AppHandle) {
             let _ = window.destroy();
             // Give the pages the WebView left behind back to the system.
             std::thread::sleep(Duration::from_secs(2));
-            n8tray_platform::memory::trim_own_working_set();
+            traybay_platform::memory::trim_own_working_set();
         }
     });
 }
 
 /// WebView2's browser arguments: Tauri's defaults plus what keeps a small
-/// window small (D19). `N8TRAY_WEBVIEW_ARGS` replaces them, for measuring.
+/// window small (D19). `TRAYBAY_WEBVIEW_ARGS` replaces them, for measuring.
 #[cfg(windows)]
 fn webview_args() -> String {
-    if let Ok(args) = std::env::var("N8TRAY_WEBVIEW_ARGS") {
+    if let Ok(args) = std::env::var("TRAYBAY_WEBVIEW_ARGS") {
         return args;
     }
     // Arguments set for every WebView2 (msedgedriver's remote debugging
@@ -296,7 +296,7 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     #[cfg(windows)]
     let builder = builder.additional_browser_args(&webview_args());
     let window = builder
-        .title("N8 Tray")
+        .title(traybay_core::PRODUCT_NAME)
         .inner_size(WIDTH, START_HEIGHT)
         .resizable(false)
         .maximizable(false)
@@ -310,7 +310,7 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .build()?;
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
-        n8tray_platform::window::style_flyout(hwnd.0 as isize);
+        traybay_platform::window::style_flyout(hwnd.0 as isize);
     }
     // The page's own background, so the first frame after showing matches
     // what the page then draws (style.css: --bg).

@@ -1,117 +1,111 @@
-# N8 Tray
+# Traybay
 
-One tray for Windows, macOS and Linux that hosts independent local apps through an open contract.
+One tray for Windows that hosts independent local apps through an open contract.
 
 An app that implements the contract installs a small manifest, reports its status and what it costs in memory and CPU, and runs on its own with its own tray icon.
-When N8 Tray runs, it picks the app up, shows it in one hub with every other app, and the app's own icon steps aside.
+When Traybay runs, it picks the app up, shows it in one hub with every other app, and the app's own icon steps aside.
 Nothing is installed without the user asking.
 
-N8 Tray shows what its apps cost, not the whole PC's memory; for that, use a system monitor.
+Traybay shows what its apps cost, not the whole PC's memory; for that, use a system monitor.
 Earlier versions turned the tray dot amber or red when the PC ran low on memory, had a "Low memory notifications" setting and showed the PC's free memory in "Details"; all three are gone.
 Apps that ask for it still get told when memory runs low, so they can free some.
 
 ## Where Traybay runs
 
-N8 Tray is being renamed Traybay.
-Released builds and this repository still say N8 Tray for now.
+Traybay is a Windows app, made with Slint, with no web view, so it uses little memory: its window measured about 5 MB, against 66 MB for the web view app of 0.6.x.
 
-Three systems run it, in two shells:
+Traybay was called N8 Tray until 0.8.0.
+An installed copy from before the rename updates to Traybay like any other update, once:
 
-- **Windows: the native app.**
-  It is built with Slint and has no web view, so it uses much less memory.
-  For example, N8 Tray's window measured 66 MB in the current app and about 5 MB native.
-  It ships with the switch to the native build; until then, the released Windows app is still the Tauri one.
-- **macOS and Linux: the same app in a web view.**
-  It runs in the system's web view (WKWebView on macOS, WebKitGTK on Linux).
-  Not released there yet.
-- New features reach Windows first; macOS and Linux get them in later batches.
+- Traybay installs into `%LOCALAPPDATA%\Programs\Traybay`, with its own Installed-apps entry and Start menu shortcut, and removes the old ones.
+- Its first start moves your settings, history and logs to `%LOCALAPPDATA%\Traybay` and takes over the sign-in entry.
+- Hosted apps keep running.
+  Apps still on contract 2 stay hosted through a bridge until they have their contract 3 release; their panel says "Uses the old contract: update this app".
+- Windows remembers tray icons by the program's path, so you may have to drag Traybay's icon out of the taskbar's overflow once.
+- Windows treats Traybay as a new sender of notifications, with the default settings, once.
 
-[docs/PARITY.md](docs/PARITY.md) lists every window feature and which shell has it.
-
-### First open on a Mac
-
-The Mac app is not signed with an Apple Developer ID and is not notarized by Apple, so macOS asks you to approve it once.
-On macOS 15 and later, open System Settings, Privacy & Security, click "Open Anyway" under the message about Traybay, then confirm.
-On older versions, Control-click the app and choose Open.
-Updates after that install without this prompt.
-A Mac managed by a company may not allow apps that are not notarized, and then Traybay cannot run there.
+Traybay is a Windows app.
+There are no macOS or Linux versions, and none are planned.
 
 ## Status
 
-This repository is new and is being built in phases.
+This repository is being built in phases.
 
 | Phase | What | State |
 |---|---|---|
-| 1 | The contract: specification, JSON Schema, fixtures and a conformance kit | Done (v0.1.0) |
+| 1 | The contract: specification, JSON Schema, fixtures and a conformance kit | Done (contract 3 since 0.8.0) |
 | 2 | The host core and tray on Windows: discovery, supervision in Job Objects, status, lease, menu, window | Done |
 | 3 | Measurement: CPU, memory, GPU, history, alerts, memory pressure, demand rules | Done |
 | 4 | The hub: every app with its own icon, panels, status details, settings, resource history; placed at the icon on every taskbar edge; keyboard, screen readers, High Contrast | Done |
 | 5 | Checks and opt-in setup, self-update | Self-update done; checks and setup next |
-| 11, 12 | macOS and Linux | Later |
-
-The PowerShell N8 Tray that runs on the owner's PC today lives in a private repo until the Tauri app replaces it.
+| 11, 12 | macOS and Linux | Not planned |
 
 ## Layout
 
 ```text
 spec/
-  contract-v2.md     the contract: manifest, status protocol, vocabulary, resources, ownership, security, lease
+  contract-v3.md     the contract: manifest, status protocol, vocabulary, resources, ownership, security, lease
   schema/            its JSON Schemas (normative for the shape of every document)
   examples/          manifests for VoiceDock, Commentary, Hotkeys and Lead Scraper
   fixtures/          valid and invalid documents every implementation is tested against
+  v2/                contract 2 (the same contract under its earlier names), kept until the bridge ends
 crates/
-  n8tray-contract/       the contract's Rust types and validation
-  n8tray-conformance/    the conformance kit: the n8tray-contract CLI (check, probe, the test tray)
-                         and n8tray-fake-module
-  n8tray-platform/       the OS layer: process snapshots, Job Objects, memory, GPU counters,
-                         start at sign-in
-  n8tray-core/           the host without a window: discovery, intent, supervision, status,
-                         ownership, the lease, settings; tested against the fake module
-app/
-  src-tauri/             the tray app (Tauri 2): icon with a level badge, native menu, window,
-                         single instance, start at sign-in
-  ui/                    the window (Preact and TypeScript): a view of the host's snapshot;
-                         preview/ runs it against recorded snapshots for screenshots
+  traybay-contract/      the contract's Rust types and validation (contract 3)
+  traybay-conformance/   the conformance kit: the traybay-contract CLI (check, probe, the test tray)
+                         and traybay-fake-module (contract 3 only)
+  traybay-platform/      the OS layer: process snapshots, Job Objects, memory, GPU counters,
+                         start at sign-in, toasts, single instance
+  traybay-core/          the host without a window: discovery, intent, supervision, status,
+                         ownership, the lease, settings; tested against the fake modules;
+                         legacy/ is the contract 2 bridge (until R2), migrate/ the move from
+                         installs before the rename (until R3)
+  traybay-fake-module-v2/  a contract 2 fake module for the bridge's tests (until R2)
+native/                  the app (traybay.exe): tray icon, menu and a Slint window around the
+                         host, its updater, and its NSIS installer
+app/                     the Tauri app, the 0.6.x shell: kept as the rollback build until
+                         the switch is confirmed, then deleted; no longer released
 docs/
   DECISIONS.md       why things are the way they are
+  NATIVE-SWITCH.md   the plan of the native switch and the rename
 tools/
-  icons/             the n8builds logo and the script that makes every icon from it
+  icons/             the Traybay icon and the script that makes every icon from it
 ```
 
-Start with [`spec/contract-v2.md`](spec/contract-v2.md).
-To make an app follow the contract, use the [conformance kit](crates/n8tray-conformance/README.md).
+Start with [`spec/contract-v3.md`](spec/contract-v3.md).
+To make an app follow the contract, use the [conformance kit](crates/traybay-conformance/README.md).
 
 ## Development
 
 Needs Rust (the version in `rust-toolchain.toml`, installed by rustup on first use) and Node 22 or later.
 
 ```bash
-npm install        # release-kit and the git hooks
-npm run lint       # cargo fmt --check, clippy with warnings as errors, the text check
-npm test           # every test in the workspace
+npm install          # release-kit and the git hooks
+npm run lint         # cargo fmt --check, clippy with warnings as errors, the text and name check
+npm test             # every test in the workspace
+npm run check:native # the native app's format, lint and tests (a Cargo workspace of its own)
 ```
 
-The tray app embeds its window, so build the window before Cargo builds the app:
+The app, on Windows:
+
+```bash
+cargo build --manifest-path native/Cargo.toml --release
+TRAYBAY_HOME=C:\tmp\tb native\target\release\traybay.exe   # in folders of its own
+```
+
+With `TRAYBAY_HOME` it never touches the installed Traybay: its folders, its sign-in entry, its apps, and it installs no update unless a test names its own feed (`TRAYBAY_UPDATE_FEED`).
+`TRAYBAY_BRIDGE_HOME` points the contract 2 bridge at an old data folder of its own (tests).
+Without `TRAYBAY_HOME`, a build that is not the installed `traybay.exe` refuses to start and says to set it; `--real-home` makes it use your real folders anyway, own the sign-in entry and install updates, as the installed app does.
+`traybay --exit` ends a running Traybay (apps keep running) and `traybay --hide` closes its window, from any copy of the exe, and starting it again (or with `--show`) opens the window.
+`native/installer/build-installer.ps1` makes the installer; after each release, the App release workflow (`.github/workflows/app-release.yml`) builds, signs and publishes it with the update feed.
+
+The Tauri app (the rollback build until it is deleted) embeds its window, so build the window before Cargo builds the app:
 
 ```bash
 npm ci --prefix app/ui && npm run build --prefix app/ui
-cargo run -p n8tray            # the tray; N8TRAY_HOME=/tmp/n8 keeps it in its own folders
+cargo build --workspace
 ```
 
-`n8tray --exit` ends a running N8 Tray (apps keep running), `n8tray --hide` closes its window, and starting it again (or with `--show`) opens the window.
-
-The window's own checks:
-
-```bash
-cd app/ui
-npm test           # view models and keyboard (Vitest)
-npm run screens    # every view, light, dark and High Contrast, against recorded snapshots;
-                   # pictures in app/ui/screens/, plus the keyboard path and an accessibility scan
-npm run fixtures:json  # after editing preview/fixtures.ts: rewrite native/fixtures/*.json from it
-npm run preview    # the same window in a browser at http://localhost:1430/?fixture=busy&view=hub
-```
-
-`node app/ui/tests/e2e/webdriver.mjs` drives the real window through tauri-driver, and `node scripts/tray-budget.mjs --app <n8tray>` measures N8 Tray's memory and CPU against its budgets (D24).
+`npm run fixtures:json --prefix app/ui` rewrites `native/fixtures/*.json` from `app/ui/preview/fixtures.ts`.
 
 Commits follow Conventional Commits and land through pull requests; see [RELEASING.md](RELEASING.md) and [AGENTS.md](AGENTS.md).
 

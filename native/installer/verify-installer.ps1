@@ -1,27 +1,30 @@
 <#
 .SYNOPSIS
-  Checks the native installer against a real N8 Tray 0.6.0 install, and its flags. For a CI runner.
+  Checks Traybay's installer against a real N8 Tray 0.6.0 install, and its flags. For a CI runner.
 
 .DESCRIPTION
-  Part 1, "same install as 0.6.0": installs the 0.6.0 installer (the one users have, a Tauri NSIS
-  build), records what it left behind, uninstalls it, installs ours the same way, records that
-  and compares. The record is: the install folder and its file names, every value of the
-  Installed-apps key and of the publisher key, the Start menu and desktop shortcuts (target,
-  arguments, working folder, icon, AppUserModelID). The version, the size and the folder's own
-  path are normalised; everything else must be equal.
+  Part 1, "the move from N8 Tray 0.6.0": installs the 0.6.0 installer (the one users have, a Tauri
+  NSIS build of N8 Tray), records what it left behind, uninstalls it, installs ours the same way,
+  records that and compares it with 0.6.0's record under Traybay's names (folder, exe,
+  Installed-apps key, shortcuts, AppUserModelID). The record is: the install folder and its file
+  names, every value of the Installed-apps key and of the publisher key, the Start menu and desktop
+  shortcuts (target, arguments, working folder, icon, AppUserModelID). The version, the size and
+  the folder's own path are normalised; everything else must be equal. Then ours runs over 0.6.0
+  with /P /UPDATE, as 0.6.x's updater runs it: the result is that same Traybay install, with no
+  N8 Tray entry, shortcut or install folder left.
 
-  Part 2, "the flags": builds two test installers under another name and version ("N8 Tray CI",
-  with cmd.exe standing in for the app) and checks /P /UPDATE /R /ARGS, that only the n8tray.exe of
+  Part 2, "the flags": builds two test installers under another name and version ("Traybay CI",
+  with cmd.exe standing in for the app) and checks /P /UPDATE /R /ARGS, that only the traybay.exe of
   the install folder is closed, that an update keeps what the user changed, and that the
-  uninstaller keeps %LOCALAPPDATA%\N8Tray (checked on a runner only; -FlagsOnly runs part 2 on a PC
+  uninstaller keeps %LOCALAPPDATA%\Traybay (checked on a runner only; -FlagsOnly runs part 2 on a PC
   under the test name, without part 1 and without touching that folder).
 
-  It installs and uninstalls for real, in the current user's profile. It refuses to run where an
-  "N8 Tray" install, or a %LOCALAPPDATA%\N8Tray folder, already exists, unless GITHUB_ACTIONS is
+  It installs and uninstalls for real, in the current user's profile. It refuses to run where a
+  "Traybay" install, or a %LOCALAPPDATA%\Traybay folder, already exists, unless GITHUB_ACTIONS is
   set (a runner is thrown away), and part 2 only ever uses the test name.
 
 .EXAMPLE
-  verify-installer.ps1 -Baseline N8Tray_0.6.0_x64-setup.exe -Exe native\target\release\n8tray-native.exe -Work C:\work
+  verify-installer.ps1 -Baseline "N8 Tray_0.6.0_x64-setup.exe" -Exe native\target\release\traybay.exe -Work C:\work
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Baseline,
@@ -40,11 +43,11 @@ New-Item -ItemType Directory -Force -Path $Work | Out-Null
 $Work = (Resolve-Path -LiteralPath $Work).Path
 
 $uninstRoot = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
-$hostData = Join-Path $env:LOCALAPPDATA "N8Tray"
+$hostData = Join-Path $env:LOCALAPPDATA "Traybay"
 
 if (-not $env:GITHUB_ACTIONS -and -not $FlagsOnly) {
-    if ((Test-Path -LiteralPath "$uninstRoot\N8 Tray") -or (Test-Path -LiteralPath $hostData)) {
-        throw "refusing to run: an N8 Tray install or $hostData exists and this is not a CI runner"
+    if ((Test-Path -LiteralPath "$uninstRoot\Traybay") -or (Test-Path -LiteralPath $hostData)) {
+        throw "refusing to run: an Traybay install or $hostData exists and this is not a CI runner"
     }
 }
 
@@ -188,27 +191,23 @@ function Wait-Until([scriptblock]$cond, [int]$seconds = 20) {
     return (& $cond)
 }
 
-# ---- part 1: the same install as 0.6.0 -------------------------------------------------------
+# ---- part 1: the move from N8 Tray 0.6.0 ----------------------------------------------------
+#
+# Traybay is N8 Tray under its new name (docs/NATIVE-SWITCH.md, "The install itself, on Windows"):
+# its install must be 0.6.0's with the names changed (folder, exe, Installed-apps key, shortcuts and
+# AppUserModelID), and installing it over 0.6.0 as 0.6.x's updater does (/P /UPDATE) must leave
+# exactly that install and nothing of N8 Tray's.
 
-if (-not $FlagsOnly) {
-$ours = & "$here\build-installer.ps1" -Exe $Exe -Out (Join-Path $Work "ours") -Makensis $Makensis | Select-Object -Last 1
-$oursPath = ($ours -replace '^built (.*) \(\d+ bytes\)$', '$1')
-Assert (Test-Path -LiteralPath $oursPath) "our installer was built: $oursPath"
+$oldName = "N8 Tray"
 
-Run $Baseline "/S"
-$base = Get-Snapshot "N8 Tray" "n8builds.dev"
-Uninstall "N8 Tray"
-Assert (-not (Test-Path -LiteralPath "$uninstRoot\N8 Tray")) "0.6.0's uninstaller removed its Installed-apps entry"
+# 0.6.0's install with Traybay's names: what ours must equal.
+function Renamed([string]$json) {
+    ($json -replace '("installFolderUnderLocalAppData":\s*)"N8 Tray"', '$1"Programs\\Traybay"').
+        Replace("com.n8watkins.n8tray", "dev.n8builds.traybay").
+        Replace("n8tray.exe", "traybay.exe").
+        Replace("N8 Tray", "Traybay")
+}
 
-Run $oursPath "/S"
-$mine = Get-Snapshot "N8 Tray" "n8builds.dev"
-
-$baseJson = To-Json $base
-$mineJson = To-Json $mine
-Set-Content -LiteralPath (Join-Path $Work "install-0.6.0.json") -Value $baseJson
-Set-Content -LiteralPath (Join-Path $Work "install-native.json") -Value $mineJson
-Write-Host "---- 0.6.0 install ----"; Write-Host $baseJson
-Write-Host "---- native install ----"; Write-Host $mineJson
 function Assert-Same([string]$expected, [string]$actual, [string]$what) {
     # Text equality decides (order matters); Compare-Object only helps to print what differs.
     if ($expected -ceq $actual) { Write-Host "ok: $what"; return }
@@ -216,36 +215,65 @@ function Assert-Same([string]$expected, [string]$actual, [string]$what) {
         ForEach-Object { Write-Host ("{0} {1}" -f $_.SideIndicator, $_.InputObject) }
     throw "FAILED: $what (<= only in the first, => only in the second; an empty list means the order differs)"
 }
-Assert-Same $baseJson $mineJson "a fresh native install equals a fresh 0.6.0 install"
+
+function Assert-NoOldInstall([string]$what) {
+    $oldDir = Join-Path $env:LOCALAPPDATA $oldName
+    Assert (-not (Test-Path -LiteralPath "$uninstRoot\$oldName")) "${what}: no $oldName Installed-apps entry"
+    Assert (-not (Test-Path -LiteralPath "HKCU:\Software\n8builds.dev\$oldName")) "${what}: no $oldName publisher key"
+    Assert (-not (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath("Programs")) "$oldName.lnk"))) "${what}: no $oldName Start menu shortcut"
+    Assert (-not (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath("DesktopDirectory")) "$oldName.lnk"))) "${what}: no $oldName desktop shortcut"
+    Assert (-not (Test-Path -LiteralPath $oldDir)) "${what}: no $oldDir"
+}
+
+if (-not $FlagsOnly) {
+$ours = & "$here\build-installer.ps1" -Exe $Exe -Out (Join-Path $Work "ours") -Makensis $Makensis | Select-Object -Last 1
+$oursPath = ($ours -replace '^built (.*) \(\d+ bytes\)$', '$1')
+Assert (Test-Path -LiteralPath $oursPath) "our installer was built: $oursPath"
+
+Run $Baseline "/S"
+$base = Get-Snapshot $oldName "n8builds.dev"
+Uninstall $oldName
+Assert (-not (Test-Path -LiteralPath "$uninstRoot\$oldName")) "0.6.0's uninstaller removed its Installed-apps entry"
+
+Run $oursPath "/S"
+$mine = Get-Snapshot "Traybay" "n8builds.dev"
+
+$baseJson = Renamed (To-Json $base)
+$mineJson = To-Json $mine
+Set-Content -LiteralPath (Join-Path $Work "install-0.6.0-renamed.json") -Value $baseJson
+Set-Content -LiteralPath (Join-Path $Work "install-traybay.json") -Value $mineJson
+Write-Host "---- 0.6.0 install, names changed ----"; Write-Host $baseJson
+Write-Host "---- Traybay install ----"; Write-Host $mineJson
+Assert-Same $baseJson $mineJson "a fresh Traybay install equals a fresh 0.6.0 install with Traybay's names"
+Assert ((To-Json $mine) -notmatch '(?i)n8 ?tray') "a fresh Traybay install names nothing of N8 Tray"
 $exeKb = [math]::Floor((Get-Item -LiteralPath $Exe).Length / 1024)
-$size = (Get-ItemProperty -LiteralPath "$uninstRoot\N8 Tray").EstimatedSize
+$size = (Get-ItemProperty -LiteralPath "$uninstRoot\Traybay").EstimatedSize
 Assert ($size -ge $exeKb) "EstimatedSize ($size kB) covers the exe ($exeKb kB)"
 
-# An update of that install by 0.6.0 itself must see ours as an install of the same app: its
-# uninstall string and install folder are the ones it would read (checked by equality above), and
-# our uninstaller must remove all of it.
-Uninstall "N8 Tray"
-Assert (-not (Test-Path -LiteralPath "$uninstRoot\N8 Tray")) "our uninstaller removed the Installed-apps entry"
-Assert (-not (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath("Programs")) "N8 Tray.lnk"))) "our uninstaller removed the Start menu shortcut"
+Uninstall "Traybay"
+Assert (-not (Test-Path -LiteralPath "$uninstRoot\Traybay")) "our uninstaller removed the Installed-apps entry"
+Assert (-not (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath("Programs")) "Traybay.lnk"))) "our uninstaller removed the Start menu shortcut"
 
-# The bridge itself: what the 0.6.x updater does, our installer run over a 0.6.0 install with
-# /P /UPDATE. The result must be that same install again (only version and size may differ).
+# The move itself: what 0.6.x's updater does, our installer run over a 0.6.0 install with
+# /P /UPDATE. The result must be that fresh Traybay install, with nothing of N8 Tray's left
+# (the data folder %LOCALAPPDATA%\N8Tray aside: the first start moves it).
 Run $Baseline "/S"
-$before = To-Json (Get-Snapshot "N8 Tray" "n8builds.dev")
+$before = Renamed (To-Json (Get-Snapshot $oldName "n8builds.dev"))
 Run $oursPath "/P /UPDATE"
-$after = To-Json (Get-Snapshot "N8 Tray" "n8builds.dev")
-Assert-Same $before $after "our /P /UPDATE over a 0.6.0 install leaves the same install"
-Assert ((Get-ItemProperty -LiteralPath "$uninstRoot\N8 Tray").DisplayVersion -eq (Get-Item -LiteralPath $oursPath).VersionInfo.ProductVersion) "the update wrote our version under 0.6.0's key"
-Uninstall "N8 Tray"
-Assert (-not (Test-Path -LiteralPath "$uninstRoot\N8 Tray")) "the uninstaller of the updated install removed the entry"
+Assert-NoOldInstall "our /P /UPDATE over a 0.6.0 install"
+$after = To-Json (Get-Snapshot "Traybay" "n8builds.dev")
+Assert-Same $before $after "our /P /UPDATE over a 0.6.0 install leaves Traybay's install with 0.6.0's shortcuts"
+Assert ((Get-ItemProperty -LiteralPath "$uninstRoot\Traybay").DisplayVersion -eq (Get-Item -LiteralPath $oursPath).VersionInfo.ProductVersion) "the update wrote our version under Traybay's key"
+Uninstall "Traybay"
+Assert (-not (Test-Path -LiteralPath "$uninstRoot\Traybay")) "the uninstaller of the updated install removed the entry"
 
 }
 if ($SkipFlags) { Write-Host "part 2 skipped"; exit 0 }
 
 # ---- part 2: the flags ----------------------------------------------------------------------
 
-$testName = "N8 Tray CI"
-$testRoot = Join-Path $env:LOCALAPPDATA $testName
+$testName = "Traybay CI"
+$testRoot = Join-Path $env:LOCALAPPDATA "Programs\$testName"
 $cmdExe = Join-Path $env:SystemRoot "System32\cmd.exe"
 Copy-Item -LiteralPath $cmdExe -Destination (Join-Path $Work "fake.exe") -Force
 $fake = Join-Path $Work "fake.exe"
@@ -277,24 +305,24 @@ try {
 
     # Fresh install with /P: passive, makes both shortcuts, does not start the app without /R.
     Run $v1 "/P"
-    Assert (Test-Path -LiteralPath (Join-Path $testRoot "n8tray.exe")) "/P installed n8tray.exe into %LOCALAPPDATA%\$testName"
+    Assert (Test-Path -LiteralPath (Join-Path $testRoot "traybay.exe")) "/P installed traybay.exe into %LOCALAPPDATA%\Programs\$testName"
     Assert ((Test-Path -LiteralPath $sm) -and (Test-Path -LiteralPath $desk)) "/P made the Start menu and desktop shortcuts"
-    Assert ([LinkAumid]::Read($sm) -eq "test.n8trayci") "the shortcut carries the product's AppUserModelID"
-    Assert (-not (Get-Process | Where-Object { $_.Path -eq (Join-Path $testRoot "n8tray.exe") })) "without /R the app was not started"
+    Assert ([LinkAumid]::Read($sm) -eq "test.traybayci") "the shortcut carries the product's AppUserModelID"
+    Assert (-not (Get-Process | Where-Object { $_.Path -eq (Join-Path $testRoot "traybay.exe") })) "without /R the app was not started"
 
     # A running app from the install folder, and a decoy with the same name from another folder.
     $decoyDir = Join-Path $Work "decoy"
     New-Item -ItemType Directory -Force -Path $decoyDir | Out-Null
-    Copy-Item -LiteralPath $cmdExe -Destination (Join-Path $decoyDir "n8tray.exe") -Force
+    Copy-Item -LiteralPath $cmdExe -Destination (Join-Path $decoyDir "traybay.exe") -Force
     $sleep = "/c ping -n 300 127.0.0.1 > nul"
-    $mine = Start-Process -FilePath (Join-Path $testRoot "n8tray.exe") -ArgumentList $sleep -PassThru -WindowStyle Hidden
-    $decoy = Start-Process -FilePath (Join-Path $decoyDir "n8tray.exe") -ArgumentList $sleep -PassThru -WindowStyle Hidden
+    $mine = Start-Process -FilePath (Join-Path $testRoot "traybay.exe") -ArgumentList $sleep -PassThru -WindowStyle Hidden
+    $decoy = Start-Process -FilePath (Join-Path $decoyDir "traybay.exe") -ArgumentList $sleep -PassThru -WindowStyle Hidden
     $other = Start-Process -FilePath $cmdExe -ArgumentList $sleep -PassThru -WindowStyle Hidden
 
     # The user removes the Start menu shortcut and adds a sign-in entry; an update keeps both as they are.
     Remove-Item -LiteralPath $sm
     $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-    Set-ItemProperty -LiteralPath $runKey -Name $testName -Value "`"$testRoot\n8tray.exe`" --hidden"
+    Set-ItemProperty -LiteralPath $runKey -Name $testName -Value "`"$testRoot\traybay.exe`" --hidden"
 
     $marker = Join-Path $Work "started.txt"
     Remove-Item -LiteralPath $marker -ErrorAction SilentlyContinue
@@ -304,8 +332,8 @@ try {
 
     Assert (Wait-Until { Test-Path -LiteralPath $marker }) "/R started the app again with the /ARGS arguments"
     Assert ((Get-Content -LiteralPath $marker -Raw).Trim() -eq "started with args") "the arguments arrived whole"
-    Assert ($mine.HasExited) "the n8tray.exe of the install folder was closed"
-    Assert (-not $decoy.HasExited) "an n8tray.exe from another folder was left running"
+    Assert ($mine.HasExited) "the traybay.exe of the install folder was closed"
+    Assert (-not $decoy.HasExited) "an traybay.exe from another folder was left running"
     Assert (-not $other.HasExited) "another process (cmd.exe) was left running"
     Assert ((Get-ItemProperty -LiteralPath "$uninstRoot\$testName").DisplayVersion -eq "9.1.0") "/UPDATE wrote the new version under the same key"
     Assert (-not (Test-Path -LiteralPath $sm)) "/UPDATE did not bring back the removed Start menu shortcut"
@@ -320,9 +348,9 @@ try {
     Assert ((Get-ItemProperty -LiteralPath "$uninstRoot\$testName").DisplayVersion -eq "9.2.0-rc.1") "DisplayVersion carries the prerelease whole"
 
     # An exe that cannot be written or deleted. A deny rule on the file (and on deleting it from its
-    # folder) stands in for a lock: a real lock is cleared by the Restart Manager, which ends the
-    # process that holds it, so it cannot be kept in place on a runner.
-    $lockedExe = Join-Path $testRoot "n8tray.exe"
+    # folder) stands in for a lock: a lock held by the app itself is cleared by the Restart Manager,
+    # which closes the app, so it cannot be kept in place on a runner.
+    $lockedExe = Join-Path $testRoot "traybay.exe"
     $user = "$env:USERDOMAIN\$env:USERNAME"
     # Size and time, not a hash: the deny rule may keep this script from reading the file's content.
     $stampBefore = { $i = Get-Item -LiteralPath $lockedExe; "$($i.Length) $($i.LastWriteTimeUtc.Ticks)" }
@@ -376,15 +404,15 @@ try {
     Run $v3 "/P /UPDATE"
     Assert (Test-Path -LiteralPath $oldUn) "a repeated update restored the uninstaller"
 
-    $installedExe = Join-Path $testRoot "n8tray.exe"
+    $installedExe = Join-Path $testRoot "traybay.exe"
     $before = & $stampBefore
     $recorded = { (Get-ItemProperty -LiteralPath "$uninstRoot\$testName").DisplayVersion }
     $versionBefore = & $recorded
 
-    # The old exe cannot be set aside: a folder stands where n8tray.exe.old has to go (the install
+    # The old exe cannot be set aside: a folder stands where traybay.exe.old has to go (the install
     # cannot delete a folder with that name, and a rename onto it fails). The install must leave
     # the old exe in place and recorded, fail with exit code 2, and /R must start that exe again.
-    $blocker = Join-Path $testRoot "n8tray.exe.old"
+    $blocker = Join-Path $testRoot "traybay.exe.old"
     New-Item -ItemType Directory -Path $blocker | Out-Null
     Set-Content -LiteralPath (Join-Path $blocker "keep.txt") -Value "x"
     try {
@@ -394,22 +422,22 @@ try {
         Assert ((& $stampBefore) -eq $before) "the old exe is still there and unchanged"
         Assert ((& $recorded) -eq $versionBefore) "the failed update left the recorded version alone"
         Assert (Wait-Until { Test-Path -LiteralPath $marker }) "/R started the old exe again"
-        Assert (-not (Test-Path -LiteralPath "$installedExe.new")) "the half-written n8tray.exe.new was removed"
+        Assert (-not (Test-Path -LiteralPath "$installedExe.new")) "the half-written traybay.exe.new was removed"
     }
     finally { Remove-Item -LiteralPath $blocker -Recurse -Force -ErrorAction SilentlyContinue }
 
-    # A held n8tray.exe.new (nothing the Restart Manager looks at): the probe fails the install at
+    # A held traybay.exe.new (nothing the Restart Manager looks at): the probe fails the install at
     # once instead of NSIS's own Abort/Retry/Ignore box waiting for a click.
     $held = [IO.File]::Open("$installedExe.new", 'Create', 'ReadWrite', 'None')
     try {
         $code = Run-Code $v4 "/P /UPDATE" 60
-        Assert ($code -ne 0) "an update with n8tray.exe.new held fails (exit code $code), without hanging"
+        Assert ($code -ne 0) "an update with traybay.exe.new held fails (exit code $code), without hanging"
         Assert ((& $stampBefore) -eq $before) "the old exe is unchanged"
         Assert ((& $recorded) -eq $versionBefore) "the failed update left the recorded version alone"
     }
     finally { $held.Dispose(); Remove-Item -LiteralPath "$installedExe.new" -Force -ErrorAction SilentlyContinue }
 
-    # An install that died between its renames: no exe, only n8tray.exe.old. The next install puts it
+    # An install that died between its renames: no exe, only traybay.exe.old. The next install puts it
     # back first, then updates normally (and leaves no .old behind).
     Move-Item -LiteralPath $installedExe -Destination "$installedExe.old"
     $code = Run-Code $v4 "/P /UPDATE" 60
@@ -418,14 +446,14 @@ try {
     Assert ((& $recorded) -eq "9.3.0") "the update was recorded"
 
     # Close what the update started, then uninstall: the host's folder must survive.
-    Get-Process | Where-Object { $_.Path -eq (Join-Path $testRoot "n8tray.exe") } | Stop-Process -Force
+    Get-Process | Where-Object { $_.Path -eq (Join-Path $testRoot "traybay.exe") } | Stop-Process -Force
     Uninstall $testName
     Assert (-not (Test-Path -LiteralPath "$uninstRoot\$testName")) "the uninstaller removed the Installed-apps entry"
     Assert (-not (Test-Path -LiteralPath $desk)) "the uninstaller removed the desktop shortcut"
-    Assert (-not (Test-Path -LiteralPath (Join-Path $testRoot "n8tray.exe"))) "the uninstaller removed the exe"
+    Assert (-not (Test-Path -LiteralPath (Join-Path $testRoot "traybay.exe"))) "the uninstaller removed the exe"
     Assert (-not (Get-ItemProperty -LiteralPath $runKey -ErrorAction SilentlyContinue).$testName) "the uninstaller removed the sign-in entry"
-    if ($checkHost) { Assert (Test-Path -LiteralPath (Join-Path $hostData "keep.txt")) "the uninstaller kept %LOCALAPPDATA%\N8Tray" }
-    Assert (-not $decoy.HasExited) "the uninstaller left the other folder's n8tray.exe running"
+    if ($checkHost) { Assert (Test-Path -LiteralPath (Join-Path $hostData "keep.txt")) "the uninstaller kept %LOCALAPPDATA%\Traybay" }
+    Assert (-not $decoy.HasExited) "the uninstaller left the other folder's traybay.exe running"
 }
 finally {
     foreach ($p in @($mine, $decoy, $other)) { if ($p -and -not $p.HasExited) { $p.Kill() } }

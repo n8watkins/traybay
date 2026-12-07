@@ -3,10 +3,10 @@
 
 use std::fmt::Write as _;
 
-use n8tray_core::model::{HostSnapshot, WarningView};
+use traybay_core::model::{HostSnapshot, WarningView};
 
 fn mb(value: Option<f64>) -> String {
-    value.map_or_else(|| "-".into(), n8tray_core::util::mb_text)
+    value.map_or_else(|| "-".into(), traybay_core::util::mb_text)
 }
 
 pub fn status_text(s: &HostSnapshot, warnings: &[WarningView]) -> String {

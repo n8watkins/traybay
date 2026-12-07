@@ -13,20 +13,17 @@ export function AppRow({
   app,
   index,
   go,
-  watching,
   compact,
   pin,
 }: {
   app: AppView;
   index: number;
   go: Go;
-  watching: boolean;
   compact: boolean;
   /** All apps: the row also has Pin or Unpin. */
   pin?: boolean;
 }) {
-  // While watching, nothing here starts or stops apps: no dimmed buttons.
-  const action = watching ? null : rowAction(app);
+  const action = rowAction(app);
   const line = rowLine(app);
   const figures = rowFigures(app);
   const history = app.history?.memoryMb;

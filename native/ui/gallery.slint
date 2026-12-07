@@ -1,6 +1,6 @@
 // The widget gallery: every widget in every state, Normal and Compact, and
 // every view, in one theme at a time (light, dark or High Contrast, set
-// from Rust). `n8tray-native --gallery` opens it (debug builds); the golden
+// from Rust). `traybay-native --gallery` opens it (debug builds); the golden
 // image tests render each family on its own (`only`).
 //
 // Each card is the window's real width (380 px). Each view has a page of
@@ -84,7 +84,7 @@ component GalleryPage inherits VerticalLayout {
     in property <string> chart-memory-fill;
     in property <string> chart-cpu-line;
     in property <[RowData]> live-rows;
-    in property <[string]> watch-words;
+    in property <[string]> note-words;
     property <bool> all: root.only == "";
     alignment: start;
 
@@ -174,7 +174,7 @@ component GalleryPage inherits VerticalLayout {
                     title: "VoiceDock";
                     back: true;
                     show-icon: true;
-                    icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                    icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                     icon-level: Level.ok;
                     show-pill: true;
                     level: Level.ok;
@@ -226,7 +226,7 @@ component GalleryPage inherits VerticalLayout {
                         spark-line: root.spark-lines[0];
                         spark-fill: root.spark-fills[0];
                         level: Level.ok;
-                        icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         action: RowAction.stop;
                         action-label: "Stop VoiceDock";
                         action-tooltip: "Stop";
@@ -242,7 +242,7 @@ component GalleryPage inherits VerticalLayout {
                         spark-line: root.spark-lines[1];
                         spark-fill: root.spark-fills[1];
                         level: Level.attention;
-                        icon: @image-url("../../spec/examples/icons/leadscraper.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/leadscraper.svg") };
                         action: RowAction.stop;
                         action-label: "Stop Lead Scraper";
                         demo-hover: true;
@@ -257,7 +257,7 @@ component GalleryPage inherits VerticalLayout {
                         spark-line: root.spark-lines[2];
                         spark-fill: root.spark-fills[2];
                         level: Level.ok;
-                        icon: @image-url("../../spec/examples/icons/n8hotkeys.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/n8hotkeys.svg") };
                         action: RowAction.stop;
                         action-label: "Stop N8 Hotkeys";
                         action-tooltip: "Restarting";
@@ -271,7 +271,7 @@ component GalleryPage inherits VerticalLayout {
                         tooltip: "Start failed: bin/voicedock-hub.exe is missing from the app's folder";
                         tone: Tone.problem;
                         level: Level.problem;
-                        icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         action: RowAction.start;
                         action-label: "Start VoiceDock";
                         demo-focus: true;
@@ -282,7 +282,7 @@ component GalleryPage inherits VerticalLayout {
                         name: "N8 Commentary";
                         line: "Installed but not running";
                         level: Level.off;
-                        icon: @image-url("../../spec/examples/icons/n8commentary.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/n8commentary.svg") };
                         action: RowAction.stop;
                         action-label: "Confirm: Stop N8 Commentary";
                         armed: true;
@@ -295,17 +295,17 @@ component GalleryPage inherits VerticalLayout {
                         message: "Manifest invalid: /status: \"type\" is required";
                     }
                     Divider { compact: false; }
-                    State { text: "N8 Tray itself"; }
+                    State { text: "Traybay itself"; }
                     AppRow {
                         compact: false;
-                        name: "N8 Tray";
+                        name: "Traybay";
                         line: "This app";
                         memory: "13 MB";
                         sub: "window 88 MB";
                         spark-line: root.spark-lines[3];
                         spark-fill: root.spark-fills[3];
                         level: Level.ok;
-                        icon: @image-url("../../app/src-tauri/icons/128x128.png");
+                        icon: { image: @image-url("../../app/src-tauri/icons/128x128.png") };
                     }
                 }
             }
@@ -339,7 +339,7 @@ component GalleryPage inherits VerticalLayout {
                         line: "Kokoro ready · Piper idle";
                         memory: "643 MB";
                         level: Level.ok;
-                        icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         action: RowAction.stop;
                         action-label: "Stop VoiceDock";
                     }
@@ -350,7 +350,7 @@ component GalleryPage inherits VerticalLayout {
                         tone: Tone.attention;
                         memory: "1.2 GB";
                         level: Level.attention;
-                        icon: @image-url("../../spec/examples/icons/leadscraper.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/leadscraper.svg") };
                         action: RowAction.stop;
                         action-label: "Stop Lead Scraper";
                         demo-hover: true;
@@ -361,7 +361,7 @@ component GalleryPage inherits VerticalLayout {
                         line: "Restarting";
                         memory: "24 MB";
                         level: Level.ok;
-                        icon: @image-url("../../spec/examples/icons/n8hotkeys.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/n8hotkeys.svg") };
                         action: RowAction.stop;
                         action-label: "Stop N8 Hotkeys";
                         action-enabled: false;
@@ -372,7 +372,7 @@ component GalleryPage inherits VerticalLayout {
                         line: "Start failed: bin/voicedock-hub.exe is missing";
                         tone: Tone.problem;
                         level: Level.problem;
-                        icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         action: RowAction.start;
                         action-label: "Start VoiceDock";
                         demo-focus: true;
@@ -382,7 +382,7 @@ component GalleryPage inherits VerticalLayout {
                         name: "N8 Commentary";
                         line: "Installed but not running";
                         level: Level.off;
-                        icon: @image-url("../../spec/examples/icons/n8commentary.svg");
+                        icon: { image: @image-url("../../spec/examples/icons/n8commentary.svg") };
                         action: RowAction.start;
                         action-label: "Confirm: Start N8 Commentary";
                         armed: true;
@@ -396,11 +396,11 @@ component GalleryPage inherits VerticalLayout {
                     Divider { compact: true; }
                     AppRow {
                         compact: true;
-                        name: "N8 Tray";
+                        name: "Traybay";
                         line: "This app";
                         memory: "13 MB";
                         level: Level.ok;
-                        icon: @image-url("../../app/src-tauri/icons/128x128.png");
+                        icon: { image: @image-url("../../app/src-tauri/icons/128x128.png") };
                     }
                 }
             }
@@ -457,7 +457,7 @@ component GalleryPage inherits VerticalLayout {
                         IconButton { glyph: GlyphName.gear; label: "Settings"; compact: false; demo-hover: true; demo-pressed: true; }
                         IconButton { glyph: GlyphName.play; label: "Start"; tooltip: "Start: not possible now"; compact: false; enabled: false; }
                         IconButton { glyph: GlyphName.stop; glyph-size: 13px; label: "Confirm: Stop"; compact: false; armed: true; }
-                        IconButton { glyph: GlyphName.close; glyph-size: 12px; label: "Hide N8 Tray"; compact: false; demo-focus: true; }
+                        IconButton { glyph: GlyphName.close; glyph-size: 12px; label: "Hide Traybay"; compact: false; demo-focus: true; }
                         IconButton { glyph: GlyphName.restart; label: "Restart"; compact: true; }
                     }
                     State { text: "Small buttons: plain, hover, primary, chosen"; }
@@ -576,12 +576,12 @@ component GalleryPage inherits VerticalLayout {
                         Switch { checked: true; demo-focus: true; label: "Focus"; }
                     }
                     Section {
-                        label: "N8 Tray";
-                        SectionHeading { text: "N8 Tray"; }
+                        label: "Traybay";
+                        SectionHeading { text: "Traybay"; }
                         ToggleRow { first: true; text: "Start at sign-in"; checked: true; }
                         ToggleRow { text: "Notifications"; hint: "Only for problems, once each"; checked: true; }
                         ToggleRow { text: "Beta versions"; hint: "Pre-releases, for trying what comes next"; checked: false; enabled: false; }
-                        ToggleRow { text: "Lead Scraper"; show-icon: true; icon: @image-url("../../spec/examples/icons/leadscraper.svg"); hint: "Uses its own tray icon"; checked: false; demo-focus: true; }
+                        ToggleRow { text: "Lead Scraper"; show-icon: true; icon: { image: @image-url("../../spec/examples/icons/leadscraper.svg") }; hint: "Uses its own tray icon"; checked: false; demo-focus: true; }
                     }
                 }
             }
@@ -596,31 +596,31 @@ component GalleryPage inherits VerticalLayout {
                     spacing: 8px;
                     Banner {
                         glyph: GlyphName.info;
-                        text: "Your PowerShell N8 Tray is managing these apps. This app is watching only; nothing here starts or stops apps.";
-                        words: root.watch-words;
+                        text: "A note with a link at the end of its last line; the link shows more words under it and hides them again.";
+                        words: root.note-words;
                         link: "Learn more";
                         link-open: "Show less";
-                        more: "Both trays read the same apps. Until this one replaces the PowerShell tray, it only shows their state and memory, so the two never fight over an app. Exit the PowerShell N8 Tray and this one manages them.";
+                        more: "These are the more words: as long as a paragraph, they wrap under the note, and the link that showed them now says Show less.";
                     }
                     Banner {
                         glyph: GlyphName.info;
-                        text: "Your PowerShell N8 Tray is managing these apps. This app is watching only; nothing here starts or stops apps.";
-                        words: root.watch-words;
+                        text: "A note with a link at the end of its last line; the link shows more words under it and hides them again.";
+                        words: root.note-words;
                         link: "Learn more";
                         link-open: "Show less";
-                        more: "Both trays read the same apps. Until this one replaces the PowerShell tray, it only shows their state and memory, so the two never fight over an app. Exit the PowerShell N8 Tray and this one manages them.";
+                        more: "These are the more words: as long as a paragraph, they wrap under the note, and the link that showed them now says Show less.";
                         expanded: true;
                         demo-link-focus: true;
                     }
                     Banner {
                         glyph: GlyphName.update;
-                        text: "N8 Tray 0.3.0 is available";
+                        text: "Traybay 0.3.0 is available";
                         secondary: "What's new";
                         primary: "Install";
                     }
                     Banner {
                         glyph: GlyphName.update;
-                        text: "Downloading N8 Tray 0.3.0: 42%";
+                        text: "Downloading Traybay 0.3.0: 42%";
                         progress: 0.42;
                         secondary: "What's new";
                     }
@@ -628,7 +628,7 @@ component GalleryPage inherits VerticalLayout {
                         kind: BannerKind.problem;
                         glyph: GlyphName.update;
                         text: "Update to 0.3.0 failed";
-                        detail: "the signature does not match N8 Tray's key";
+                        detail: "the signature does not match Traybay's key";
                         secondary: "Release page";
                         primary: "Try again";
                     }
@@ -693,7 +693,7 @@ component GalleryPage inherits VerticalLayout {
                             text: "VoiceDock";
                             plain: true;
                             show-icon: true;
-                            icon: @image-url("../../spec/examples/icons/voicedock.svg");
+                            icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         }
                         Say {
                             SayLine { text: "Nothing recorded in the last 24 hours."; }
@@ -852,7 +852,7 @@ component GalleryPage inherits VerticalLayout {
                     }
                     HorizontalLayout {
                         alignment: start;
-                        Tooltip { text: "Another program made the sign-in entry; N8 Tray leaves it alone"; }
+                        Tooltip { text: "Another program made the sign-in entry; Traybay leaves it alone"; }
                     }
                 }
             }
@@ -883,14 +883,14 @@ export component Gallery inherits Window {
     in property <string> chart-memory-fill;
     in property <string> chart-cpu-line;
     in property <[RowData]> live-rows;
-    // The watching note's words (`hub::WATCH_NOTE`).
-    in property <[string]> watch-words;
+    // The sample note's words (`gallery::NOTE`).
+    in property <[string]> note-words;
 
     // Its full size: a headless render uses it, a window scrolls to it.
     out property <length> content-width: page.preferred-width;
     out property <length> content-height: page.preferred-height;
 
-    title: "N8 Tray widgets";
+    title: "Traybay widgets";
     background: Theme.contrast ? Theme.system.canvas : Theme.dark ? #141414 : #e9e9ec;
     default-font-size: Theme.text-body;
     default-font-family: Theme.font-family;
@@ -909,7 +909,7 @@ export component Gallery inherits Window {
             chart-memory-fill: root.chart-memory-fill;
             chart-cpu-line: root.chart-cpu-line;
             live-rows: root.live-rows;
-            watch-words: root.watch-words;
+            note-words: root.note-words;
         }
     }
 

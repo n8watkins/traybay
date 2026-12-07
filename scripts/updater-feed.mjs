@@ -5,20 +5,33 @@
 //
 //   node scripts/updater-feed.mjs --version 0.2.0 --out latest.json \
 //     --platform windows-x86_64 --url https://.../N8.Tray_0.2.0_x64-setup.exe \
-//     --sig "target/release/bundle/nsis/N8 Tray_0.2.0_x64-setup.exe.sig" \
-//     [--notes-file notes.md] [--allow-http]
+//     --sig "target/release/bundle/nsis/Traybay_0.2.0_x64-setup.exe.sig" \
+//     [--notes-file notes.md] [--allow-http] [--feed-name beta.json]
+//
+// --feed-name changes what --out means: --out is then the folder the feed
+// goes into and --feed-name its file name (beta.json,
+// traybay-beta-windows.json), so a channel's feed is named in one place. The
+// name must be a plain *.json file name, never a path.
 //
 // --platform, --url and --sig repeat together, once per platform. Plain HTTP
 // URLs are refused unless --allow-http (the end-to-end test serves the
 // update from this computer). No dependencies.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const args = process.argv.slice(2);
+// A flag's value is never another flag: `--out --feed-name` is a mistake, not a
+// folder called "--feed-name".
+const valueOf = (name, at) => {
+  const value = args[at + 1];
+  if (value === undefined || value.startsWith("--")) fail(`--${name} needs a value`);
+  return value;
+};
 const one = (name) => {
   const at = args.indexOf(`--${name}`);
-  return at === -1 ? undefined : args[at + 1];
+  return at === -1 ? undefined : valueOf(name, at);
 };
-const all = (name) => args.flatMap((a, i) => (a === `--${name}` ? [args[i + 1]] : []));
+const all = (name) => args.flatMap((a, i) => (a === `--${name}` ? [valueOf(name, i)] : []));
 const fail = (message) => {
   console.error(`updater-feed: ${message}`);
   process.exit(1);
@@ -26,7 +39,15 @@ const fail = (message) => {
 
 const version = (one("version") ?? "").replace(/^v/, "");
 if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$/.test(version)) fail(`"${version}" is not a version like 1.2.3`);
-const out = one("out") ?? fail("--out is required");
+let out = one("out") ?? fail("--out is required");
+if (args.includes("--feed-name")) {
+  const feedName = one("feed-name") ?? "";
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/.test(feedName) || feedName.includes("..")) {
+    fail(`"${feedName}" is not a plain feed file name like beta.json`);
+  }
+  mkdirSync(out, { recursive: true });
+  out = join(out, feedName);
+}
 const platforms = all("platform");
 const urls = all("url");
 const sigs = all("sig");

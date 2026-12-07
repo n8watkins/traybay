@@ -1,16 +1,16 @@
-# N8 Tray's native window and widget kit
+# Traybay's native window and widget kit
 
-The native window must look exactly like today's N8 Tray (`app/ui`), with the changes the owner approved on 2026-11-25 and 26.
+The native window must look exactly like today's Traybay (`app/ui`), with the changes the owner approved on 2026-11-25 and 26.
 This folder holds the shell (one window and its navigation), the shared look (theme tokens and widgets), one stub per view, and the gallery that shows them all.
 Build views from these pieces only.
 
 ## See the kit
 
-- `cargo run --manifest-path native/Cargo.toml -- --gallery` opens the gallery in a window (debug builds only; it needs no `N8TRAY_HOME`).
-- Its "Theme" links switch light, dark and High Contrast; `N8TRAY_THEME=light|dark|contrast` picks the first one.
-- `n8tray-native --gallery-png <folder> [--scale 2]` writes every family, every view's shots and the whole gallery, in each theme, as PNG files, with the software renderer and no window.
+- `cargo run --manifest-path native/Cargo.toml -- --gallery` opens the gallery in a window (debug builds only; it needs no `TRAYBAY_HOME`).
+- Its "Theme" links switch light, dark and High Contrast; `TRAYBAY_THEME=light|dark|contrast` picks the first one.
+- `traybay-native --gallery-png <folder> [--scale 2]` writes every family, every view's shots and the whole gallery, in each theme, as PNG files, with the software renderer and no window.
 - `cargo test` compares each family with `native/tests/goldens/<family>/<theme>.png` and each view's shots with `native/tests/goldens/view-<name>/<state>-<theme>.png`.
-  Refresh one folder with `N8TRAY_UPDATE_GOLDENS=view-hub cargo test`, all of them with `N8TRAY_UPDATE_GOLDENS=1`, and look at the new pictures before committing them.
+  Refresh one folder with `TRAYBAY_UPDATE_GOLDENS=view-hub cargo test`, all of them with `TRAYBAY_UPDATE_GOLDENS=1`, and look at the new pictures before committing them.
 - Release builds compile `ui/main.slint` alone; debug and test builds compile `ui/debug.slint`, which adds the gallery (`build.rs`).
   So the tests need debug assertions: `cargo test --release` stops with a compile error that says so.
 
@@ -82,22 +82,22 @@ Ask the shell lane for anything in the kit:
 ## What a view may ask for: `view::intent`
 
 Views pass only ids and keys, never a path, a URL or a command line.
-The shell turns them into a host command, or into a target the snapshot or N8 Tray's own folders name, with the Tauri app's validation (`commands.rs`), and refuses anything else.
+The shell turns them into a host command, or into a target the snapshot or Traybay's own folders name, with the Tauri app's validation (`commands.rs`), and refuses anything else.
 Every function here may be called straight from a Slint callback: the work runs on the shell's next turn.
 A reply comes back on the UI thread to a closure that gets the window's models (`&dyn Models`); it fills the view's model and calls nothing on the shell.
 
 | Kind | Call | Example |
 |---|---|---|
-| A setting, N8 Tray's or an app's | `send(Intent::Setting { key, on, app })` | `Intent::Setting { key: "pinned".into(), on: false, app: Some(id) }`; keys: `notifications`, `checkUpdates`, `betaUpdates`, `compact` (no app), and `launchAtSignIn`, refused while the installed N8 Tray owns the sign-in entry (D33); `enabled`, `autoStart`, `hosted`, `pinned` (an app) |
+| A setting, Traybay's or an app's | `send(Intent::Setting { key, on, app })` | `Intent::Setting { key: "pinned".into(), on: false, app: Some(id) }`; keys: `notifications`, `checkUpdates`, `betaUpdates`, `compact` (no app), and `launchAtSignIn` (the host writes the sign-in entry from it, D47); `enabled`, `autoStart`, `hosted`, `pinned` (an app) |
 | The window height | `send(Intent::WindowHeight(name))` | `Intent::WindowHeight("medium".into())`; `short`, `medium` or `tall` |
 | An app's memory warning | `send(Intent::MemoryWarning { app, mb })` | `Intent::MemoryWarning { app: id, mb: Some(1024) }`, in MiB, or `mb: None` to turn it off (D38); refused for an app the snapshot does not have and outside 16 MB to 1 TB (`settings::MEMORY_WARNING_MB`) |
 | A host command | `send(Intent::HostCommand(name))` | `Intent::HostCommand("checkUpdates".into())`; or `reloadSettings` |
-| The footer's sign-in switch | `send(Intent::ToggleSignIn)` | turns Start at sign-in the other way, while the native shell may (D33) |
+| The footer's sign-in switch | `send(Intent::ToggleSignIn)` | turns Start at sign-in the other way; the host writes the sign-in entry from the setting, except in a home of its own (D47) |
 | An app's action | `send(Intent::Action { app, action, component })` | `Intent::Action { app: id, action: "stop".into(), component: None }`; armed by the first press when it asks to confirm, shown armed on the next fill (`ctx.confirms`). A row's button carries both ids: `RowData.action-id` (set by `rows::row_data`) comes back in `RowList.act(id, action)`, so a view keeps no map of its own |
-| One of N8 Tray's targets | `send(Intent::OpenHost(target))` | `Intent::OpenHost(HostTarget::Log)`; `Log`, `Folder`, `SettingsFile`, `ReleasePage` (`HostTarget::from_name("log")`) |
+| One of Traybay's targets | `send(Intent::OpenHost(target))` | `Intent::OpenHost(HostTarget::Log)`; `Log`, `Folder`, `SettingsFile`, `ReleasePage` (`HostTarget::from_name("log")`) |
 | An app's item | `send(Intent::OpenItem { app, kind, key })` | `Intent::OpenItem { app: id, kind: "open".into(), key: "logs".into() }`; `kind` `open` (by key) or `menu` (by index) |
-| Install an update, or try again | `send(Intent::InstallUpdate)` | opens the release page until the native shell installs in place (D27) |
-| A history | `history(of, range, done)` | `history(HistoryOf::App(id), Range::Day, \|ui, reply\| fill_chart(ui, reply))`; `HistoryOf::All` is every app shown in N8 Tray, then N8 Tray; read on a worker thread; compare `reply.of` and `reply.range` with what shows now |
+| Install an update, or try again | `send(Intent::InstallUpdate)` | downloads, verifies and installs it in place (`Shell::install_update`, D44, D47) |
+| A history | `history(of, range, done)` | `history(HistoryOf::App(id), Range::Day, \|ui, reply\| fill_chart(ui, reply))`; `HistoryOf::All` is every app shown in Traybay, then Traybay; read on a worker thread; compare `reply.of` and `reply.range` with what shows now |
 | Recent warnings | `ctx.warnings` | `for w in ctx.warnings { .. }` in `fill`, newest first (`intent::warnings()` in the window; a shot's `stage` sets them in a picture) |
 | The status text | `status_text(snapshot)` | what Copy status copies, today's `report.rs` |
 | Copy status | `copy_status(done)` | `copy_status(\|ui, ok\| ui.details().set_copied(if ok { "Copied" } else { "Could not copy" }.into()))` |
@@ -114,16 +114,16 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 
 ### Hub (copies `Hub.tsx`, the `HubHead` and `HubFoot` parts and `components/UpdateBanner.tsx`)
 
-- Title bar: logo, "N8 Tray", the level pill (`format::level_words(level)`), the summary (`format::title_summary(memory.n8Mb)`, "1.9 GB" only, the owner's choice of 2026-11-29; hovering it shows `format::title_summary_label`, "3 of 4 running · N8 1.9 GB in all", which a screen reader reads too), Settings, Close.
+- Title bar: logo, "Traybay", the level pill (`format::level_words(level)`), the summary (`format::title_summary(memory.n8Mb)`, "1.9 GB" only, the owner's choice of 2026-11-29; hovering it shows `format::title_summary_label`, "3 of 4 running · N8 1.9 GB in all", which a screen reader reads too), Settings, Close.
   The hub's bar is tighter than a crumb's (6 px between its parts, 8 px from the logo to the title) and the summary takes the room before the buttons, so it fits on one line beside "Needs attention"; `hub::tests::the_summary_fits_beside_the_pill_on_one_line` checks every shot (`TitleProbe.summary-cut`), with Segoe UI too on Windows.
 - Under it, when something is wrong, the amber line with the reason only (`AlertLine`, `reason`); the summary stays in the title bar.
 - The watching note (`legacyTray`) with its own "Learn more" link, the update banner (`format::update_line(update)`), then the apps.
 - The apps in the main view: `format::main_view_apps(apps)` (those with `inMainView`), each an `AppRow` from `rows::row_data`, Start or Stop as today, no action while watching.
 - A manifest that could not be read: a `ProblemRow` per `problems` entry, after the apps.
 - The "more" line (`MoreLine`), words only, with `more.text`, only when `more` is present; it opens All apps (`Nav.go(View.all-apps, "")`).
-- The divider, then N8 Tray's own row: an `AppRow` with the id `n8tray`, so it stays in the arrow-key order, line "This app", its private memory and window memory as today; it opens the status details.
+- The divider, then Traybay's own row: an `AppRow` with the id `traybay`, so it stays in the arrow-key order, line "This app", its private memory and window memory as today; it opens the status details.
 - An empty hub says today's "No apps yet." line.
-- Bottom bar: the sign-in box (`Intent::ToggleSignIn`, a box in both states, disabled with today's tooltip when `signInForeign` or a settings error, and refused by the shell while `tray::SIGN_IN_EDITABLE` is false, D33), History, Log.
+- Bottom bar: the sign-in box (`Intent::ToggleSignIn`, a box in both states, disabled with today's tooltip when `signInForeign` or a settings error), History, Log.
 - Approved differences: the more line and the main-view filter (D32); Compact rows (D35); the status card is gone, its words are in the title bar.
 
 ### Pinned apps: All apps (no counterpart today; approved 2026-11-25, D32)
@@ -154,16 +154,16 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 
 ### Settings and About (copies `Settings.tsx`)
 
-- Settings: Back, "Settings", Close; the N8 Tray group (`ToggleRow`s for `notifications`, `checkUpdates`, `betaUpdates`, and Check now with `Intent::HostCommand("checkUpdates")`), "Shown in N8 Tray" (`hosted` per app), and the files links (settings file, Reload, folder, log).
-  Start at sign-in shows its state from `settings.launchAtSignIn` and is disabled, with today's tooltip wording for a locked entry, while `tray::SIGN_IN_EDITABLE` is false: `Intent::ToggleSignIn` and `Intent::Setting { key: "launchAtSignIn", .. }` are both refused then, so the native build never rewrites the installed N8 Tray's sign-in entry (D33).
+- Settings: Back, "Settings", Close; the Traybay group (`ToggleRow`s for `notifications`, `checkUpdates`, `betaUpdates`, and Check now with `Intent::HostCommand("checkUpdates")`), "Shown in Traybay" (`hosted` per app), and the files links (settings file, Reload, folder, log).
+  Start at sign-in shows its state from `settings.launchAtSignIn` and is disabled, with today's hint for a locked entry, only when another program made the entry (`signInForeign`); since the switch the native shell owns the entry (D47).
 - New, approved (D35): Compact, a switch (`Intent::Setting { key: "compact", .. }`, Normal by default), and Window height, a three-way choice Short (400, the default), Medium (500) and Tall (600) (`Intent::WindowHeight`).
   The shell applies both from the snapshot on every fill and reveal (`Theme.compact`, `Theme.height-limit`) and fits the window; the view only draws them from `settings.compact` and `settings.windowHeight`.
-- About: Back, "About N8 Tray", Close; today's version line (`N8 Tray <version>`, the end of `Settings.tsx`) on a view of its own, with the release page (`Intent::OpenHost(HostTarget::ReleasePage)`) when an update names one.
+- About: Back, "About Traybay", Close; today's version line (`Traybay <version>`, the end of `Settings.tsx`) on a view of its own, with the release page (`Intent::OpenHost(HostTarget::ReleasePage)`) when an update names one.
 
 ### History (copies `History.tsx`)
 
 - Title bar: Back, "Resource history", Close.
-- The range buttons "24 hours" and "7 days" (toggle `SmallButton`s), then one section per app: `HistoryOf::All` (every app shown in N8 Tray, then N8 Tray), or one app when `ctx.app` names it (from the panel).
+- The range buttons "24 hours" and "7 days" (toggle `SmallButton`s), then one section per app: `HistoryOf::All` (every app shown in Traybay, then Traybay), or one app when `ctx.app` names it (from the panel).
 - Each section: the app's icon and name (`SectionHeading` `plain`), then "Reading" until the reply, the `Chart` and its legend, or "Nothing recorded in the last 24 hours." / "7 days."
 - Read with `intent::history` when the view arrives (`ctx.arrived`, as `History.tsx` reads on mount) and when the range changes, not on every fill; drop a reply whose `of` or `range` is not what shows.
   The reply always comes, with no items when there is nothing to read.
@@ -172,7 +172,7 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 
 The window says the product's name from one constant, `view::PRODUCT` in Rust, which `router::wire` copies to `Product.name` for Slint on every window (the gallery's `fill` too).
 The owner decided to rename the product Traybay at the native switch: for the window that is the one line of `PRODUCT`.
-Use `Product.name` (Slint) or `view::PRODUCT` (Rust) wherever today's words name the product ("In N8 Tray", "Start with N8 Tray", "About N8 Tray"), never the literal; keep the literal where the words name the old PowerShell tray ("Your PowerShell N8 Tray ...") or the installed Tauri app.
+Use `Product.name` (Slint) or `view::PRODUCT` (Rust) wherever today's words name the product ("In Traybay", "Start with Traybay", "About Traybay"), never the literal; keep the literal where the words name the old PowerShell tray ("Your PowerShell Traybay ...") or the installed Tauri app.
 `router::tests::the_product_name_is_one_constant` fails on a literal anywhere else in the views, the widgets and the kit's modules.
 The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the window and not covered yet.
 
@@ -193,17 +193,17 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
 
 ## Widgets
 
-- `TitleBar`: the hub's (logo, "N8 Tray", level pill, summary from `view::format::title_summary` (the memory), Settings, Close) and the crumbs' (`back`, an optional small app icon, the title elided, a pill, `actions` as `BarAction`s from `view::action`).
+- `TitleBar`: the hub's (logo, "Traybay", level pill, summary from `view::format::title_summary` (the memory), Settings, Close) and the crumbs' (`back`, an optional small app icon, the title elided, a pill, `actions` as `BarAction`s from `view::action`).
 - `BottomBar`: the sign-in box (`switch-*`) and `links` as `BarLink`s.
 - `AlertLine`: the one amber line under the title bar when something is wrong; only what is wrong.
 - `RowList` (a stable `[RowData]` model, rows built by `view::rows::row_data`), `AppRow`, `ProblemRow` (a manifest that could not be read; one line in Compact), `MoreLine`.
-  An app row's text stops 10 px before its figures, or where they would be (today's empty grid column); a problem line wraps to two lines in Normal, as `.app .line.problem`; a row without an action keeps today's 26 px in Normal and a Compact button's 24 px in Compact, so N8 Tray's own figure lines up with the apps'.
+  An app row's text stops 10 px before its figures, or where they would be (today's empty grid column); a problem line wraps to two lines in Normal, as `.app .line.problem`; a row without an action keeps today's 26 px in Normal and a Compact button's 24 px in Compact, so Traybay's own figure lines up with the apps'.
   An `AppRow` may carry an `extra` text button after its action (All apps' Pin or Unpin): the row's third part for the arrow keys, its hover and `rows::refocus`, as wide as `extra-widest` in every row so the figures line up.
   With `extra-on-hover` (All apps, off by default) the button shows only while the row is hovered or has the focus, drawn over the sparkline's slot (`ExtraPart`, `overlay`); it keeps its place in the tree, so Tab, the arrow keys and a screen reader reach it undrawn.
   Undrawn, it takes no mouse: a press there (a touch, with no hover first) goes to the row and opens the app's panel, never to an unseen Pin (`all_apps::tests::pin_over_the_sparkline_acts_only_while_it_is_drawn`).
   A row stays hovered while the mouse is on one of its buttons, as today's `.app:hover`.
   Compact rows have no sparkline, so the button stays drawn there.
-- `Pill`, `Tag`, `AppIcon` (28, 24 small, 18 compact, with the level dot), `ProgressBar`.
+- `Pill`, `Tag`, `AppIcon` (28, 24 small, 18 compact, with the level dot; an app without a readable icon gets a tile of its initials on a color from its id, one initial under 20 px, `AppMark` from `Icons::mark`; docs/DECISIONS.md, D52), `ProgressBar`.
 - `IconButton`, `SmallButton` (plain, primary, or a toggle that looks primary when `checked`; `widest` keeps one width across its words), `LinkButton`, `LinkSwitch`, `TextLink`, `HeadLink`; armed buttons show `armed`, which Rust sets.
 - `Banner` (`BannerKind` info, attention or problem; glyph, text, detail, progress, two buttons, a link that opens more text).
   With a `link`, pass the paragraph's `words` too (`format::words(text)`, set once, not on every fill): the words flow in 1.45 line boxes and the link follows the last one on its line, as today's inline "Learn more" (without `words` the paragraph wraps as usual and the link goes under it).
@@ -238,5 +238,5 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
 - Words and numbers come from Rust (`view::format`, ported from `format.ts` and `model.ts` with today's rounding), never formatted in Slint.
 - Every control is in a bar (the title bar or the bottom bar, `in-bar: true`) or inside the view's `ScrollArea` (`tab_through` checks it).
   Room below a list's last row (padding, the flyout's 6 px) goes inside the `ScrollArea`, as today's, so the last row scrolls up to its own room above the bottom bar.
-- Do not use whole-PC memory (`memory.freeGb`, `memory.totalGb`, `memory.level`, `memory.system`): it is gone from N8 Tray (D34).
-- Show the real N8 icon (`view::icons::n8tray()`, or `app/src-tauri/icons/128x128.png` in Slint) wherever the app's own icon shows.
+- Do not use whole-PC memory (`memory.freeGb`, `memory.totalGb`, `memory.level`, `memory.system`): it is gone from Traybay (D34).
+- Show the real N8 icon (`view::icons::traybay()`, or `app/src-tauri/icons/128x128.png` in Slint) wherever the app's own icon shows.

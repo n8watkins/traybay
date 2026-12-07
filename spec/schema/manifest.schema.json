@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/n8watkins/n8tray/main/spec/schema/manifest.schema.json",
-  "title": "N8 Tray app manifest, contract 2",
-  "description": "The file <id>.json an app installs in N8 Tray's modules folder. See spec/contract-v2.md, section 3.",
+  "$id": "https://raw.githubusercontent.com/n8watkins/traybay/main/spec/schema/manifest.schema.json",
+  "title": "Traybay app manifest, contract 3",
+  "description": "The file <id>.json an app installs in Traybay's modules folder. See spec/contract-v3.md, section 3.",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract", "id", "name", "version", "status"],
   "properties": {
     "$schema": { "type": "string" },
-    "contract": { "const": 2 },
+    "contract": { "const": 3 },
     "id": { "$ref": "#/$defs/id" },
     "name": { "type": "string", "minLength": 1, "maxLength": 40 },
     "version": { "$ref": "#/$defs/semver" },
@@ -30,7 +30,7 @@
           "required": ["type", "url"],
           "properties": {
             "type": { "const": "http" },
-            "url": { "type": "string", "pattern": "^http://127\\.0\\.0\\.1:[0-9]{1,5}/n8/v2/status$" },
+            "url": { "type": "string", "pattern": "^http://127\\.0\\.0\\.1:[0-9]{1,5}/traybay/v3/status$" },
             "intervalSeconds": { "$ref": "#/$defs/intervalSeconds" },
             "timeoutMs": { "type": "integer", "minimum": 50, "maximum": 5000 }
           }

@@ -1,12 +1,12 @@
 {
-  "name": "n8tray",
-  "version": "0.6.0",
+  "name": "traybay",
+  "version": "0.8.0",
   "private": true,
-  "description": "N8 Tray: one tray for Windows, macOS and Linux that hosts independent local apps through an open contract.",
+  "description": "Traybay: one tray for Windows that hosts independent local apps through an open contract.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/n8watkins/n8tray.git"
+    "url": "git+https://github.com/n8watkins/traybay.git"
   },
   "scripts": {
     "lint": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && node scripts/check-text.mjs",
@@ -19,6 +19,6 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
-    "release-kit": "github:n8watkins/release-kit#v2.9.0"
+    "release-kit": "github:n8watkins/release-kit#v2.12.1"
   }
 }

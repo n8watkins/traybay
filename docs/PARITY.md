@@ -1,5 +1,9 @@
 # Window features by shell
 
+> **Frozen since 2026-12-01 (D46).**
+> Traybay is Windows-only, so there is no second shell to compare and this page is no longer kept in step.
+> It is kept as a record of the Tauri window and goes away with the Tauri app.
+
 This page lists every feature of the window and which shell has it.
 N8 Tray is renamed Traybay in the plan; the window still says N8 Tray until the rename ships.
 The list was written by reading the code on `main`, not from the release notes.
@@ -10,7 +14,7 @@ Keep it in step when a window feature changes.
 - **Windows (native):** `native/ui` (Slint) with `native/src/view`, with no web view.
   It ships with the switch to the native build (plan stage 4); until then the released Windows app is the Tauri one.
 - **macOS and Linux (Tauri):** `app/ui` (Preact) with `app/src-tauri`, the same app in a web view (WKWebView on macOS, WebKitGTK on Linux).
-  Its first release is planned (plan stage 4c) and not published yet.
+  Its first release was cut (D46) and no macOS or Linux version is planned (D53).
 
 Both shells run the same host (`n8tray-core`) and read the same snapshot, so a feature the host provides works in both.
 This table covers the window only.

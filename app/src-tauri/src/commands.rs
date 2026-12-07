@@ -2,9 +2,9 @@
 //! forwards an intent to the host or opens something the snapshot names; the
 //! window can never pass a path, a URL or a command line.
 
-use n8tray_core::host::Command;
-use n8tray_core::model::HostSnapshot;
 use tauri::{AppHandle, State};
+use traybay_core::host::Command;
+use traybay_core::model::HostSnapshot;
 
 use crate::state::AppState;
 
@@ -130,9 +130,9 @@ fn setting_command(key: &str, on: bool, app: Option<String>) -> Result<Command, 
         ("notifications", None) => Command::SetNotifications(on),
         ("checkUpdates", None) => Command::SetCheckUpdates(on),
         ("betaUpdates", None) => Command::SetUpdateChannel(if on {
-            n8tray_core::settings::Channel::Beta
+            traybay_core::settings::Channel::Beta
         } else {
-            n8tray_core::settings::Channel::Stable
+            traybay_core::settings::Channel::Stable
         }),
         ("enabled", Some(app)) => Command::SetEnabled { app, enabled: on },
         ("autoStart", Some(app)) => Command::SetAutoStart { app, on },
@@ -150,7 +150,7 @@ pub fn set_window_height(state: State<AppState>, name: String) -> Result<(), Str
 }
 
 fn window_height_command(name: &str) -> Result<Command, String> {
-    n8tray_core::settings::WindowHeight::from_name(name)
+    traybay_core::settings::WindowHeight::from_name(name)
         .map(Command::SetWindowHeight)
         .ok_or_else(|| format!("unknown window height {name}"))
 }
@@ -172,7 +172,7 @@ fn memory_warning_command(app: String, mb: Option<u64>) -> Result<Command, Strin
         return Err("no app".into());
     }
     match mb {
-        Some(mb) if !n8tray_core::settings::MEMORY_WARNING_MB.contains(&mb) => {
+        Some(mb) if !traybay_core::settings::MEMORY_WARNING_MB.contains(&mb) => {
             Err(format!("a memory warning of {mb} MB is out of range"))
         }
         _ => Ok(Command::SetMemoryWarning { app, mb }),
@@ -182,7 +182,7 @@ fn memory_warning_command(app: String, mb: Option<u64>) -> Result<Command, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use n8tray_core::settings::WindowHeight;
+    use traybay_core::settings::WindowHeight;
 
     /// Pinning and compact rows are taken like the native window takes them
     /// (native/src/commands.rs); the height is a name, so it is not a switch.
@@ -267,7 +267,7 @@ pub fn host_command(state: State<AppState>, name: String) -> Result<(), String> 
 /// Opens one of N8 Tray's own files: `log`, `folder` or `settings`.
 #[tauri::command]
 pub fn open_host(target: String) -> Result<(), String> {
-    let folders = n8tray_core::folders::Folders::from_env().ok_or("no home folder")?;
+    let folders = traybay_core::folders::Folders::from_env().ok_or("no home folder")?;
     let path = match target.as_str() {
         "log" => crate::logs::latest(&folders.logs).unwrap_or(folders.logs.clone()),
         "folder" => folders.base().to_path_buf(),
@@ -305,14 +305,14 @@ pub fn open_update(state: State<AppState>) -> Result<(), String> {
 /// An app's (or `n8tray`'s) memory and CPU from the history files: the last
 /// 24 hours in 5-minute steps, or the last 7 days in hourly steps.
 #[tauri::command]
-pub fn history(id: String, range: String) -> Result<n8tray_core::model::HistoryView, String> {
-    let folders = n8tray_core::folders::Folders::from_env().ok_or("no home folder")?;
+pub fn history(id: String, range: String) -> Result<traybay_core::model::HistoryView, String> {
+    let folders = traybay_core::folders::Folders::from_env().ok_or("no home folder")?;
     let (hours, points) = match range.as_str() {
         "day" => (24, 288),
         "week" => (168, 168),
         _ => return Err(format!("unknown range {range}")),
     };
-    Ok(n8tray_core::history::read(
+    Ok(traybay_core::history::read(
         &folders.history,
         &id,
         chrono::Utc::now(),
@@ -323,7 +323,7 @@ pub fn history(id: String, range: String) -> Result<n8tray_core::model::HistoryV
 
 /// The last warnings and errors, newest first.
 #[tauri::command]
-pub fn recent_warnings() -> Vec<n8tray_core::model::WarningView> {
+pub fn recent_warnings() -> Vec<traybay_core::model::WarningView> {
     crate::recent::list()
 }
 

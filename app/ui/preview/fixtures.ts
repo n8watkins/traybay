@@ -190,7 +190,7 @@ const settings = {
   windowHeight: "short",
   windowHeightPx: 400,
   error: null,
-  file: "C:\\Users\\someone\\AppData\\Local\\N8Tray\\settings.json",
+  file: "C:\\Users\\someone\\AppData\\Local\\Traybay\\settings.json",
 };
 
 /** The pinned headline's figures, as the host writes them (D32). */
@@ -210,15 +210,14 @@ export const busy: HostSnapshot = {
   // From the apps below (the older `running` and `total` above are not).
   ...pinnedCounts(3, 4),
   more: null,
-  memory: { n8Mb: 1950, text: "N8 1.9 GB in all" },
+  memory: { n8Mb: 1950, text: "1.9 GB in all" },
   pressure: "ok",
   // The host's order: what runs first, then what is stopped; by name within.
   apps: [leadscraper, hotkeys, voicedock, commentary],
   problems: [],
   tray: tray(true),
-  // As the host writes it (crates/n8tray-core/tests/native_fixtures.rs checks every fixture's).
-  tooltip: "N8 Tray: Needs attention\nRunning: Lead Scraper, N8 Hotkeys, VoiceDock\nN8 1.9 GB in all",
-  legacyTray: false,
+  // As the host writes it (crates/traybay-core/tests/native_fixtures.rs checks every fixture's).
+  tooltip: "Traybay: Needs attention\nRunning: Lead Scraper, N8 Hotkeys, VoiceDock\n1.9 GB in all",
   settings,
   update: { channel: "stable", available: null, url: null, checkedAt: null, error: null, install: "idle", progress: null, installError: null },
 };
@@ -231,9 +230,9 @@ export const healthy: HostSnapshot = {
   running: 2,
   total: 3,
   ...pinnedCounts(2, 3),
-  memory: { n8Mb: 780, text: "N8 780 MB in all" },
+  memory: { n8Mb: 780, text: "780 MB in all" },
   apps: [hotkeys, voicedock, commentary],
-  tooltip: "N8 Tray: Healthy\nRunning: N8 Hotkeys, VoiceDock\nN8 780 MB in all",
+  tooltip: "Traybay: Healthy\nRunning: N8 Hotkeys, VoiceDock\n780 MB in all",
 };
 
 export const trouble: HostSnapshot = {
@@ -263,9 +262,8 @@ export const trouble: HostSnapshot = {
     { ...commentary, actions: commentary.actions.map((a) => (a.kind === "start" ? { ...a, confirm: true } : a)) },
   ],
   problems: [{ file: "broken.json", id: "broken", message: "Manifest invalid: /status: \"type\" is required" }],
-  tooltip: "N8 Tray: Problem\nRunning: N8 Hotkeys\nN8 1.9 GB in all",
-  legacyTray: false,
-  update: { channel: "stable", available: "0.3.0", url: "https://github.com/n8watkins/n8tray/releases/tag/v0.3.0", checkedAt: null, error: null, install: "idle", progress: null, installError: null },
+  tooltip: "Traybay: Problem\nRunning: N8 Hotkeys\n1.9 GB in all",
+  update: { channel: "stable", available: "0.3.0", url: "https://github.com/n8watkins/traybay/releases/tag/v0.3.0", checkedAt: null, error: null, install: "idle", progress: null, installError: null },
 };
 
 export const empty: HostSnapshot = {
@@ -277,8 +275,8 @@ export const empty: HostSnapshot = {
   total: 0,
   ...pinnedCounts(0, 0),
   apps: [],
-  memory: { n8Mb: 15, text: "N8 15 MB in all" },
-  tooltip: "N8 Tray: No apps\nN8 15 MB in all",
+  memory: { n8Mb: 15, text: "15 MB in all" },
+  tooltip: "Traybay: No apps\n15 MB in all",
 };
 
 /** Healthy, while an update downloads. */
@@ -290,33 +288,7 @@ export const updating: HostSnapshot = {
 /** Healthy, after an update failed to install. */
 export const updateFailed: HostSnapshot = {
   ...healthy,
-  update: { ...trouble.update, install: "failed", installError: "the signature does not match N8 Tray's key" },
-};
-
-/**
- * The owner's PC while the PowerShell N8 Tray runs: this one watches, one
- * app runs and needs a look, three are stopped. Watching is not a fault, so
- * the level and its reason stay the apps' (D29).
- */
-const watched = (app: AppView): AppView => ({ ...app, actions: app.actions.map((a) => ({ ...a, enabled: false })) });
-export const watching: HostSnapshot = {
-  ...busy,
-  level: "attention",
-  headline: "Needs attention",
-  reason: "N8 Hotkeys: 5 of 6 hotkeys registered",
-  running: 1,
-  total: 4,
-  ...pinnedCounts(1, 4),
-  memory: { n8Mb: 117, text: "N8 117 MB in all" },
-  apps: [
-    watched({ ...hotkeys, level: "attention", state: "degraded", words: "Ready, with a problem", summary: "5 of 6 hotkeys registered", memoryMb: 2.3, history: null }),
-    watched({ ...leadscraper, ...stopped, group: "Watchers", level: "off", alert: null, summary: "Installed but not running", namespacedMb: null, memoryMb: null, history: null, processes: [] }),
-    watched({ ...commentary, group: "Commentary" }),
-    watched({ ...voicedock, ...stopped, summary: "Installed but not running", memoryMb: null, cpuPercent: null, history: null, processes: [] }),
-  ],
-  tray: { ...tray(true), rssMb: 18.2, privateMb: 17.4, windowMb: 287.9, windowPrivateMb: 98.0 },
-  tooltip: "N8 Tray: Needs attention\nRunning: N8 Hotkeys\nWatching only: the PowerShell N8 Tray manages apps\nN8 117 MB in all",
-  legacyTray: true,
+  update: { ...trouble.update, install: "failed", installError: "the signature does not match Traybay's key" },
 };
 
 /**
@@ -334,14 +306,14 @@ export const pinned: HostSnapshot = {
   total: 4,
   ...pinnedCounts(1, 1, 4),
   more: { count: 2, running: 1, memoryMb: 24, text: "2 more · 1 running, 24 MB" },
-  memory: { n8Mb: 767.9, text: "N8 768 MB in all" },
+  memory: { n8Mb: 767.9, text: "768 MB in all" },
   apps: [
     unpinned({ ...leadscraper, state: "degraded", words: "Ready, with a problem", summary: "Over its 1 GB warning" }, true),
     unpinned(hotkeys),
     voicedock,
     unpinned(commentary),
   ],
-  tooltip: "N8 Tray: Needs attention\nRunning: Lead Scraper, VoiceDock · 1 more running\nN8 768 MB in all",
+  tooltip: "Traybay: Needs attention\nRunning: Lead Scraper, VoiceDock · 1 more running\n768 MB in all",
 };
 
 /**
@@ -373,10 +345,10 @@ export const compactTall: HostSnapshot = {
   running: 9,
   total: 12,
   ...pinnedCounts(9, 12),
-  memory: { n8Mb: 342, text: "N8 342 MB in all" },
+  memory: { n8Mb: 342, text: "342 MB in all" },
   apps: dozenApps,
-  tooltip: "N8 Tray: Healthy\nRunning: Audio Bridge, Clip Keeper, N8 Hotkeys, Lead Scraper, Mailroom, Note Sync, Pulse,...\nN8 342 MB in all",
+  tooltip: "Traybay: Healthy\nRunning: Audio Bridge, Clip Keeper, N8 Hotkeys, Lead Scraper, Mailroom, Note Sync, Pulse, Voi...\n342 MB in all",
   settings: { ...settings, compact: true, windowHeight: "tall", windowHeightPx: 600 },
 };
 
-export const fixtures: Record<string, HostSnapshot> = { busy, healthy, trouble, empty, updating, updateFailed, watching, pinned, compactTall };
+export const fixtures: Record<string, HostSnapshot> = { busy, healthy, trouble, empty, updating, updateFailed, pinned, compactTall };

@@ -1,7 +1,6 @@
 // The hub: status card, one row per app with its one action, and N8 Tray
 // itself. Every figure is the host's; this only lays them out.
 import type { HostSnapshot } from "../bindings/HostSnapshot";
-import { useState } from "preact/hooks";
 import { hideWindow, openHost, setSetting } from "../api";
 import { UpdateBanner } from "../components/UpdateBanner";
 import { AppIcon, GenericIcon } from "../components/AppIcon";
@@ -44,7 +43,6 @@ export function Hub({ snapshot, go }: { snapshot: HostSnapshot; go: Go }) {
   let row = 0;
   return (
     <div class="flyout-inner">
-      {snapshot.legacyTray && <WatchNote />}
       <UpdateBanner update={snapshot.update} />
       <button class="status" onClick={() => go({ name: "details" })}>
         <span>
@@ -67,7 +65,7 @@ export function Hub({ snapshot, go }: { snapshot: HostSnapshot; go: Go }) {
               </div>
             )}
             {g.apps.map((app) => (
-              <AppRow key={app.id} app={app} index={row++} go={go} watching={snapshot.legacyTray} compact={compact} />
+              <AppRow key={app.id} app={app} index={row++} go={go} compact={compact} />
             ))}
           </div>
         ))}
@@ -99,32 +97,6 @@ export function Hub({ snapshot, go }: { snapshot: HostSnapshot; go: Go }) {
         <div class="divider" aria-hidden="true" />
         <TrayRow snapshot={snapshot} index={row++} go={go} compact={compact} />
       </div>
-    </div>
-  );
-}
-
-/**
- * The one line shown while the PowerShell N8 Tray runs: who manages the
- * apps, and that nothing here starts or stops them. "Learn more" opens the
- * why in place.
- */
-function WatchNote() {
-  const [open, setOpen] = useState(false);
-  return (
-    <div class="banner info watch" role="note">
-      <Glyph name="info" />
-      <span class="grow">
-        Your PowerShell N8 Tray is managing these apps. This app is watching only; nothing here starts or stops apps.{" "}
-        <button class="inline-link" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? "Show less" : "Learn more"}
-        </button>
-        {open && (
-          <span class="more-text">
-            Both trays read the same apps. Until this one replaces the PowerShell tray, it only shows their state and memory, so the two never fight over
-            an app. Exit the PowerShell N8 Tray and this one manages them.
-          </span>
-        )}
-      </span>
     </div>
   );
 }

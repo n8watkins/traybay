@@ -2,7 +2,7 @@
 
 export type SettingsView = { launchAtSignIn: boolean, 
 /**
- * The sign-in entry exists but N8 Tray did not make it.
+ * The sign-in entry exists but Traybay did not make it.
  */
 signInForeign: boolean, notifications: boolean, updateChannel: string, checkUpdates: boolean, 
 /**

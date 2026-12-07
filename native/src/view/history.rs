@@ -8,22 +8,22 @@
 
 use std::rc::Rc;
 
-use n8tray_core::model::HistoryView;
 use slint::{Model, ModelRc, VecModel};
+use traybay_core::model::HistoryView;
 
 use super::format;
 use super::icons;
 use super::intent::{self, HistoryOf, HistoryReply, Range};
 use super::list;
 use super::router::{Ctx, Models};
-use crate::ui::{HistorySection, HistoryState};
+use crate::ui::{AppMark, HistorySection, HistoryState};
 
 /// The view's golden images (`router::Shot`); the fixtures' icons are the
 /// spec's examples (`gallery::fixture` resolves them). Each stage says what
 /// the day files hold, since a picture has no host to read them.
 #[cfg(debug_assertions)]
 pub const SHOTS: &[super::router::Shot] = &[
-    // Every app shown in N8 Tray, then N8 Tray, over 24 hours (the short
+    // Every app shown in Traybay, then Traybay, over 24 hours (the short
     // window cuts it and scrolls).
     super::router::Shot {
         stage: Some(stage_recorded),
@@ -47,9 +47,9 @@ pub const SHOTS: &[super::router::Shot] = &[
         stage: Some(stage_recorded),
         ..super::router::Shot::of("app", "busy")
     },
-    // N8 Tray's own history.
+    // Traybay's own history.
     super::router::Shot {
-        app: "n8tray",
+        app: "traybay",
         stage: Some(stage_recorded),
         ..super::router::Shot::of("own", "busy")
     },
@@ -105,7 +105,7 @@ fn of_id(id: &str) -> HistoryOf {
 }
 
 /// A section that has no reply yet.
-fn reading(id: &str, name: &str, icon: slint::Image, week: bool) -> HistorySection {
+fn reading(id: &str, name: &str, icon: AppMark, week: bool) -> HistorySection {
     HistorySection {
         id: id.into(),
         name: name.into(),
@@ -157,18 +157,28 @@ fn answered(section: &HistorySection, read: Option<&HistoryView>, range: Range) 
 }
 
 /// The sections to show: the apps `History.tsx` lists (`history_ids`), each
-/// with its name and icon, N8 Tray last.
+/// with its name and icon, Traybay last.
 fn sections(ctx: &mut Ctx, week: bool) -> Vec<HistorySection> {
     let of = of_id(ctx.app.unwrap_or(""));
     intent::history_ids(ctx.snapshot, &of)
         .into_iter()
         .map(|id| {
-            if id == "n8tray" {
-                return reading(&id, super::PRODUCT, icons::n8tray(), week);
+            if id == "traybay" {
+                return reading(
+                    &id,
+                    super::PRODUCT,
+                    AppMark {
+                        image: icons::traybay(),
+                        ..AppMark::default()
+                    },
+                    week,
+                );
             }
             let app = ctx.snapshot.apps.iter().find(|a| a.id == id);
             let name = app.map(|a| a.name.as_str()).unwrap_or(&id);
-            let icon = ctx.icons.get(app.and_then(|a| a.icon.as_deref()));
+            let icon = ctx
+                .icons
+                .mark(&id, name, app.and_then(|a| a.icon.as_deref()));
             reading(&id, name, icon, week)
         })
         .collect()
@@ -513,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn every_app_shown_then_n8_tray_each_with_its_chart() {
+    fn every_app_shown_then_traybay_each_with_its_chart() {
         let w = open("whole");
         let names: Vec<String> = sections_of(&w).iter().map(|s| s.name.to_string()).collect();
         let hosted: Vec<String> = w
@@ -546,7 +556,7 @@ mod tests {
         let w = open("own");
         let s = sections_of(&w);
         assert_eq!(s.len(), 1);
-        assert_eq!(s[0].id, "n8tray");
+        assert_eq!(s[0].id, "traybay");
         assert_eq!(s[0].name, crate::view::PRODUCT);
     }
 

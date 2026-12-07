@@ -6,13 +6,13 @@
 
 use std::time::Instant;
 
-use n8tray_core::model::{ActionKindView, AppView, LevelName};
-use slint::{Image, Model, SharedString};
+use slint::{Model, SharedString};
+use traybay_core::model::{ActionKindView, AppView, LevelName};
 
 use super::action::action_ui;
 use super::confirm::{self, Confirms};
 use super::format::{self, Tone};
-use crate::ui::{Level, RowAction, RowData, RowFocus, Tone as UiTone};
+use crate::ui::{AppMark, Level, RowAction, RowData, RowFocus, Tone as UiTone};
 
 pub fn level(level: LevelName) -> Level {
     match level {
@@ -41,16 +41,9 @@ fn row_action(kind: ActionKindView) -> RowAction {
     }
 }
 
-/// An app's row. `watching`: the PowerShell tray manages the apps, so the
-/// row offers no action (today's `Row`). The tooltip is the app's detail,
-/// else its whole line, which the row cuts with an ellipsis when long.
-pub fn row_data(
-    app: &AppView,
-    icon: Image,
-    confirms: &Confirms,
-    watching: bool,
-    now: Instant,
-) -> RowData {
+/// An app's row. The tooltip is the app's detail, else its whole line, which
+/// the row cuts with an ellipsis when long.
+pub fn row_data(app: &AppView, icon: AppMark, confirms: &Confirms, now: Instant) -> RowData {
     let (line, line_tone) = format::row_line(app);
     let figures = format::row_figures(app);
     let spark = match &app.history {
@@ -59,11 +52,7 @@ pub fn row_data(
         }
         _ => format::Drawing::default(),
     };
-    let action = if watching {
-        None
-    } else {
-        format::row_action(app)
-    };
+    let action = format::row_action(app);
     let (memory, sub) = figures.map(|f| (f.memory, f.sub)).unwrap_or_default();
     let mut data = RowData {
         id: app.id.as_str().into(),
@@ -152,7 +141,7 @@ mod tests {
 
     fn rows(apps: &[AppView], confirms: &Confirms, now: Instant) -> Vec<RowData> {
         apps.iter()
-            .map(|a| row_data(a, Image::default(), confirms, false, now))
+            .map(|a| row_data(a, AppMark::default(), confirms, now))
             .collect()
     }
 
@@ -160,26 +149,12 @@ mod tests {
     fn a_row_has_todays_words_figures_and_action() {
         let s = fixture("busy");
         let vd = s.apps.iter().find(|a| a.id == "voicedock").unwrap();
-        let r = row_data(
-            vd,
-            Image::default(),
-            &Confirms::default(),
-            false,
-            Instant::now(),
-        );
+        let r = row_data(vd, AppMark::default(), &Confirms::default(), Instant::now());
         assert_eq!(r.memory, "643 MB");
         assert_eq!(r.sub, "12% CPU");
         assert_eq!(r.action, RowAction::Stop);
         assert!(r.action_label.ends_with("VoiceDock"));
         assert!(!r.spark_line.is_empty());
-        let watching = row_data(
-            vd,
-            Image::default(),
-            &Confirms::default(),
-            true,
-            Instant::now(),
-        );
-        assert_eq!(watching.action, RowAction::None);
     }
 
     /// Today's screen-reader text: the app's words after its name when the

@@ -6,12 +6,12 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use n8tray_core::host::Command;
-use n8tray_core::settings::Channel;
-use n8tray_core::update::{self, Install};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::UpdaterExt;
 use tracing::info;
+use traybay_core::host::Command;
+use traybay_core::settings::Channel;
+use traybay_core::update::{self, Install};
 
 use crate::state::AppState;
 
@@ -20,6 +20,19 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 
 /// Starts installing the available update, unless one is being installed.
 pub fn install(app: &AppHandle) {
+    start(app, false);
+}
+
+/// Test builds only (`--install-update`): installs the update if the feed has
+/// a newer one. When the running version is already the feed's (the copy that
+/// restarts after the update gets the same arguments) it logs and does
+/// nothing, instead of reporting a failure.
+#[cfg(feature = "e2e")]
+pub fn install_if_newer(app: &AppHandle) {
+    start(app, true);
+}
+
+fn start(app: &AppHandle, quiet_if_current: bool) {
     if RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -35,10 +48,11 @@ pub fn install(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         report(&app, Install::Downloading(None));
-        if let Err(e) = run(&app, update::feed_url(channel)).await {
+        if let Err(e) = run(&app, update::feed_urls(channel), quiet_if_current).await {
             report(&app, Install::Failed(e));
-            RUNNING.store(false, Ordering::SeqCst);
         }
+        // Reached only on a failure or a no-op: a real install restarts.
+        RUNNING.store(false, Ordering::SeqCst);
     });
 }
 
@@ -47,16 +61,23 @@ fn report(app: &AppHandle, install: Install) {
         .send(Command::UpdateInstall(install));
 }
 
-async fn run(app: &AppHandle, feed: String) -> Result<(), String> {
-    let url = feed
-        .parse()
-        .map_err(|e| format!("the update feed {feed} is not a URL: {e}"))?;
+/// `feeds` in the order they are read: the plugin tries the next when one
+/// cannot be reached or answers with an error (`update::default_feed_urls`).
+async fn run(app: &AppHandle, feeds: Vec<String>, quiet_if_current: bool) -> Result<(), String> {
+    let urls = feeds
+        .iter()
+        .map(|feed| {
+            feed.parse()
+                .map_err(|e| format!("the update feed {feed} is not a URL: {e}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let feed = feeds.join(", then ");
     let before_exit = app.clone();
     // Feeds and downloads must be HTTPS; only the end-to-end test's build
     // allows plain HTTP (dangerousInsecureTransportProtocol in its --config).
     let updater = app
         .updater_builder()
-        .endpoints(vec![url])
+        .endpoints(urls)
         .map_err(|e| e.to_string())?
         // The installer replaces N8 Tray's files: stop the host first, so
         // the lock and the lease are released (apps keep running).
@@ -67,6 +88,15 @@ async fn run(app: &AppHandle, feed: String) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     let Some(found) = updater.check().await.map_err(|e| e.to_string())? else {
+        if quiet_if_current {
+            info!(
+                "No newer N8 Tray than {} in {feed}; nothing to install",
+                traybay_core::VERSION
+            );
+            // Back from the Downloading state reported at the start.
+            report(app, Install::Idle);
+            return Ok(());
+        }
         return Err("the feed has no newer version for this computer".into());
     };
     info!("Installing N8 Tray {} from {feed}", found.version);

@@ -2,12 +2,12 @@
 
 export type MemoryView = { 
 /**
- * N8 Tray plus every hosted app, in MiB. The PC's own memory is not
- * N8 Tray's to show (D34).
+ * Traybay plus every hosted app, in MiB. The PC's own memory is not
+ * Traybay's to show (D34).
  */
 n8Mb: number, 
 /**
- * "N8 310 MB in all" (GB from 1000 MB), for the tooltip, the tray menu's
+ * "310 MB in all" (GB from 1000 MB), for the tooltip, the tray menu's
  * status line and Copy status.
  */
 text: string, };

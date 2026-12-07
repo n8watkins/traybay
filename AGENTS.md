@@ -1,11 +1,11 @@
 # Agent instructions
 
-N8 Tray is a public repo: everything here is readable by anyone, so never commit secrets, personal paths beyond the documented examples, or details of private apps beyond what their example manifests show.
+Traybay is a public repo: everything here is readable by anyone, so never commit secrets, personal paths beyond the documented examples, or details of private apps beyond what their example manifests show.
 
 ## What lives here
 
 - `spec/`: the contract (manifest, status protocol, resource reporting, host lease), its JSON Schemas, example manifests and fixtures.
-  The JSON Schemas in `spec/schema/` are normative; the Rust types in `crates/n8tray-contract` must accept exactly what they accept, and the fixture tests enforce it.
+  The JSON Schemas in `spec/schema/` are normative; the Rust types in `crates/traybay-contract` must accept exactly what they accept, and the fixture tests enforce it.
 - `crates/`: the Rust workspace (the contract crate and, later, the host).
 - `docs/DECISIONS.md`: why things are the way they are. Add an entry when you make a decision a later reader would question.
 

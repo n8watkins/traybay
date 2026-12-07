@@ -11,7 +11,7 @@
   "more": null,
   "memory": {
     "n8Mb": 780,
-    "text": "N8 780 MB in all"
+    "text": "780 MB in all"
   },
   "pressure": "ok",
   "apps": [
@@ -903,8 +903,7 @@
       ]
     }
   },
-  "tooltip": "N8 Tray: Healthy\nRunning: N8 Hotkeys, VoiceDock\nN8 780 MB in all",
-  "legacyTray": false,
+  "tooltip": "Traybay: Healthy\nRunning: N8 Hotkeys, VoiceDock\n780 MB in all",
   "settings": {
     "launchAtSignIn": true,
     "signInForeign": false,
@@ -915,16 +914,16 @@
     "windowHeight": "short",
     "windowHeightPx": 400,
     "error": null,
-    "file": "C:\\Users\\someone\\AppData\\Local\\N8Tray\\settings.json"
+    "file": "C:\\Users\\someone\\AppData\\Local\\Traybay\\settings.json"
   },
   "update": {
     "channel": "stable",
     "available": "0.3.0",
-    "url": "https://github.com/n8watkins/n8tray/releases/tag/v0.3.0",
+    "url": "https://github.com/n8watkins/traybay/releases/tag/v0.3.0",
     "checkedAt": null,
     "error": null,
     "install": "failed",
     "progress": null,
-    "installError": "the signature does not match N8 Tray's key"
+    "installError": "the signature does not match Traybay's key"
   }
 }

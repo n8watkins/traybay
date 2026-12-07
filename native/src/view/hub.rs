@@ -5,14 +5,14 @@
 //! `fill` turns the snapshot into the `HubModel`: the title bar's pill and
 //! summary, the amber reason, the update banner, the main view's apps (one
 //! stable model, updated in place by app id), the manifest problems, the
-//! more line, N8 Tray's own row and the bottom bar. `wire` connects what the
+//! more line, Traybay's own row and the bottom bar. `wire` connects what the
 //! view asks of the shell.
 #![forbid(unsafe_code)]
 
 use std::rc::Rc;
 
-use n8tray_core::model::{HostSnapshot, TrayUsage};
 use slint::{Model, ModelRc, SharedString, VecModel};
+use traybay_core::model::{HostSnapshot, TrayUsage};
 
 use super::format;
 use super::icons;
@@ -20,7 +20,7 @@ use super::intent::{self, HostTarget, Intent};
 use super::list;
 use super::router::{Ctx, Models};
 use super::rows;
-use crate::ui::{BarLink, GlyphName, HubProblem, Level, RowData, Tone};
+use crate::ui::{AppMark, BarLink, GlyphName, HubProblem, Level, RowData, Tone};
 
 /// The view's golden images (`router::Shot`): add a state here.
 #[cfg(debug_assertions)]
@@ -28,13 +28,12 @@ pub const SHOTS: &[super::router::Shot] = &[
     shot("busy", "busy"),
     shot("healthy", "healthy"),
     shot("trouble", "trouble"),
-    // The same in the tall window: all of it, N8 Tray's own row included,
+    // The same in the tall window: all of it, Traybay's own row included,
     // as today's window (no height limit) shows it.
     super::router::Shot {
         height: 600,
         ..shot("trouble-tall", "trouble")
     },
-    shot("watching", "watching"),
     shot("updating", "updating"),
     shot("update-failed", "updateFailed"),
     shot("pinned", "pinned"),
@@ -115,8 +114,8 @@ fn stage_sign_in_foreign(stage: &mut super::router::Stage) {
     stage.snapshot.settings.sign_in_foreign = true;
 }
 
-/// N8 Tray's own row id, so it stays in the arrow-key order.
-pub const TRAY_ID: &str = "n8tray";
+/// Traybay's own row id, so it stays in the arrow-key order.
+pub const TRAY_ID: &str = "traybay";
 
 /// What the sign-in box says when another program made the entry; `name`
 /// is the product's name as the shell shows it.
@@ -124,15 +123,10 @@ fn sign_in_foreign(name: &str) -> String {
     format!("Another program made the sign-in entry; {name} leaves it alone")
 }
 
-/// The watching note (`legacyTray`), as today's `WatchNote`, and what its
-/// "Learn more" opens. Both name the old PowerShell tray, not this product.
-pub const WATCH_NOTE: &str = "Your PowerShell N8 Tray is managing these apps. This app is watching only; nothing here starts or stops apps.";
-pub const WATCH_MORE: &str = "Both trays read the same apps. Until this one replaces the PowerShell tray, it only shows their state and memory, so the two never fight over an app. Exit the PowerShell N8 Tray and this one manages them.";
-
 /// Shown while the hub has no app at all.
 const EMPTY: &str = "No apps yet. An app appears here once it installs its manifest.";
 
-/// N8 Tray's own row: "This app", its private memory and its window's, as
+/// Traybay's own row: "This app", its private memory and its window's, as
 /// today's `TrayRow`. `name` is the product's name as the shell shows it.
 pub fn tray_row(t: &TrayUsage, name: &str) -> RowData {
     let memory = format::memory(Some(t.private_mb.unwrap_or(t.rss_mb)));
@@ -159,23 +153,25 @@ pub fn tray_row(t: &TrayUsage, name: &str) -> RowData {
         spark_line: spark.line.into(),
         spark_fill: spark.fill.into(),
         level: Level::Ok,
-        icon: icons::n8tray(),
+        icon: AppMark {
+            image: icons::traybay(),
+            ..AppMark::default()
+        },
         label: SharedString::from(rows::row_label(name, "", line, &memory, &sub)),
         ..RowData::default()
     }
 }
 
 /// The main view's rows: the apps `format::main_view_apps` keeps, each as
-/// today's `Row`, without an action while the PowerShell tray manages them.
-/// Each row carries the id of the action its button runs (`action_id`), the
+/// today's `Row`. Each row carries the id of the action its button runs (`action_id`), the
 /// one `rows::row_data` drew and armed.
 fn app_rows(ctx: &mut Ctx) -> Vec<RowData> {
     let s = ctx.snapshot;
     format::main_view_apps(&s.apps)
         .into_iter()
         .map(|a| {
-            let icon = ctx.icons.get(a.icon.as_deref());
-            rows::row_data(a, icon, ctx.confirms, s.legacy_tray, ctx.now)
+            let icon = ctx.icons.mark(&a.id, &a.name, a.icon.as_deref());
+            rows::row_data(a, icon, ctx.confirms, ctx.now)
         })
         .collect()
 }
@@ -247,7 +243,6 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     model.set_summary_label(format::title_summary_label(s).into());
     // The reason only: the summary stays in the title bar.
     model.set_alert(s.reason.as_deref().unwrap_or_default().into());
-    model.set_watching(s.legacy_tray);
 
     match format::update_line(&s.update) {
         Some(line) => {
@@ -306,11 +301,6 @@ pub fn wire(ui: &dyn Models) {
     // History then Log, set once: links made anew on every fill would take
     // the keyboard focus from them at each refresh.
     model.set_links(ModelRc::from(Rc::new(VecModel::from(links()))));
-    // The note's words, set once too: made anew, its link would lose the
-    // focus at each refresh.
-    model.set_watch_text(WATCH_NOTE.into());
-    model.set_watch_words(format::words(WATCH_NOTE));
-    model.set_watch_more(WATCH_MORE.into());
     model.on_update_secondary_clicked(|| intent::send(Intent::OpenHost(HostTarget::ReleasePage)));
     model.on_update_primary_clicked(|| intent::send(Intent::InstallUpdate));
     model.on_toggle_sign_in(|| intent::send(Intent::ToggleSignIn));
@@ -331,17 +321,17 @@ mod tests {
         s.tray.rss_mb = 40.0;
         s.tray.window_mb = 120.0;
         s.tray.window_private_mb = Some(88.2);
-        let row = tray_row(&s.tray, "N8 Tray");
+        let row = tray_row(&s.tray, "Traybay");
         assert_eq!(row.id, TRAY_ID);
         assert_eq!(row.line, "This app");
         assert_eq!(row.memory, "13 MB");
         assert_eq!(row.sub, "window 88 MB");
-        assert_eq!(row.label, "N8 Tray, This app, 13 MB, window 88 MB");
+        assert_eq!(row.label, "Traybay, This app, 13 MB, window 88 MB");
         assert_eq!(row.level, Level::Ok);
         // Without a window, and without a private figure, as today.
         s.tray.window_mb = 0.0;
         s.tray.private_mb = None;
-        let row = tray_row(&s.tray, "N8 Tray");
+        let row = tray_row(&s.tray, "Traybay");
         assert_eq!(row.memory, "40 MB");
         assert_eq!(row.sub, "");
     }
@@ -388,26 +378,8 @@ mod tests {
         let stops = tab_through(View::Hub, shot);
         assert!(stops.bottom > 0.0, "the list scrolls: {stops:?}");
         assert_eq!(stops.in_bars, 6, "{stops:?}");
-        // Twelve apps with a button each, then N8 Tray's row.
+        // Twelve apps with a button each, then Traybay's row.
         assert_eq!(stops.in_list, 25, "{stops:?}");
-    }
-
-    /// The watching note's "Learn more", now inline at the end of its last
-    /// line, still takes the focus in the list, before the rows (which have
-    /// no button while watching) and N8 Tray's own row.
-    #[cfg(debug_assertions)]
-    #[test]
-    fn the_watching_notes_link_takes_the_focus() {
-        use super::super::gallery::tests::tab_through;
-        use crate::ui::View;
-        let shot = super::super::router::Shot {
-            height: 200,
-            ..shot("watching-low", "watching")
-        };
-        let stops = tab_through(View::Hub, &shot);
-        assert!(stops.bottom > 0.0, "{stops:?}");
-        let rows = format::main_view_apps(&fixture("watching").apps).len();
-        assert_eq!(stops.in_list, 1 + rows + 1, "{stops:?}");
     }
 
     /// The summary is never cut beside the pill ("Needs attention" is the
@@ -421,7 +393,7 @@ mod tests {
         use slint::ComponentHandle;
         fn wide(stage: &mut super::super::router::Stage) {
             let s = &mut stage.snapshot;
-            s.level = n8tray_core::model::LevelName::Attention;
+            s.level = traybay_core::model::LevelName::Attention;
             s.pinned_running = 12;
             s.pinned_total = 12;
             s.memory.n8_mb = 13_400.0;
@@ -488,18 +460,18 @@ mod tests {
         w.draw().unwrap();
         let tip = w.ui.global::<Tip>();
         assert!(tip.get_shown(), "the tooltip shows");
-        assert_eq!(tip.get_text(), "3 of 4 running · N8 1.9 GB in all");
+        assert_eq!(tip.get_text(), "3 of 4 running · 1.9 GB in all");
         // New figures while it is up: its words follow.
         let mut snapshot = w.snapshot.clone();
         snapshot.pinned_running = 4;
         snapshot.pinned_text = "4 of 4 running".into();
         snapshot.memory.n8_mb = 2_150.0;
-        snapshot.memory.text = "N8 2.1 GB in all".into();
+        snapshot.memory.text = "2.1 GB in all".into();
         w.router.fill(&w.ui, &snapshot);
         w.draw().unwrap();
         assert_eq!(w.ui.hub().get_summary(), "2.1 GB");
         assert!(tip.get_shown());
-        assert_eq!(tip.get_text(), "4 of 4 running · N8 2.1 GB in all");
+        assert_eq!(tip.get_text(), "4 of 4 running · 2.1 GB in all");
         // A click opens Status details, as before.
         let went = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let log = went.clone();
@@ -523,12 +495,12 @@ mod tests {
         w.ui.hide().unwrap();
     }
 
-    /// At the default height the trouble hub is taller than the window: N8
-    /// Tray's own row is below the fold, not gone. Tab reaches it and the
+    /// At the default height the trouble hub is taller than the window:
+    /// Traybay's own row is below the fold, not gone. Tab reaches it and the
     /// list scrolls to it; every shot fills it.
     #[cfg(debug_assertions)]
     #[test]
-    fn n8_trays_own_row_is_in_every_shot_and_reachable_below_the_fold() {
+    fn traybays_own_row_is_in_every_shot_and_reachable_below_the_fold() {
         use super::super::gallery::tests::tab_through;
         use super::super::gallery::{Font, Look, view_window};
         use crate::ui::View;
@@ -545,7 +517,7 @@ mod tests {
         assert!(stops.bottom > 0.0, "the trouble hub scrolls: {stops:?}");
         // The update banner's two buttons, three apps, the two whose button
         // can be pressed (Restarting disables N8 Hotkeys' Stop; the problem
-        // row takes no focus), then N8 Tray's row.
+        // row takes no focus), then Traybay's row.
         assert_eq!(stops.in_list, 8, "{stops:?}");
     }
 
@@ -592,22 +564,13 @@ mod tests {
         assert_eq!(act_intent("voicedock", ""), None);
         w.ui.hide().unwrap();
 
-        let watching = SHOTS.iter().find(|s| s.state == "watching").unwrap();
-        let w = view_window(View::Hub, watching, Look::Light, Font::Test).unwrap();
-        assert!(w.snapshot.legacy_tray);
-        assert!(
-            actions(&w).iter().all(|(_, a)| a.is_empty()),
-            "nothing runs while watching"
-        );
-        w.ui.hide().unwrap();
-
         let foreign = SHOTS.iter().find(|s| s.state == "sign-in-foreign").unwrap();
         let w = view_window(View::Hub, foreign, Look::Light, Font::Test).unwrap();
         let hub = w.ui.hub();
         assert!(!hub.get_sign_in_enabled());
         assert_eq!(
             hub.get_sign_in_tooltip(),
-            "Another program made the sign-in entry; N8 Tray leaves it alone"
+            "Another program made the sign-in entry; Traybay leaves it alone"
         );
         w.ui.hide().unwrap();
     }

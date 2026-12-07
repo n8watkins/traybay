@@ -1,4 +1,4 @@
-//! About N8 Tray (the version line at the end of `Settings.tsx`, on a view
+//! About Traybay (the version line at the end of `Settings.tsx`, on a view
 //! of its own; lane: settings and about, which owns this file,
 //! `ui/views/about.slint`, `ui/views/about-model.slint` and
 //! `native/tests/goldens/view-about/`): the version, and the release page
@@ -23,7 +23,7 @@ pub const SHOTS: &[super::router::Shot] = &[
 ];
 
 /// The link's words while an update names a release page, else nothing.
-pub fn release_text(snapshot: &n8tray_core::model::HostSnapshot) -> &'static str {
+pub fn release_text(snapshot: &traybay_core::model::HostSnapshot) -> &'static str {
     if snapshot.update.url.is_some() {
         "Release page"
     } else {
@@ -66,7 +66,7 @@ mod tests {
         let m = w.ui.about();
         assert_eq!(
             m.get_version_line(),
-            format!("N8 Tray {}", w.snapshot.version)
+            format!("Traybay {}", w.snapshot.version)
         );
         assert_eq!(m.get_release_text(), "");
         w.ui.hide().unwrap();

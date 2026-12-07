@@ -2,19 +2,19 @@
 //! menu's shape is rebuilt only when it changes (an app or action appears or
 //! goes); otherwise only the texts and states that changed are updated, so a
 //! menu the user has open does not flicker. The icon's art follows the
-//! taskbar's colour, live (`n8tray_platform::theme`).
+//! taskbar's colour, live (`traybay_platform::theme`).
 
 use std::collections::HashMap;
 
-use n8tray_core::host::Command;
-use n8tray_core::model::{ActionKindView, AppView, HostSnapshot, LevelName};
-use n8tray_platform::theme::{self, Taskbar};
 use tauri::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
 };
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 use tracing::{info, warn};
+use traybay_core::host::Command;
+use traybay_core::model::{ActionKindView, AppView, HostSnapshot, LevelName};
+use traybay_platform::theme::{self, Taskbar};
 
 use crate::state::AppState;
 
@@ -421,7 +421,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
     let id = event.id().as_ref().to_string();
     let state = app.state::<AppState>();
     let snapshot = state.latest();
-    let folders = n8tray_core::folders::Folders::from_env();
+    let folders = traybay_core::folders::Folders::from_env();
     match id.as_str() {
         "open" => crate::hub::show(app, None, None),
         "status" => crate::hub::show(app, None, Some("details")),
@@ -515,7 +515,7 @@ fn restart(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use n8tray_core::model::HostSnapshot;
+    use traybay_core::model::HostSnapshot;
 
     /// The menu's first line opens the window, before the status line.
     #[test]

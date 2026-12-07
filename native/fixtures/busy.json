@@ -11,7 +11,7 @@
   "more": null,
   "memory": {
     "n8Mb": 1950,
-    "text": "N8 1.9 GB in all"
+    "text": "1.9 GB in all"
   },
   "pressure": "ok",
   "apps": [
@@ -1176,8 +1176,7 @@
       ]
     }
   },
-  "tooltip": "N8 Tray: Needs attention\nRunning: Lead Scraper, N8 Hotkeys, VoiceDock\nN8 1.9 GB in all",
-  "legacyTray": false,
+  "tooltip": "Traybay: Needs attention\nRunning: Lead Scraper, N8 Hotkeys, VoiceDock\n1.9 GB in all",
   "settings": {
     "launchAtSignIn": true,
     "signInForeign": false,
@@ -1188,7 +1187,7 @@
     "windowHeight": "short",
     "windowHeightPx": 400,
     "error": null,
-    "file": "C:\\Users\\someone\\AppData\\Local\\N8Tray\\settings.json"
+    "file": "C:\\Users\\someone\\AppData\\Local\\Traybay\\settings.json"
   },
   "update": {
     "channel": "stable",

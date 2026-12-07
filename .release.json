@@ -6,19 +6,23 @@
     },
     {
       "path": "Cargo.lock",
-      "pattern": "^name = \"n8tray-contract\"\\nversion = \"(.*)\"$"
+      "pattern": "^name = \"traybay-contract\"\\nversion = \"(.*)\"$"
     },
     {
       "path": "Cargo.lock",
-      "pattern": "^name = \"n8tray-conformance\"\\nversion = \"(.*)\"$"
+      "pattern": "^name = \"traybay-conformance\"\\nversion = \"(.*)\"$"
     },
     {
       "path": "Cargo.lock",
-      "pattern": "^name = \"n8tray-core\"\\nversion = \"(.*)\"$"
+      "pattern": "^name = \"traybay-fake-module-v2\"\\nversion = \"(.*)\"$"
     },
     {
       "path": "Cargo.lock",
-      "pattern": "^name = \"n8tray-platform\"\\nversion = \"(.*)\"$"
+      "pattern": "^name = \"traybay-core\"\\nversion = \"(.*)\"$"
+    },
+    {
+      "path": "Cargo.lock",
+      "pattern": "^name = \"traybay-platform\"\\nversion = \"(.*)\"$"
     },
     {
       "path": "Cargo.lock",
@@ -26,7 +30,7 @@
     }
   ],
   "workflows": "package",
-  "repository": "n8watkins/n8tray",
+  "repository": "n8watkins/traybay",
   "visibility": "public",
   "protect": {
     "checks": [

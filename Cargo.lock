@@ -608,9 +608,9 @@ checksum = "6e4de3bc4ea267985becf712dc6d9eed8b04c953b3fcfb339ebc87acd9804901"
 
 [[package]]
 name = "clap"
-version = "4.6.9"
+version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "844c5c0b65be192cb68d570cca1b21a6444431d24e39c084dc0336177015337c"
+checksum = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3"
 dependencies = [
  "clap_builder",
  "clap_derive",
@@ -618,9 +618,9 @@ dependencies = [
 
 [[package]]
 name = "clap_builder"
-version = "4.6.7"
+version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
+checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 dependencies = [
  "anstream",
  "anstyle",
@@ -1637,9 +1637,9 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "globset"
-version = "0.4.21"
+version = "0.4.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f98b0d85522dc0a824cfebbc9594ff4a9b289c568bea0370319dfbdf20ccdd2d"
+checksum = "71217a07f20b48b4938c14203b77b610f8a7fa6762c3f75394a10c5f31e5aee0"
 dependencies = [
  "aho-corasick",
  "bstr",
@@ -2602,13 +2602,11 @@ dependencies = [
 
 [[package]]
 name = "n8tray"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
  "gdk",
- "n8tray-core",
- "n8tray-platform",
  "serde",
  "serde_json",
  "tauri",
@@ -2619,63 +2617,8 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
-]
-
-[[package]]
-name = "n8tray-conformance"
-version = "0.6.0"
-dependencies = [
- "chrono",
- "clap",
- "getrandom 0.4.3",
- "n8tray-contract",
- "serde",
- "serde_json",
- "sysinfo",
- "tempfile",
- "tiny_http",
-]
-
-[[package]]
-name = "n8tray-contract"
-version = "0.6.0"
-dependencies = [
- "chrono",
- "jsonschema",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "n8tray-core"
-version = "0.6.0"
-dependencies = [
- "chrono",
- "dunce",
- "globset",
- "n8tray-contract",
- "n8tray-platform",
- "notify",
- "semver",
- "serde",
- "serde_json",
- "tempfile",
- "tracing",
- "ts-rs",
- "ureq",
-]
-
-[[package]]
-name = "n8tray-platform"
-version = "0.6.0"
-dependencies = [
- "chrono",
- "libc",
- "sysinfo",
- "tempfile",
- "windows",
- "windows-sys 0.61.2",
- "winreg",
+ "traybay-core",
+ "traybay-platform",
 ]
 
 [[package]]
@@ -4449,9 +4392,9 @@ dependencies = [
 
 [[package]]
 name = "sysinfo"
-version = "0.40.4"
+version = "0.40.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e80749408e2d8bec0ffa303012cf4e1b3b355f4a09087b4fdf7473680f6a2de"
+checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
 dependencies = [
  "libc",
  "memchr",
@@ -5266,6 +5209,79 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "traybay-conformance"
+version = "0.8.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "getrandom 0.4.3",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tempfile",
+ "tiny_http",
+ "traybay-contract",
+]
+
+[[package]]
+name = "traybay-contract"
+version = "0.8.0"
+dependencies = [
+ "chrono",
+ "jsonschema",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "traybay-core"
+version = "0.8.0"
+dependencies = [
+ "chrono",
+ "dunce",
+ "globset",
+ "notify",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "traybay-contract",
+ "traybay-platform",
+ "ts-rs",
+ "ureq",
+ "winreg",
+]
+
+[[package]]
+name = "traybay-fake-module-v2"
+version = "0.8.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "getrandom 0.4.3",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tempfile",
+ "tiny_http",
+ "traybay-contract",
+]
+
+[[package]]
+name = "traybay-platform"
+version = "0.8.0"
+dependencies = [
+ "chrono",
+ "libc",
+ "sysinfo",
+ "tempfile",
+ "windows",
+ "windows-sys 0.61.2",
+ "winreg",
 ]
 
 [[package]]

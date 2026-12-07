@@ -2,9 +2,11 @@ fn main() {
     println!("cargo:rerun-if-changed=ui");
     println!("cargo:rerun-if-changed=assets");
     // What the window and the gallery draw besides `ui/`: the example apps'
-    // icons and N8 Tray's own.
+    // icons and Traybay's own.
     println!("cargo:rerun-if-changed=../spec/examples/icons");
     println!("cargo:rerun-if-changed=../app/src-tauri/icons/128x128.png");
+    // The tray's art, embedded by `src/badge.rs`.
+    println!("cargo:rerun-if-changed=../app/src-tauri/icons/tray");
     // The widget gallery only in builds with debug assertions (debug and
     // test builds): `debug.slint` is `main.slint` plus the gallery, one
     // compilation, so both share the same Rust types. Release builds compile
@@ -45,7 +47,7 @@ fn compile_test_font() {
     println!("cargo:rerun-if-changed=tests/fonts");
 }
 
-/// The exe's icon, version details (product N8 Tray, company n8builds.dev)
+/// The exe's icon, version details (product Traybay, company n8builds.dev)
 /// and manifest (per-monitor DPI aware, Windows 10 and 11, as invoker).
 ///
 /// Only when the build host is Windows: the resource compiler is `rc.exe`.
@@ -56,7 +58,7 @@ fn embed_windows_resources() {
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let version = root_version(&manifest_dir.join("../Cargo.toml"));
-    let product = product_name(&manifest_dir.join("../crates/n8tray-core/src/lib.rs"));
+    let product = product_name(&manifest_dir.join("../crates/traybay-core/src/lib.rs"));
     let mut numbers = version
         .split(['.', '-', '+'])
         .map(|part| part.parse::<u16>().unwrap_or(0));
@@ -68,8 +70,12 @@ fn embed_windows_resources() {
     let path = |p: PathBuf| p.to_string_lossy().replace('\\', "/");
     // The app icon is the Tauri app's (D30) until the native shell replaces it.
     let icon = path(manifest_dir.join("../app/src-tauri/icons/icon.ico"));
-    let manifest = path(manifest_dir.join("assets/n8tray-native.manifest"));
+    let manifest = path(manifest_dir.join("assets/traybay-native.manifest"));
     println!("cargo:rerun-if-changed=../app/src-tauri/icons/icon.ico");
+    // The exe is `traybay.exe`, the name the sign-in entry, the shortcut and
+    // an update's restart use (D47). InternalName stays `traybay-native`:
+    // it is how a test tells a release build of this shell from the Tauri
+    // app's exe of the same name (native/tests/bridge/bridge.ps1).
 
     let rc = format!(
         r#"#include <winver.h>
@@ -91,9 +97,9 @@ BEGIN
       VALUE "CompanyName", "n8builds.dev"
       VALUE "FileDescription", "{product}"
       VALUE "FileVersion", "{version}"
-      VALUE "InternalName", "n8tray-native"
+      VALUE "InternalName", "traybay-native"
       VALUE "LegalCopyright", "Copyright (c) 2026 n8builds.dev"
-      VALUE "OriginalFilename", "n8tray-native.exe"
+      VALUE "OriginalFilename", "traybay.exe"
       VALUE "ProductName", "{product}"
       VALUE "ProductVersion", "{version}"
     END
@@ -105,8 +111,8 @@ BEGIN
 END
 "#
     );
-    let rc_path = out_dir.join("n8tray-native.rc");
-    std::fs::write(&rc_path, rc).expect("n8tray-native.rc is written");
+    let rc_path = out_dir.join("traybay-native.rc");
+    std::fs::write(&rc_path, rc).expect("traybay-native.rc is written");
     embed_resource::compile(&rc_path, embed_resource::NONE)
         .manifest_required()
         .expect("the resources compile");
@@ -115,13 +121,13 @@ END
 #[cfg(not(windows))]
 fn embed_windows_resources() {}
 
-/// The product's name: `PRODUCT_NAME` in n8tray-core's lib.rs, read as text so
+/// The product's name: `PRODUCT_NAME` in traybay-core's lib.rs, read as text so
 /// the exe's version details and the host's words have one source (the build
 /// script cannot link the crate it builds with).
 #[cfg(windows)]
 fn product_name(path: &std::path::Path) -> String {
     println!("cargo:rerun-if-changed={}", path.display());
-    let text = std::fs::read_to_string(path).expect("n8tray-core's lib.rs is readable");
+    let text = std::fs::read_to_string(path).expect("traybay-core's lib.rs is readable");
     for line in text.lines() {
         if let Some(rest) = line.trim().strip_prefix("pub const PRODUCT_NAME: &str =") {
             return rest
@@ -134,7 +140,7 @@ fn product_name(path: &std::path::Path) -> String {
     panic!("no PRODUCT_NAME in {}", path.display());
 }
 
-/// N8 Tray's version: `[workspace.package] version` in the root Cargo.toml,
+/// Traybay's version: `[workspace.package] version` in the root Cargo.toml,
 /// which release-kit keeps (this crate is a workspace of its own, D33).
 #[cfg(windows)]
 fn root_version(path: &std::path::Path) -> String {

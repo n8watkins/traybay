@@ -1,12 +1,13 @@
-# The native shell is a workspace of its own, with its own Cargo.lock, until
-# it replaces the Tauri app: its dependencies (Slint, a newer tray-icon) never
-# change the lockfile or the features of the app that ships (D33). Its path
-# dependencies stay members of the root workspace.
+# The native shell is a workspace of its own, with its own Cargo.lock: its
+# dependencies (Slint, a newer tray-icon) never change the lockfile or the
+# features of the Tauri app, which stays in the repo as the rollback build
+# until it is deleted (D33, D46, D47). Its path dependencies stay members of
+# the root workspace.
 [workspace]
 
 [package]
-name = "n8tray-native"
-description = "N8 Tray's native shell: the tray icon, its menu and a Slint window around n8tray-core's host, with no WebView."
+name = "traybay-native"
+description = "Traybay for Windows: the tray icon, its menu and a Slint window around traybay-core's host, with no WebView."
 # Not released on its own: the exe's version resource takes the root
 # workspace's version, which release-kit keeps (build.rs).
 version = "0.0.0"
@@ -14,34 +15,38 @@ edition = "2024"
 # Slint 1.19 needs 1.95.
 rust-version = "1.95"
 license = "MIT"
-repository = "https://github.com/n8watkins/n8tray"
+repository = "https://github.com/n8watkins/traybay"
 publish = false
 
 # Slint's generated code allows unsafe code where it needs it, which `forbid`
 # at the crate level would refuse; the crate denies it, and each of its own
 # modules forbids it, so only the generated module is exempt (D11: the OS
-# calls stay in n8tray-platform).
+# calls stay in traybay-platform).
 [lints.rust]
 unsafe_code = "deny"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 
+# The exe users get since the switch: `traybay.exe`, the name 0.6.x's sign-in
+# entry, Start menu shortcut and update restart all use (docs/DECISIONS.md,
+# D47). The package keeps its name, so the crate stays apart from the Tauri
+# app's (`traybay`, in the root workspace).
 [[bin]]
-name = "n8tray-native"
+name = "traybay"
 path = "src/main.rs"
 
 # The shipped build links the software renderer only (docs/DECISIONS.md, D41).
 # `skia-software` stays an opt-in feature so one binary can still be measured
-# with either (`--features skia-software`, then `N8TRAY_RENDERER`).
+# with either (`--features skia-software`, then `TRAYBAY_RENDERER`).
 [features]
 default = ["software"]
 software = ["slint/renderer-software"]
 skia-software = ["slint/renderer-skia-software"]
 # Test builds only (CI's Native update job): trusts the throwaway public key
-# in N8TRAY_TEST_UPDATE_PUBKEY at compile time instead of N8 Tray's, accepts
+# in TRAYBAY_TEST_UPDATE_PUBKEY at compile time instead of Traybay's, accepts
 # a feed on this computer over plain HTTP, and reads the test-only switches
-# (`--install-update`, `N8TRAY_TEST_FAIL_STARTS`; `update.rs`). A release
+# (`--install-update`, `TRAYBAY_TEST_FAIL_STARTS`; `update.rs`). A release
 # build never turns it on, and CI refuses a release exe that contains it.
 test-updates = ["n8-update/loopback-http"]
 
@@ -49,11 +54,11 @@ test-updates = ["n8-update/loopback-http"]
 # The self-updater's mechanism (feed, download, minisign check, the NSIS
 # setup's arguments, the start counter), shared with Scribe; by release tag.
 n8-update = { git = "https://github.com/n8watkins/native-kit", tag = "v0.1.0" }
-n8tray-core = { path = "../crates/n8tray-core" }
-n8tray-platform = { path = "../crates/n8tray-platform" }
+traybay-core = { path = "../crates/traybay-core" }
+traybay-platform = { path = "../crates/traybay-platform" }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
 png = "0.18.1"
-# The widget gallery of debug builds reads a fixture snapshot; n8tray-core
+# The widget gallery of debug builds reads a fixture snapshot; traybay-core
 # links it anyway.
 serde_json = "1.0.154"
 # Pinned to Pulse's version, the owner's all-Slint app (D33).

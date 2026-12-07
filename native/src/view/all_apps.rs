@@ -11,8 +11,8 @@
 
 use std::rc::Rc;
 
-use n8tray_core::model::AppView;
 use slint::{Model, ModelRc, VecModel};
+use traybay_core::model::AppView;
 
 use super::format;
 use super::intent::{self, Intent};
@@ -85,8 +85,8 @@ fn items(ctx: &mut Ctx) -> Vec<AllAppsItem> {
     let mut out = Vec::new();
     for (heading, apps) in format::all_apps_groups(&s.apps) {
         for (i, a) in apps.into_iter().enumerate() {
-            let icon = ctx.icons.get(a.icon.as_deref());
-            let row = rows::row_data(a, icon, ctx.confirms, s.legacy_tray, ctx.now);
+            let icon = ctx.icons.mark(&a.id, &a.name, a.icon.as_deref());
+            let row = rows::row_data(a, icon, ctx.confirms, ctx.now);
             let (text, label, tooltip) = pin_words(a);
             out.push(AllAppsItem {
                 row,

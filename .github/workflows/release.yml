@@ -21,9 +21,9 @@ permissions:
 jobs:
   release:
     # Only the upstream repo publishes: a fork's tags and runs release nothing.
-    if: github.repository == 'n8watkins/n8tray' # release-kit: fork guard
+    if: github.repository == 'n8watkins/traybay' # release-kit: fork guard
     permissions:
       contents: write # only the kit's publish job uses it
-    uses: n8watkins/release-kit/.github/workflows/release.yml@v2.9.0
+    uses: n8watkins/release-kit/.github/workflows/release.yml@v2.12.1
     with:
       tag: ${{ inputs.tag || '' }}

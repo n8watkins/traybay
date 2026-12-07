@@ -6,11 +6,12 @@ members = ["crates/*", "app/src-tauri"]
 exclude = ["native"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.8.0"
+authors = ["n8builds.dev <contact@n8builds.dev>"]
 edition = "2024"
 rust-version = "1.89"
 license = "MIT"
-repository = "https://github.com/n8watkins/n8tray"
+repository = "https://github.com/n8watkins/traybay"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -88,16 +88,6 @@ test("impossible and pending actions are dimmed", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Stop N8 Hotkeys" })).toBeDisabled();
 });
 
-test("while the PowerShell tray manages the apps, rows offer no action and Learn more opens in place", async ({ page }) => {
-  await open(page, "watching");
-  await expect(page.locator(".app > button:not(.app-main)")).toHaveCount(0);
-  const more = page.getByRole("button", { name: "Learn more" });
-  await expect(more).toHaveAttribute("aria-expanded", "false");
-  await more.click();
-  await expect(page.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("note").first()).toContainText("Exit the PowerShell N8 Tray");
-});
-
 test("the more line opens All apps, Pin and Unpin ask for the pinned setting, and Back from a panel returns to All apps", async ({ page }) => {
   await open(page, "pinned");
   const more = page.getByRole("button", { name: "2 more · 1 running, 24 MB" });

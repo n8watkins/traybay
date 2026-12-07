@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fixtures } from "../../preview/fixtures";
 
 // native/fixtures/*.json holds the same snapshots for the native window; the
-// Rust test in n8tray-core checks them against the model, this one checks they
+// Rust test in traybay-core checks them against the model, this one checks they
 // are still the snapshots the interface tests use.
 const files = import.meta.glob("../../../../native/fixtures/*.json", { eager: true, import: "default" });
 

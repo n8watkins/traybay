@@ -3236,70 +3236,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "n8tray-contract"
-version = "0.6.0"
-dependencies = [
- "chrono",
- "jsonschema",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "n8tray-core"
-version = "0.6.0"
-dependencies = [
- "chrono",
- "dunce",
- "globset",
- "n8tray-contract",
- "n8tray-platform",
- "notify",
- "semver",
- "serde",
- "serde_json",
- "tracing",
- "ts-rs",
- "ureq",
-]
-
-[[package]]
-name = "n8tray-native"
-version = "0.0.0"
-dependencies = [
- "base64",
- "chrono",
- "embed-resource",
- "i-slint-backend-testing",
- "minisign",
- "n8-update",
- "n8tray-core",
- "n8tray-platform",
- "png",
- "serde_json",
- "slint",
- "slint-build",
- "tempfile",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "tray-icon",
- "windows",
-]
-
-[[package]]
-name = "n8tray-platform"
-version = "0.6.0"
-dependencies = [
- "chrono",
- "libc",
- "sysinfo",
- "windows",
- "windows-sys 0.61.2",
- "winreg",
-]
-
-[[package]]
 name = "naga"
 version = "30.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5659,6 +5595,70 @@ dependencies = [
  "png",
  "thiserror 2.0.21",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "traybay-contract"
+version = "0.7.0"
+dependencies = [
+ "chrono",
+ "jsonschema",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "traybay-core"
+version = "0.7.0"
+dependencies = [
+ "chrono",
+ "dunce",
+ "globset",
+ "notify",
+ "semver",
+ "serde",
+ "serde_json",
+ "tracing",
+ "traybay-contract",
+ "traybay-platform",
+ "ts-rs",
+ "ureq",
+]
+
+[[package]]
+name = "traybay-native"
+version = "0.0.0"
+dependencies = [
+ "base64",
+ "chrono",
+ "embed-resource",
+ "i-slint-backend-testing",
+ "minisign",
+ "n8-update",
+ "png",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "tempfile",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "tray-icon",
+ "traybay-core",
+ "traybay-platform",
+ "windows",
+]
+
+[[package]]
+name = "traybay-platform"
+version = "0.7.0"
+dependencies = [
+ "chrono",
+ "libc",
+ "sysinfo",
+ "windows",
+ "windows-sys 0.61.2",
+ "winreg",
 ]
 
 [[package]]

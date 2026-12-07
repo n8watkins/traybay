@@ -80,7 +80,7 @@ copyFileSync(fake, exe);
 copyFileSync(join(here, "../../../../spec/examples/icons/voicedock.svg"), join(install, "one.svg"));
 const port = await freePort();
 const manifest = (id, name, status, args, extra = {}) => ({
-  contract: 2,
+  contract: 3,
   id,
   name,
   version: "1.0.0",
@@ -93,7 +93,7 @@ const manifest = (id, name, status, args, extra = {}) => ({
 writeFileSync(
   join(home, "modules", "fakeone.json"),
   JSON.stringify(
-    manifest("fakeone", "Fake one", { type: "http", url: `http://127.0.0.1:${port}/n8/v2/status`, intervalSeconds: 1, timeoutMs: 1000 }, ["--status", "http", "--port", String(port), "--interval-seconds", "1"], {
+    manifest("fakeone", "Fake one", { type: "http", url: `http://127.0.0.1:${port}/traybay/v3/status`, intervalSeconds: 1, timeoutMs: 1000 }, ["--status", "http", "--port", String(port), "--interval-seconds", "1"], {
       icon: "one.svg",
       autoStartDefault: true,
     }),
@@ -106,7 +106,7 @@ writeFileSync(
 
 const driverArgs = opts["native-driver"] ? ["--native-driver", opts["native-driver"]] : [];
 const driver = spawn(opts.driver ?? "tauri-driver", driverArgs, {
-  env: { ...process.env, N8TRAY_HOME: home },
+  env: { ...process.env, TRAYBAY_HOME: home },
   stdio: ["ignore", "inherit", "inherit"],
 });
 let session;
@@ -292,7 +292,7 @@ try {
   if (session) await wd("DELETE", `/session/${session}`).catch(() => {});
   driver.kill();
   // The fake apps were started by N8 Tray and keep running: end them.
-  spawn(app, ["--exit"], { env: { ...process.env, N8TRAY_HOME: home }, stdio: "ignore" });
+  spawn(app, ["--exit"], { env: { ...process.env, TRAYBAY_HOME: home }, stdio: "ignore" });
   await sleep(1500);
 }
 process.exit(failed ? 1 : 0);

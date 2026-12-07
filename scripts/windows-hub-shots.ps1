@@ -1,9 +1,9 @@
-# The real N8 Tray window on Windows, pictured and measured: in its own
+# The real Traybay window on Windows, pictured and measured: in its own
 # folders with four stand-in apps (the conformance kit's fake module under the
 # example apps' names and icons), shown without taking the focus
-# (N8TRAY_NO_ACTIVATE), light and dark (N8TRAY_THEME), by the real taskbar and
+# (TRAYBAY_NO_ACTIVATE), light and dark (TRAYBAY_THEME), by the real taskbar and
 # by simulated ones on the other edges, auto-hidden and from the overflow
-# flyout (N8TRAY_ANCHOR). No keys and no clipboard; every wait is bounded.
+# flyout (TRAYBAY_ANCHOR). No keys and no clipboard; every wait is bounded.
 #
 # Writes to -Out: hub-<theme>-bottom.png and hub-edge-<edge>.png (the window),
 # and report.json: where each one is and its gaps to the icon and the work
@@ -11,14 +11,14 @@
 # (the host's figures and the process list's), window style and the names the
 # accessibility tree gives screen readers.
 #
-#   powershell -File scripts\windows-hub-shots.ps1 -Tray target\release\n8tray.exe `
-#     -Fake target\release\n8tray-fake-module.exe -Out shots
+#   powershell -File scripts\windows-hub-shots.ps1 -Tray target\release\traybay.exe `
+#     -Fake target\release\traybay-fake-module.exe -Out shots
 param(
   [Parameter(Mandatory)] [string]$Tray,
   [Parameter(Mandatory)] [string]$Fake,
   [string]$Icons = "",
   [string]$Out = "hub-shots",
-  [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "n8tray-hub-shots"),
+  [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "traybay-hub-shots"),
   [int]$LimitSeconds = 900
 )
 $ErrorActionPreference = "Stop"
@@ -77,7 +77,7 @@ $standIns = @(
   @{ id = "n8commentary"; name = "N8 Commentary"; group = "Streaming"; http = $false; auto = $false; extra = @() },
   @{ id = "leadscraper"; name = "Lead Scraper"; group = "Work"; http = $false; auto = $true; extra = @("--eat-mb", "40") }
 )
-# The stand-ins that start with N8 Tray: what every wait below waits for.
+# The stand-ins that start with Traybay: what every wait below waits for.
 $autoStarted = @($standIns | Where-Object { $_.auto }).Count
 function All-StandIns-Run { $s = Status; $s -and (@($s.apps | Where-Object running).Count -ge $autoStarted) }
 
@@ -93,7 +93,7 @@ function Install-StandIns {
     $args = @("--id", $a.id, "--interval-seconds", "1", "--exit-after-seconds", "$LimitSeconds") + $a.extra
     if ($a.http) {
       $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $l.Start(); $port = $l.LocalEndpoint.Port; $l.Stop()
-      $status = @{ type = "http"; url = "http://127.0.0.1:$port/n8/v2/status"; intervalSeconds = 1; timeoutMs = 1000 }
+      $status = @{ type = "http"; url = "http://127.0.0.1:$port/traybay/v3/status"; intervalSeconds = 1; timeoutMs = 1000 }
       $args = @("--status", "http", "--port", "$port") + $args
       $stop = @{ type = "http"; graceSeconds = 5 }
     } else {
@@ -101,15 +101,15 @@ function Install-StandIns {
       $args = @("--status", "file") + $args
       $stop = @{ type = "terminate"; graceSeconds = 5 }
     }
-    $m = [ordered]@{ contract = 2; id = $a.id; name = $a.name; version = "1.0.0"; group = $a.group; icon = "icon.svg"; installDir = $dir; status = $status; run = @{ program = "app.exe"; args = $args; stop = $stop }; autoStartDefault = $a.auto }
+    $m = [ordered]@{ contract = 3; id = $a.id; name = $a.name; version = "1.0.0"; group = $a.group; icon = "icon.svg"; installDir = $dir; status = $status; run = @{ program = "app.exe"; args = $args; stop = $stop }; autoStartDefault = $a.auto }
     $json = $m | ConvertTo-Json -Depth 6
     [IO.File]::WriteAllText((Join-Path $home8 "modules\$($a.id).json"), $json, (New-Object Text.UTF8Encoding $false))
   }
 }
 
 function Start-Tray([hashtable]$env) {
-  $env:N8TRAY_HOME = $home8; $env:N8TRAY_NO_ACTIVATE = "1"
-  foreach ($k in @("N8TRAY_THEME", "N8TRAY_ANCHOR")) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+  $env:TRAYBAY_HOME = $home8; $env:TRAYBAY_NO_ACTIVATE = "1"
+  foreach ($k in @("TRAYBAY_THEME", "TRAYBAY_ANCHOR")) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
   foreach ($k in $env.Keys) { Set-Item "env:$k" $env[$k] }
   $p = Start-Process $tray -PassThru
   Wait-Until "the status file" { $s = Status; $s -and $s.tray.pid -eq $p.Id } 30 | Out-Null
@@ -123,7 +123,7 @@ function Stop-Tray($p) {
 function Show-Hub($p) {
   $t0 = Get-Date
   Start-Process $tray -ArgumentList "--show" -Wait
-  $h = Wait-Until "the window" { $w = [W]::Find([uint32]$p.Id, "N8 Tray"); if ($w -ne [IntPtr]::Zero -and [W]::IsWindowVisible($w)) { $w } } 20
+  $h = Wait-Until "the window" { $w = [W]::Find([uint32]$p.Id, "Traybay"); if ($w -ne [IntPtr]::Zero -and [W]::IsWindowVisible($w)) { $w } } 20
   $ms = [int]((Get-Date) - $t0).TotalMilliseconds
   # The first frame Windows has: it must be the whole window, already drawn.
   $first = Capture $h
@@ -154,7 +154,7 @@ function Blank($bmp) {
   return $seen.Count -lt 4
 }
 
-function Placement-Line { (Get-ChildItem (Join-Path $home8 "logs") -Filter "n8tray*.log" | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content | Select-String "The window opens at" | Select-Object -Last 1).ToString() }
+function Placement-Line { (Get-ChildItem (Join-Path $home8 "logs") -Filter "traybay*.log" | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content | Select-String "The window opens at" | Select-Object -Last 1).ToString() }
 
 # The window's picture, and where it is against the icon and the work area.
 function Save-Window($name, $h, $anchor, $area) {
@@ -208,7 +208,7 @@ try {
 
   # 1. The real taskbar and the real icon, in each theme.
   foreach ($theme in @("dark", "light")) {
-    $trayProc = Start-Tray @{ N8TRAY_THEME = $theme }
+    $trayProc = Start-Tray @{ TRAYBAY_THEME = $theme }
     Wait-Until "the stand-ins to run" { All-StandIns-Run } 60 | Out-Null
     if ($theme -eq "dark") {
       # Idle, before any window: the trim runs 30 s after start.
@@ -266,7 +266,7 @@ try {
   }
   foreach ($k in $cases.Keys) {
     $a = $cases[$k][0]; $wk = $cases[$k][1]
-    $trayProc = Start-Tray @{ N8TRAY_THEME = "dark"; N8TRAY_ANCHOR = (($a -join ",") + ";" + ($wk -join ",")) }
+    $trayProc = Start-Tray @{ TRAYBAY_THEME = "dark"; TRAYBAY_ANCHOR = (($a -join ",") + ";" + ($wk -join ",")) }
     Wait-Until "the stand-ins" { All-StandIns-Run } 60 | Out-Null
     $shown = Show-Hub $trayProc
     Start-Sleep 2

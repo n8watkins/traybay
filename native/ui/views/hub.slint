@@ -1,8 +1,8 @@
 // The hub (copies `Hub.tsx`, `HubHead`, `HubFoot` and `UpdateBanner.tsx`):
 // the title bar with the level pill and the summary, the amber line when
-// something is wrong, then in the scroll area the watching note, the update
-// banner, the main view's apps, the manifest problems, the more line and N8
-// Tray's own row, and the bottom bar. Words and numbers come from Rust
+// something is wrong, then in the scroll area the update banner, the main
+// view's apps, the manifest problems, the more line and Traybay's own row,
+// and the bottom bar. Words and numbers come from Rust
 // (`view::hub`); the product name is the title bar's own default.
 import { Theme, TitleBar, ScrollArea, Banner, BannerKind, AlertLine, GlyphName, RowList, AppRow, ProblemRow, MoreLine, Divider, BottomBar, WrapLabel } from "../widgets.slint";
 import { Nav, View } from "../nav.slint";
@@ -36,19 +36,6 @@ export component HubView inherits VerticalLayout {
     }
     ScrollArea {
         VerticalLayout {
-            if HubModel.watching: VerticalLayout {
-                padding-left: Theme.gutter;
-                padding-right: Theme.gutter;
-                padding-bottom: Theme.banner-gap;
-                Banner {
-                    glyph: GlyphName.info;
-                    text: HubModel.watch-text;
-                    words: HubModel.watch-words;
-                    link: "Learn more";
-                    link-open: "Show less";
-                    more: HubModel.watch-more;
-                }
-            }
             if HubModel.update-shown: VerticalLayout {
                 padding-left: Theme.gutter;
                 padding-right: Theme.gutter;

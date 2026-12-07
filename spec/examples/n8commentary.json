@@ -1,12 +1,12 @@
 {
-  "contract": 2,
+  "contract": 3,
   "id": "n8commentary",
   "name": "N8 Commentary",
   "version": "1.0.0",
   "group": "Commentary",
   "description": "YouTube and OBS commentary controller with its own F8 shortcut.",
   "icon": "n8commentary.svg",
-  "installDir": "%USERPROFILE%\\Scripts\\n8tray\\n8commentary",
+  "installDir": "%USERPROFILE%\\Scripts\\traybay\\n8commentary",
   "platforms": [
     "windows"
   ],

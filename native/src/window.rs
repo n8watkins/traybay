@@ -1,6 +1,6 @@
 //! The window, in lane N0 a placeholder: created on demand off screen and
 //! without activation, placed 2 px from the tray icon by
-//! `n8tray_core::placement` inside the work area of the icon's monitor,
+//! `traybay_core::placement` inside the work area of the icon's monitor,
 //! shown with or without activation as today, hidden when it loses a focus
 //! it had (D39) or on Escape, and dropped 10 s after it was hidden, then the
 //! working set trimmed (D17). The rules are `crate::life`'s; this carries
@@ -8,18 +8,18 @@
 //!
 //! Slint re-activates a window every time it shows it, so after the first
 //! show (off screen, never activated) the window is shown and hidden only
-//! through Win32 (`n8tray_platform::window`); Slint keeps thinking it is
+//! through Win32 (`traybay_platform::window`); Slint keeps thinking it is
 //! visible until it is dropped.
 #![forbid(unsafe_code)]
 
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use n8tray_core::host::Command;
-use n8tray_core::model::{ActionView, AppView, HostSnapshot};
-use n8tray_core::placement::{self, Rect};
 use slint::ComponentHandle;
 use tracing::{info, warn};
+use traybay_core::host::Command;
+use traybay_core::model::{ActionView, AppView, HostSnapshot};
+use traybay_core::placement::{self, Rect};
 
 use crate::life::{Life, Step, WhenHidden};
 use crate::ui::{FlyoutWindow, Nav, RowFocus, Theme, View};
@@ -37,7 +37,7 @@ const TRIM_AFTER_DROP: Duration = Duration::from_secs(2);
 const WAIT_TURN: Duration = Duration::from_millis(10);
 
 pub fn when_hidden_from_env() -> WhenHidden {
-    WhenHidden::parse(std::env::var("N8TRAY_WINDOW").ok().as_deref())
+    WhenHidden::parse(std::env::var("TRAYBAY_WINDOW").ok().as_deref())
 }
 
 pub struct Hub {
@@ -65,7 +65,7 @@ pub struct Hub {
     /// for (D39).
     view_changed: Option<Instant>,
     /// Hears which window comes to the front while the window shows (D39).
-    foreground: Option<n8tray_platform::window::Watch>,
+    foreground: Option<traybay_platform::window::Watch>,
 }
 
 impl Hub {
@@ -220,7 +220,7 @@ impl Hub {
 
     /// Testing on a PC someone uses: shown without taking the focus.
     fn activate() -> bool {
-        std::env::var_os("N8TRAY_NO_ACTIVATE").is_none()
+        std::env::var_os("TRAYBAY_NO_ACTIVATE").is_none()
     }
 
     /// A left click on the tray icon: open on the hub, or close when open.
@@ -389,14 +389,14 @@ impl Hub {
                 Step::Reveal { activate } => self.reveal_native(activate),
                 Step::Hide => {
                     if let Some(hwnd) = self.hwnd {
-                        n8tray_platform::window::hide(hwnd);
+                        traybay_platform::window::hide(hwnd);
                     }
                 }
                 Step::Fit => self.place(Place::Fit),
                 Step::Open(open) => {
                     // Which window is in front matters only while it shows.
                     self.foreground = if open {
-                        n8tray_platform::window::watch_foreground(|window, at| {
+                        traybay_platform::window::watch_foreground(|window, at| {
                             crate::shell::defer(move |s| s.hub.foreground_moved(window, at));
                         })
                     } else {
@@ -428,12 +428,12 @@ impl Hub {
                 Step::StartTrim => {
                     self.trim
                         .start(slint::TimerMode::SingleShot, TRIM_AFTER_DROP, || {
-                            n8tray_platform::memory::trim_own_working_set();
+                            traybay_platform::memory::trim_own_working_set();
                         });
                 }
                 Step::TrimNow => {
                     info!("The window was hidden for {KEEP_HIDDEN:?}: kept, memory trimmed");
-                    n8tray_platform::memory::trim_own_working_set();
+                    traybay_platform::memory::trim_own_working_set();
                 }
             }
         }
@@ -454,7 +454,7 @@ impl Hub {
         if activate {
             // In front, it has the focus a click elsewhere takes away; when
             // Windows refused the foreground it has not (D39).
-            if n8tray_platform::window::show_active(hwnd) {
+            if traybay_platform::window::show_active(hwnd) {
                 self.life.focused(true);
             } else {
                 info!(
@@ -463,7 +463,7 @@ impl Hub {
                 self.life.refused(Instant::now());
             }
         } else {
-            n8tray_platform::window::show_inactive(hwnd);
+            traybay_platform::window::show_inactive(hwnd);
         }
         if let Some(ui) = &self.ui {
             if std::mem::take(&mut self.pending_focus) {
@@ -479,8 +479,8 @@ impl Hub {
     /// The native window exists: hide it at once (Slint showed it off
     /// screen), style it as a flyout and listen to it.
     fn adopt(&mut self, hwnd: isize) {
-        n8tray_platform::window::hide(hwnd);
-        n8tray_platform::window::style_flyout(hwnd);
+        traybay_platform::window::hide(hwnd);
+        traybay_platform::window::style_flyout(hwnd);
         self.hwnd = Some(hwnd);
         self.life.native_found();
         let Some(ui) = &self.ui else { return };
@@ -491,7 +491,7 @@ impl Hub {
         listen(ui);
         // D25: a frameless Tauri window kept 7 px invisible borders; say what
         // this one keeps, so the placement code path stays honest.
-        let insets = n8tray_platform::window::frame_insets(hwnd);
+        let insets = traybay_platform::window::frame_insets(hwnd);
         info!("The window's frame insets (left, top, right, bottom): {insets:?}");
     }
 
@@ -508,13 +508,13 @@ impl Hub {
         let (Some(hwnd), Some(ui)) = (self.hwnd, &self.ui) else {
             return;
         };
-        let test = test_anchor(std::env::var("N8TRAY_ANCHOR").ok().as_deref());
+        let test = test_anchor(std::env::var("TRAYBAY_ANCHOR").ok().as_deref());
         let anchor = test.map(|(rect, _)| rect).or(self.anchor);
         let monitor = anchor
             .and_then(|a| {
-                n8tray_platform::window::monitor_at(a.x + a.width / 2, a.y + a.height / 2)
+                traybay_platform::window::monitor_at(a.x + a.width / 2, a.y + a.height / 2)
             })
-            .or_else(n8tray_platform::window::primary_monitor);
+            .or_else(traybay_platform::window::primary_monitor);
         let Some(monitor) = monitor else {
             return;
         };
@@ -544,10 +544,10 @@ impl Hub {
         let spot = placement::place(width, height, anchor, screen, work, placement::GAP);
         // What users see is the visible frame; any invisible border the OS
         // keeps around it sits outside the spot (D25).
-        let (l, t, r, b) = n8tray_platform::window::frame_insets(hwnd).unwrap_or((0, 0, 0, 0));
+        let (l, t, r, b) = traybay_platform::window::frame_insets(hwnd).unwrap_or((0, 0, 0, 0));
         let frame = (spot.x - l, spot.y - t, width + l + r, height + t + b);
         if how != Place::Fit || self.placed != Some(frame) {
-            n8tray_platform::window::set_rect(hwnd, frame.0, frame.1, frame.2, frame.3);
+            traybay_platform::window::set_rect(hwnd, frame.0, frame.1, frame.2, frame.3);
             self.placed = Some(frame);
         }
         if log {
@@ -620,7 +620,7 @@ fn create() -> Result<FlyoutWindow, slint::PlatformError> {
 /// Whether the window is the foreground window now (`None` where the OS
 /// cannot say).
 fn in_front(window: &slint::Window) -> Option<bool> {
-    window_handle(window).and_then(n8tray_platform::window::is_foreground)
+    window_handle(window).and_then(traybay_platform::window::is_foreground)
 }
 
 /// Focus, focus loss, Escape, a close request and a scale change. Each is
@@ -641,7 +641,7 @@ fn listen(ui: &FlyoutWindow) {
             }
             // A press inside the window while it is in front: the user is in
             // it, even when the toolkit saw no new focus (it may have had one
-            // inside N8 Tray only since the window opened).
+            // inside Traybay only since the window opened).
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 ..
@@ -697,7 +697,7 @@ fn window_handle(window: &slint::Window) -> Option<isize> {
         .flatten()
 }
 
-/// `N8TRAY_ANCHOR=x,y,w,h[;x,y,w,h]`: a tray icon rectangle, and optionally
+/// `TRAYBAY_ANCHOR=x,y,w,h[;x,y,w,h]`: a tray icon rectangle, and optionally
 /// a work area, in physical pixels, instead of the real ones. For testing
 /// placement on taskbar edges the PC does not have, and for measuring.
 pub fn test_anchor(value: Option<&str>) -> Option<(Rect, Option<Rect>)> {

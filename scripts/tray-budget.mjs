@@ -1,10 +1,10 @@
-// N8 Tray's own cost against its budgets (plan 3.6, D24): idle with no
+// Traybay's own cost against its budgets (plan 3.6, D24): idle with no
 // window, with the window open, and after the window closed. The figures
 // are the host's own measurement from its status file, the same ones the
 // status details show. Private memory is the budget metric; the working set
 // is reported next to it.
 //
-//   node scripts/tray-budget.mjs --app <n8tray> [--enforce] [--out budget.json]
+//   node scripts/tray-budget.mjs --app <traybay> [--enforce] [--out budget.json]
 //
 // Without --enforce it reports and exits 0; with it, a figure over budget
 // fails the run.
@@ -32,8 +32,8 @@ const opts = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1]?.startsWith("--") ? true : (all[i + 1] ?? true)]] : acc), []),
 );
 const app = resolve(opts.app);
-const home = mkdtempSync(join(tmpdir(), "n8tray-budget-"));
-const env = { ...process.env, N8TRAY_HOME: home };
+const home = mkdtempSync(join(tmpdir(), "traybay-budget-"));
+const env = { ...process.env, TRAYBAY_HOME: home };
 const statusFile = join(home, "status.json");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -177,7 +177,7 @@ try {
 }
 
 const f = (v) => (v === null || v === undefined ? "-" : typeof v === "number" ? v.toFixed(1) : String(v));
-console.log(`N8 Tray budget on ${result.platform}`);
+console.log(`Traybay budget on ${result.platform}`);
 console.log(`  idle         private ${f(result.idle.privateMb)} MB (<= ${BUDGET.idlePrivateMb}), working set ${f(result.idle.workingSetMb)} MB, CPU ${f(result.idle.cpuPercent)}% (<= ${BUDGET.idleCpuPercent})`);
 console.log(`  window open  private ${f(result.open.privateMb)} MB (<= ${BUDGET.openPrivateMb}; tray ${f(result.open.trayPrivateMb)}, window ${f(result.open.windowPrivateMb)}), working set ${f(result.open.workingSetMb)} MB, CPU ${f(result.open.cpuPercent)}%, window in ${f(result.open.secondsToWindow)} s`);
 console.log(`  closed       private ${f(result.closed.privateMb)} MB (<= ${BUDGET.closedPrivateMb}) in the sample written ${f(result.closed.seconds)} s after closing; last over budget at ${f(result.closed.lastOverSeconds)} s (plan ${BUDGET.closedWithinSeconds}, fails over ${BUDGET.closedCeilingSeconds}), window gone at ${f(result.closed.windowGoneSeconds)} s; working set ${f(result.closed.workingSetMb)} MB`);

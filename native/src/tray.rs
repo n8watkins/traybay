@@ -9,13 +9,13 @@
 
 use std::collections::HashMap;
 
-use n8tray_core::PRODUCT_NAME;
-use n8tray_core::host::Command;
-use n8tray_core::model::{ActionKindView, AppView, HostSnapshot, LevelName};
-use n8tray_platform::theme::Taskbar;
 use tracing::{info, warn};
 use tray_icon::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{TrayIcon, TrayIconBuilder};
+use traybay_core::PRODUCT_NAME;
+use traybay_core::host::Command;
+use traybay_core::model::{ActionKindView, AppView, HostSnapshot, LevelName};
+use traybay_platform::theme::Taskbar;
 
 /// One line of the menu.
 #[derive(Debug, Clone, PartialEq)]
@@ -90,7 +90,7 @@ fn memory_text(mb: Option<f64>) -> String {
     }
 }
 
-/// The menu's first line: "N8 Tray: Healthy · 310 MB in all", N8's own memory
+/// The menu's first line: "Traybay: Healthy · 310 MB in all", Traybay's own memory
 /// (the tray and its apps), never the PC's (D34). Today's app says the same.
 fn status_line(headline: &str, n8_mb: f64) -> String {
     format!(
@@ -152,31 +152,16 @@ fn app_lines(app: &AppView) -> Line {
     }
 }
 
-/// Whether "Start at sign-in" can be changed here. Not until the switch:
-/// the setting it saves would make the installed N8 Tray rewrite the real
-/// sign-in entry (D33). The line still shows the setting's state.
-pub const SIGN_IN_EDITABLE: bool = false;
-
-/// What clicking "Start at sign-in" sends to the host, if anything.
+/// What clicking "Start at sign-in" sends to the host: the setting turned
+/// the other way. The host writes the sign-in entry from it, except in a
+/// home of its own (D47). Nothing before the first snapshot, which alone
+/// says what the setting is now.
 pub fn sign_in_command(snapshot: Option<&HostSnapshot>) -> Option<Command> {
-    sign_in_command_with(snapshot, SIGN_IN_EDITABLE)
-}
-
-fn sign_in_command_with(snapshot: Option<&HostSnapshot>, editable: bool) -> Option<Command> {
-    if !editable {
-        return None;
-    }
-    let on = snapshot.is_some_and(|s| !s.settings.launch_at_sign_in);
-    Some(Command::SetLaunchAtSignIn(on))
+    snapshot.map(|s| Command::SetLaunchAtSignIn(!s.settings.launch_at_sign_in))
 }
 
 /// The menu for a snapshot.
 pub fn model(snapshot: &HostSnapshot) -> Vec<Line> {
-    model_with(snapshot, SIGN_IN_EDITABLE)
-}
-
-/// The menu, with "Start at sign-in" editable or not (today's app: editable).
-pub fn model_with(snapshot: &HostSnapshot, sign_in_editable: bool) -> Vec<Line> {
     let mut lines = vec![
         Line::item(
             "status",
@@ -224,9 +209,7 @@ pub fn model_with(snapshot: &HostSnapshot, sign_in_editable: bool) -> Vec<Line> 
     lines.push(Line::Check {
         id: "signin".into(),
         text: "Start at sign-in".into(),
-        enabled: sign_in_editable
-            && !snapshot.settings.sign_in_foreign
-            && snapshot.settings.error.is_none(),
+        enabled: !snapshot.settings.sign_in_foreign && snapshot.settings.error.is_none(),
         checked: snapshot.settings.launch_at_sign_in,
     });
     lines.push(Line::item("settings", "Open settings file", true));
@@ -341,6 +324,9 @@ pub struct Tray {
     handles: HashMap<String, Handle>,
     level: LevelName,
     taskbar: Taskbar,
+    /// The side in pixels of the art the icon shows now (the notification
+    /// area's icon size on the monitor the icon is on).
+    size: u32,
     tooltip: String,
 }
 
@@ -350,11 +336,12 @@ impl Tray {
         let lines = starting();
         let (menu, handles) = build(&lines).map_err(|e| e.to_string())?;
         let mut builder = TrayIconBuilder::new()
-            .with_id("n8tray")
+            .with_id("traybay")
             .with_tooltip(PRODUCT_NAME)
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false);
-        if let Some(icon) = crate::badge::tray_icon(taskbar, LevelName::Off) {
+        let size = traybay_platform::theme::tray_icon_size(None);
+        if let Some(icon) = crate::badge::tray_icon(taskbar, LevelName::Off, size) {
             builder = builder.with_icon(icon);
         }
         let icon = builder.build().map_err(|e| e.to_string())?;
@@ -365,12 +352,13 @@ impl Tray {
             handles,
             level: LevelName::Off,
             taskbar,
+            size,
             tooltip: PRODUCT_NAME.into(),
         })
     }
 
     /// The icon's rectangle on screen, in physical pixels.
-    pub fn rect(&self) -> Option<n8tray_core::placement::Rect> {
+    pub fn rect(&self) -> Option<traybay_core::placement::Rect> {
         self.icon.rect().map(physical)
     }
 
@@ -384,10 +372,25 @@ impl Tray {
         self.set_icon();
     }
 
+    /// Re-picks the art when the icon's size has changed: a display scale
+    /// change (100 to 150 percent, a window moved to another monitor), read
+    /// from the effective DPI of the monitor the icon is on. Without this
+    /// Explorer would stretch the old size.
+    pub fn refresh_size(&mut self) {
+        let near = self.rect().map(|r| (r.x + r.width / 2, r.y + r.height / 2));
+        let size = traybay_platform::theme::tray_icon_size(near);
+        if size == self.size {
+            return;
+        }
+        info!("The tray icon is now {size} px (was {})", self.size);
+        self.size = size;
+        self.set_icon();
+    }
+
     fn set_icon(&self) {
-        if let Err(e) = self
-            .icon
-            .set_icon(crate::badge::tray_icon(self.taskbar, self.level))
+        if let Err(e) =
+            self.icon
+                .set_icon(crate::badge::tray_icon(self.taskbar, self.level, self.size))
         {
             warn!("The tray icon could not be changed: {e}");
         }
@@ -395,6 +398,9 @@ impl Tray {
 
     /// Brings the icon, tooltip and menu in line with a snapshot.
     pub fn update(&mut self, snapshot: &HostSnapshot) {
+        // A catch-up for a scale change whose message came before Windows
+        // finished applying it.
+        self.refresh_size();
         if self.level != snapshot.level {
             self.level = snapshot.level;
             self.set_icon();
@@ -449,8 +455,8 @@ impl Tray {
 }
 
 /// `tray-icon` reports physical pixels.
-fn physical(rect: tray_icon::Rect) -> n8tray_core::placement::Rect {
-    n8tray_core::placement::Rect::new(
+fn physical(rect: tray_icon::Rect) -> traybay_core::placement::Rect {
+    traybay_core::placement::Rect::new(
         rect.position.x.round() as i32,
         rect.position.y.round() as i32,
         rect.size.width as i32,
@@ -459,7 +465,7 @@ fn physical(rect: tray_icon::Rect) -> n8tray_core::placement::Rect {
 }
 
 /// The rectangle a click event carries, in physical pixels.
-pub fn click_rect(rect: tray_icon::Rect) -> n8tray_core::placement::Rect {
+pub fn click_rect(rect: tray_icon::Rect) -> traybay_core::placement::Rect {
     physical(rect)
 }
 
@@ -545,17 +551,17 @@ mod tests {
         None
     }
 
-    /// Low system memory is pushed to apps as pressure, but N8 Tray's own
-    /// level stays the apps': healthy apps keep the plain logo, no dot (D34).
+    /// Low system memory is pushed to apps as pressure, but Traybay's own
+    /// level stays the apps': healthy apps keep the plain mark, no dot (D34).
     #[test]
     fn memory_pressure_puts_no_dot_on_the_icon() {
         let mut s = fixture("healthy");
         s.pressure = LevelName::Problem;
         assert_eq!(s.level, LevelName::Ok);
         for taskbar in [Taskbar::Dark, Taskbar::Light] {
-            let drawn = crate::badge::icon(taskbar, s.level);
-            assert_eq!(drawn, crate::badge::icon(taskbar, LevelName::Ok));
-            assert_ne!(drawn, crate::badge::icon(taskbar, LevelName::Attention));
+            let drawn = crate::badge::icon(taskbar, s.level, 16);
+            assert_eq!(drawn, crate::badge::icon(taskbar, LevelName::Ok, 16));
+            assert_ne!(drawn, crate::badge::icon(taskbar, LevelName::Attention, 16));
         }
     }
 
@@ -592,7 +598,7 @@ mod tests {
                 "Open tray folder",
                 "Open tray log",
                 "-",
-                "Restart N8 Tray",
+                "Restart Traybay",
                 "Exit (apps keep running)"
             ]
         );
@@ -732,38 +738,29 @@ mod tests {
         assert_eq!(line(&s), None);
     }
 
+    /// Since the switch the native shell owns the sign-in entry, as the
+    /// Tauri app did (D47): a click turns the setting the other way.
     #[test]
-    fn the_native_shell_never_changes_start_at_sign_in() {
-        for name in crate::tests::fixture_names() {
-            let s = fixture(&name);
-            match find(&model(&s), "signin") {
-                Some(Line::Check {
-                    enabled, checked, ..
-                }) => {
-                    assert!(!enabled, "{name}");
-                    assert_eq!(
-                        *checked, s.settings.launch_at_sign_in,
-                        "{name}: still shown"
-                    );
-                }
-                other => panic!("{name}: {other:?}"),
-            }
-            assert_eq!(sign_in_command(Some(&s)), None, "{name}");
-        }
-        assert_eq!(sign_in_command(None), None);
-        // Editable (today's app, and the native shell after the switch).
+    fn start_at_sign_in_turns_the_setting_the_other_way() {
         let mut s = fixture("healthy");
         s.settings.launch_at_sign_in = false;
         assert_eq!(
-            sign_in_command_with(Some(&s), true),
+            sign_in_command(Some(&s)),
             Some(Command::SetLaunchAtSignIn(true))
         );
+        s.settings.launch_at_sign_in = true;
+        assert_eq!(
+            sign_in_command(Some(&s)),
+            Some(Command::SetLaunchAtSignIn(false))
+        );
+        // Before the first snapshot nothing says which way is the other way.
+        assert_eq!(sign_in_command(None), None);
     }
 
     #[test]
     fn sign_in_is_checked_and_enabled_from_the_settings() {
         let mut s = fixture("healthy");
-        let check = |s: &HostSnapshot| match find(&model_with(s, true), "signin") {
+        let check = |s: &HostSnapshot| match find(&model(s), "signin") {
             Some(Line::Check {
                 enabled, checked, ..
             }) => (*enabled, *checked),

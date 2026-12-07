@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.8.0 - 2026-12-07
+
+### New
+
+- Apps can now be built against contract 3, the contract under its Traybay names.
+- N8 Tray is now Traybay. The update moves your settings, history and apps over, and your apps keep running.
+- Traybay has its own icon, in the tray and everywhere else the app shows one.
+- Apps with .ico icons show them, and an app without an icon gets a tile with its initials instead of a blank square.
+
+### Fixed
+
+- The log of the day you update to Traybay is kept for the week, like any other day.
+
+## 0.7.0 - 2026-12-04
+
+### New
+
+- N8 Tray no longer shows or warns about your PC's free memory ([#44](https://github.com/n8watkins/n8tray/pull/44))
+- Memory warnings are now off by default; turn one on per app in its panel.
+- Windows: N8 Tray moves to the native shell, lighter and faster, and updates itself from 0.6.x.
+
 ## 0.6.0 - 2026-11-25
 
 ### New

@@ -35,7 +35,7 @@ export function Apps({ snapshot, go }: { snapshot: HostSnapshot; go: Go }) {
               {g.heading}
             </div>
             {g.apps.map((app) => (
-              <AppRow key={app.id} app={app} index={row++} go={open} watching={snapshot.legacyTray} compact={snapshot.settings.compact} pin />
+              <AppRow key={app.id} app={app} index={row++} go={open} compact={snapshot.settings.compact} pin />
             ))}
           </div>
         ))}

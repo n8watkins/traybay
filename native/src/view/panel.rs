@@ -8,8 +8,8 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use n8tray_core::model::{ActionKindView, ActionView, AppView, LevelName};
 use slint::{Model, ModelRc, VecModel};
+use traybay_core::model::{ActionKindView, ActionView, AppView, LevelName};
 
 use super::action::action_ui;
 use super::confirm::{self, Confirms};
@@ -82,11 +82,6 @@ pub const SHOTS: &[super::router::Shot] = &[
         stage: Some(stage_full),
         ..super::router::Shot::of("full", "busy")
     },
-    // The PowerShell tray manages the apps: the panel keeps its buttons.
-    super::router::Shot {
-        app: "n8hotkeys",
-        ..super::router::Shot::of("watching", "watching")
-    },
     // The memory warning turned on at the app's suggestion (D38); `whole`
     // shows it off, `alert` on at 1 GB with 2 GB suggested.
     super::router::Shot {
@@ -118,7 +113,7 @@ pub const SHOTS: &[super::router::Shot] = &[
 /// suggestion off them too (900 MB): seven values.
 #[cfg(debug_assertions)]
 fn stage_wrap(stage: &mut super::router::Stage) {
-    use n8tray_core::model::{ActionKindView, ActionView};
+    use traybay_core::model::{ActionKindView, ActionView};
     let app = voicedock(stage);
     let action = |id: &str, label: &str, per_component: bool| ActionView {
         id: id.into(),
@@ -190,7 +185,7 @@ fn stage_full(stage: &mut super::router::Stage) {
         "Voices were moved to D:\\voices".into(),
         "Update the engine before the next session".into(),
     ];
-    app.gpu = Some(n8tray_core::model::GpuView {
+    app.gpu = Some(traybay_core::model::GpuView {
         mem_mb: Some(2048.0),
         percent: Some(37.0),
         source: "measured".into(),
@@ -419,7 +414,7 @@ pub fn memory_choices(app: &AppView) -> Vec<PanelMemoryChoice> {
     values
         .into_iter()
         .map(|mb| {
-            let text = n8tray_core::alerts::mb_text(mb as f64);
+            let text = traybay_core::alerts::mb_text(mb as f64);
             let suggested = app.suggested_warning_mb == Some(mb);
             PanelMemoryChoice {
                 mb: mb.min(i32::MAX as u32) as i32,
@@ -549,7 +544,7 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     }
     m.set_app_id(app.id.as_str().into());
     m.set_name(app.name.as_str().into());
-    m.set_icon(ctx.icons.get(app.icon.as_deref()));
+    m.set_icon(ctx.icons.mark(&app.id, &app.name, app.icon.as_deref()));
     m.set_level(rows::level(app.level));
     m.set_words(words(app).into());
     // Every list below is updated in place, nested lists too: a new model
@@ -727,7 +722,7 @@ mod tests {
     #[test]
     fn gpu_and_notes_are_said_as_today() {
         let mut vd = app("busy", "voicedock");
-        vd.gpu = Some(n8tray_core::model::GpuView {
+        vd.gpu = Some(traybay_core::model::GpuView {
             mem_mb: Some(2048.0),
             percent: Some(37.0),
             source: "measured".into(),

@@ -9,14 +9,14 @@ use std::cell::RefCell;
 use std::sync::Arc;
 use std::time::Duration;
 
-use n8tray_core::PRODUCT_NAME;
-use n8tray_core::folders::Folders;
-use n8tray_core::host::{Command, Event, HostHandle};
-use n8tray_core::model::HostSnapshot;
-use n8tray_core::placement::Rect;
-use n8tray_platform::single::Request;
-use n8tray_platform::theme::{self, Taskbar};
 use tracing::{info, warn};
+use traybay_core::PRODUCT_NAME;
+use traybay_core::folders::Folders;
+use traybay_core::host::{Command, Event, HostHandle};
+use traybay_core::model::HostSnapshot;
+use traybay_core::placement::Rect;
+use traybay_platform::single::Request;
+use traybay_platform::theme::{self, Taskbar};
 
 use crate::commands::{self, Opened};
 use crate::tray::{Clicked, Tray};
@@ -47,8 +47,20 @@ pub fn with(f: impl FnOnce(&mut Shell)) {
 /// Runs `f` on the shell on a later turn of the event loop, from any thread.
 pub fn defer(f: impl FnOnce(&mut Shell) + Send + 'static) {
     if slint::invoke_from_event_loop(move || with(f)).is_err() {
-        // The event loop is gone: N8 Tray is exiting.
+        // The event loop is gone: Traybay is exiting.
     }
+}
+
+/// The end of the Windows session or an installer's close request, from any
+/// thread: on the event loop's next turn the host stops and the loop ends,
+/// as on Exit, then `main` takes the shell apart and exits. The loop ends
+/// even when no shell is installed yet.
+pub fn end_session() {
+    // An error means the event loop is gone: Traybay is exiting already.
+    let _ = slint::invoke_from_event_loop(|| {
+        with(|s| s.shutdown());
+        let _ = slint::quit_event_loop();
+    });
 }
 
 pub struct Shell {
@@ -65,13 +77,35 @@ pub struct Shell {
 
 /// Starts the host for `folders`, its events going to the shell: at start,
 /// and again in place after an update's setup did not start.
-pub fn start_host(folders: &Folders) -> Result<HostHandle, String> {
-    let mut options = n8tray_core::host::Options::new(folders.clone());
+pub fn start_host(
+    folders: &Folders,
+    migrated: &traybay_core::migrate::Started,
+) -> Result<HostHandle, String> {
+    let mut options = traybay_core::host::Options::new(folders.clone());
     options.check_updates = true;
-    // The native shell never touches the sign-in entry: the installed app
-    // owns it until the switch (D33). `None` leaves it alone.
-    options.autostart_command = None;
-    n8tray_core::host::start(options, |event| defer(move |s| s.on_event(event)))
+    // What the move from the old folders asks of the host: the apps it
+    // stopped, started again; and why it has to wait, if it does.
+    options.start_first = migrated.start_first.clone();
+    options.notices = migrated.notices.clone();
+    // Step 4 of the move (the apps' folders) is the host's, with the old
+    // host lock the move held; test builds end the process after it as
+    // they do after the earlier steps.
+    options.move_pending = migrated.move_pending;
+    options.old_lock = migrated.old_lock.clone();
+    let hook = crate::update::migration_crash_hook();
+    options.migration_hook = Some(std::sync::Arc::new(move |step| {
+        let _ = hook(step);
+    }));
+    // The sign-in entry follows the setting, as the Tauri app's does: the
+    // same value, `"<this exe>" --autostart`, so the entry 0.6.x wrote for
+    // the same install folder is already ours (D47). A home of its own
+    // (`TRAYBAY_HOME`, tests) never touches the real entry.
+    if !folders.isolated {
+        options.autostart_command = std::env::current_exe()
+            .ok()
+            .map(|exe| traybay_platform::autostart::command_for(&exe, &["--autostart"]));
+    }
+    traybay_core::host::start(options, |event| defer(move |s| s.on_event(event)))
         .map_err(|e| e.to_string())
 }
 
@@ -102,7 +136,7 @@ impl Shell {
         self.host = Some(host);
         self.startup_trim
             .start(slint::TimerMode::SingleShot, TRIM_AFTER_START, || {
-                n8tray_platform::memory::trim_own_working_set();
+                traybay_platform::memory::trim_own_working_set();
             });
     }
 
@@ -114,7 +148,7 @@ impl Shell {
 
     /// The tray icon, its menu and its events, and the taskbar watch.
     pub fn create_tray(&mut self) {
-        n8tray_platform::window::allow_dark_menus();
+        traybay_platform::window::allow_dark_menus();
         match Tray::create(self.taskbar) {
             Ok(mut tray) => {
                 if let Some(snapshot) = &self.latest {
@@ -124,7 +158,7 @@ impl Shell {
             }
             Err(e) => {
                 // As the Tauri app, which fails its setup: no hosting without
-                // an icon to reach N8 Tray by (apps keep running).
+                // an icon to reach Traybay by (apps keep running).
                 tracing::error!("The tray icon could not be created: {e}; {PRODUCT_NAME} exits");
                 self.exit_code = 1;
                 self.exit();
@@ -154,10 +188,21 @@ impl Shell {
             Ok(taskbar) => defer(move |s| s.set_taskbar(taskbar)),
             Err(e) => warn!("The tray icon stopped following the taskbar's colour: {e}"),
         });
+        // The icon's size follows the display scale: a layout, resolution or
+        // scale change makes Explorer ask for another size.
+        if !theme::watch_display(|| defer(|s| s.refresh_tray_size())) {
+            info!("The tray icon's size is not followed on this platform");
+        }
         match watch {
             Ok(true) => info!("The tray icon follows the taskbar's colour ({taskbar:?} now)"),
             Ok(false) => info!("The tray icon uses the art for a {taskbar:?} taskbar"),
             Err(e) => warn!("The tray icon cannot follow the taskbar's colour: {e}"),
+        }
+    }
+
+    fn refresh_tray_size(&mut self) {
+        if let Some(tray) = &mut self.tray {
+            tray.refresh_size();
         }
     }
 
@@ -183,7 +228,7 @@ impl Shell {
         }
     }
 
-    /// A request from a later copy of N8 Tray.
+    /// A request from a later copy of Traybay.
     pub fn on_request(&mut self, request: Request) {
         match request {
             Request::Show => self.show(None),
@@ -254,7 +299,7 @@ impl Shell {
         let dir = self.folders.history.clone();
         let asked = of.clone();
         let spawned = std::thread::Builder::new()
-            .name("n8tray-history".into())
+            .name("traybay-history".into())
             .spawn(move || {
                 let items = intent::read_history(&dir, &ids, range, chrono::Utc::now());
                 let reply = HistoryReply { of, range, items };
@@ -266,7 +311,7 @@ impl Shell {
                 })
                 .is_err()
                 {
-                    // The event loop is gone: N8 Tray is exiting.
+                    // The event loop is gone: Traybay is exiting.
                 }
             });
         if let Err(e) = spawned {
@@ -294,7 +339,7 @@ impl Shell {
     /// `text` on the clipboard; `done` hears whether it worked.
     pub fn copy(&mut self, text: &str, done: Reply<bool>) {
         // The window that copies owns the clipboard (null without one).
-        let copied = match n8tray_platform::clipboard::set_text(self.hub.native(), text) {
+        let copied = match traybay_platform::clipboard::set_text(self.hub.native(), text) {
             Ok(()) => true,
             Err(e) => {
                 warn!("Could not copy: {e}");
@@ -313,10 +358,11 @@ impl Shell {
         match crate::tray::clicked(id) {
             // As today: the window opens on the status details.
             Clicked::Status => self.show_view(View::Details, "", None),
-            Clicked::SignIn => match crate::tray::sign_in_command(snapshot.as_deref()) {
-                Some(command) => self.send(command),
-                None => info!("Start at sign-in stays with the installed N8 Tray (D33)"),
-            },
+            Clicked::SignIn => {
+                if let Some(command) = crate::tray::sign_in_command(snapshot.as_deref()) {
+                    self.send(command);
+                }
+            }
             Clicked::Settings => self.open_host("settings"),
             Clicked::Folder => self.open_host("folder"),
             Clicked::Log => self.open_host("log"),
@@ -341,12 +387,14 @@ impl Shell {
     }
 
     /// Install update, from the window or the tray menu: downloads, verifies
-    /// and installs the available update (`crate::update`). Until lane
-    /// `switch` that needs `N8TRAY_UPDATE_FEED`; without it the release page
-    /// opens, as before.
+    /// and installs the available update (`crate::update`) from the channel's
+    /// feeds. A copy in a home of its own without a test feed opens the
+    /// release page instead (`update::installs_enabled`).
     pub fn install_update(&mut self) {
-        if !crate::update::installs_enabled() {
-            info!("Installing in place waits for the switch (D33); opening the release page");
+        if !crate::update::installs_enabled(&self.folders) {
+            info!(
+                "A home of its own installs nothing without a test feed (TRAYBAY_UPDATE_FEED); opening the release page"
+            );
             match commands::open_update(self.latest.as_deref()) {
                 Ok(url) => crate::open::open(&url),
                 Err(e) => warn!("Install update: {e}"),
@@ -358,8 +406,8 @@ impl Shell {
             return;
         };
         let channel = match self.latest.as_deref().map(|s| s.update.channel.as_str()) {
-            Some("beta") => n8tray_core::settings::Channel::Beta,
-            _ => n8tray_core::settings::Channel::Stable,
+            Some("beta") => traybay_core::settings::Channel::Beta,
+            _ => traybay_core::settings::Channel::Stable,
         };
         crate::update::install_on_click(
             channel,
@@ -382,7 +430,7 @@ impl Shell {
     /// The setup started, or did not. Started: this copy exits at once, as
     /// the Tauri plugin does, so the copy the setup starts finds the
     /// single-instance name and the tray free. Not started: the host starts
-    /// again in place and shows the failure; if even that fails, N8 Tray
+    /// again in place and shows the failure; if even that fails, Traybay
     /// exits with code 1 so the next start is clean.
     fn after_hand_off(
         &mut self,
@@ -399,7 +447,7 @@ impl Shell {
             }
             Err(e) => {
                 tracing::error!("The update's setup did not start: {e}");
-                match start_host(&self.folders) {
+                match start_host(&self.folders, &Default::default()) {
                     Ok(host) => {
                         info!("The host started again after the failed update");
                         let sender = host.sender();

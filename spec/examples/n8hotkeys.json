@@ -1,12 +1,12 @@
 {
-  "contract": 2,
+  "contract": 3,
   "id": "n8hotkeys",
   "name": "N8 Hotkeys",
   "version": "1.0.0",
   "group": "Hotkeys",
   "description": "Global hotkey worker for app focus, audio toggles and game-aware blocking.",
   "icon": "config/n8hotkeys.svg",
-  "installDir": "%USERPROFILE%\\Scripts\\n8tray\\n8hotkeys",
+  "installDir": "%USERPROFILE%\\Scripts\\traybay\\n8hotkeys",
   "platforms": ["windows"],
   "status": { "type": "file" },
   "run": {

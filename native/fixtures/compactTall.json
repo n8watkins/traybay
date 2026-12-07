@@ -11,7 +11,7 @@
   "more": null,
   "memory": {
     "n8Mb": 342,
-    "text": "N8 342 MB in all"
+    "text": "342 MB in all"
   },
   "pressure": "ok",
   "apps": [
@@ -1073,8 +1073,7 @@
       ]
     }
   },
-  "tooltip": "N8 Tray: Healthy\nRunning: Audio Bridge, Clip Keeper, N8 Hotkeys, Lead Scraper, Mailroom, Note Sync, Pulse,...\nN8 342 MB in all",
-  "legacyTray": false,
+  "tooltip": "Traybay: Healthy\nRunning: Audio Bridge, Clip Keeper, N8 Hotkeys, Lead Scraper, Mailroom, Note Sync, Pulse, Voi...\n342 MB in all",
   "settings": {
     "launchAtSignIn": true,
     "signInForeign": false,
@@ -1085,7 +1084,7 @@
     "windowHeight": "tall",
     "windowHeightPx": 600,
     "error": null,
-    "file": "C:\\Users\\someone\\AppData\\Local\\N8Tray\\settings.json"
+    "file": "C:\\Users\\someone\\AppData\\Local\\Traybay\\settings.json"
   },
   "update": {
     "channel": "stable",

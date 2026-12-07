@@ -1,11 +1,11 @@
 //! Which palette a window draws with: the system's app theme (light or
-//! dark), `N8TRAY_THEME` over it, and High Contrast's system colours. The
+//! dark), `TRAYBAY_THEME` over it, and High Contrast's system colours. The
 //! window reads them again every time it is revealed, so a change of theme
 //! or of High Contrast shows the next time it opens.
 #![forbid(unsafe_code)]
 
-use n8tray_core::model::SettingsView;
-use n8tray_platform::contrast::{Rgb, SystemColors};
+use traybay_core::model::SettingsView;
+use traybay_platform::contrast::{Rgb, SystemColors};
 
 use crate::ui::{SystemColors as UiColors, Theme};
 
@@ -22,7 +22,7 @@ pub struct Choice {
 
 /// Windows 11's "Night sky" contrast theme, exactly as
 /// `C:\Windows\Resources\Ease of Access Themes\hc2.theme` has it: what
-/// `N8TRAY_THEME=contrast` shows on a PC without High Contrast, and the
+/// `TRAYBAY_THEME=contrast` shows on a PC without High Contrast, and the
 /// gallery's.
 pub const NIGHT_SKY: SystemColors = SystemColors {
     canvas: Rgb(0, 0, 0),
@@ -39,7 +39,7 @@ pub const NIGHT_SKY: SystemColors = SystemColors {
 pub const FONT: &str = "Segoe UI Variable Text";
 pub const FONT_FALLBACK: &str = "Segoe UI";
 
-/// `N8TRAY_THEME=light|dark` picks the app theme, `contrast` forces High
+/// `TRAYBAY_THEME=light|dark` picks the app theme, `contrast` forces High
 /// Contrast (Night sky unless it is really on); else the system's app
 /// theme as the window reports it (dark when unknown) and its contrast.
 pub fn choose(
@@ -92,9 +92,9 @@ pub fn for_window(window: &slint::Window) -> Choice {
         .flatten()
         .map(|t| t == WinitTheme::Dark);
     choose(
-        std::env::var("N8TRAY_THEME").ok().as_deref(),
+        std::env::var("TRAYBAY_THEME").ok().as_deref(),
         system_dark,
-        n8tray_platform::contrast::high_contrast(),
+        traybay_platform::contrast::high_contrast(),
     )
 }
 

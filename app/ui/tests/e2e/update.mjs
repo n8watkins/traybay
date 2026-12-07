@@ -84,7 +84,7 @@ execFileSync(
 // N8 Tray runs in its own folders and reads the local feed; the installer it
 // starts inherits both, the N8 Tray the installer starts again does not.
 const home = mkdtempSync(join(tmpdir(), "n8tray-update-"));
-const env = { ...process.env, N8TRAY_HOME: home, N8TRAY_UPDATE_FEED: `${base}/latest.json` };
+const env = { ...process.env, TRAYBAY_HOME: home, TRAYBAY_UPDATE_FEED: `${base}/latest.json` };
 const installed = join(process.env.LOCALAPPDATA, "N8 Tray", "n8tray.exe");
 const readJson = (file) => {
   try {
@@ -94,9 +94,10 @@ const readJson = (file) => {
   }
 };
 const status = () => readJson(join(home, "status.json"));
-// Where an N8 Tray without N8TRAY_HOME keeps its status (D16). This test runs
-// on a fresh CI runner, where nothing else uses that folder.
-const defaultStatus = () => readJson(join(process.env.LOCALAPPDATA, "N8Tray", "status.json"));
+// Where a copy without TRAYBAY_HOME keeps its status (D16): the renamed host's
+// folder (D49). This test runs on a fresh CI runner, where nothing else uses it.
+const defaultHome = join(process.env.LOCALAPPDATA, "Traybay");
+const defaultStatus = () => readJson(join(defaultHome, "status.json"));
 const fileVersion = () => {
   try {
     return execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Item '${installed}').VersionInfo.ProductVersion`], { encoding: "utf8" }).trim();
@@ -165,7 +166,7 @@ try {
   failed = true;
   if (!String(e.message).startsWith("Timed out")) console.error(e);
   // The tray's own log says how far the update got.
-  for (const logs of [join(home, "logs"), join(process.env.LOCALAPPDATA, "N8Tray", "logs")]) {
+  for (const logs of [join(home, "logs"), join(defaultHome, "logs")]) {
     for (const name of existsSync(logs) ? readdirSync(logs) : []) {
       console.log(`--- ${join(logs, name)}\n${readFileSync(join(logs, name), "utf8").split("\n").slice(-60).join("\n")}`);
     }
@@ -176,7 +177,7 @@ try {
   // End whichever N8 Tray runs now, the one the installer started included.
   if (existsSync(installed)) {
     spawn(installed, ["--exit"], { env, stdio: "ignore" });
-    const { N8TRAY_HOME, N8TRAY_UPDATE_FEED, ...own } = env;
+    const { TRAYBAY_HOME, TRAYBAY_UPDATE_FEED, ...own } = env;
     spawn(installed, ["--exit"], { env: own, stdio: "ignore" });
   }
   await sleep(2000);

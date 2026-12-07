@@ -7,7 +7,7 @@
 
 use std::time::Instant;
 
-use n8tray_core::model::{HostSnapshot, WarningView};
+use traybay_core::model::{HostSnapshot, WarningView};
 
 use super::confirm::Confirms;
 use super::icons::Icons;
@@ -258,7 +258,7 @@ impl Router {
     pub fn forget_gone(&mut self, snapshot: &HostSnapshot) -> bool {
         let exists = |app: &Option<String>| match app {
             None => true,
-            Some(id) => id == "n8tray" || snapshot.apps.iter().any(|a| &a.id == id),
+            Some(id) => id == "traybay" || snapshot.apps.iter().any(|a| &a.id == id),
         };
         self.back.retain(|(_, app)| exists(app));
         // Two entries that were apart may now be the same view in a row.
@@ -454,11 +454,11 @@ mod tests {
         assert_eq!(r.view(), View::Hub);
 
         r.go(View::Panel, "voicedock");
-        r.go(View::History, "n8tray");
+        r.go(View::History, "traybay");
         r.go(View::Details, "");
         assert!(!r.forget_gone(&gone), "the details need no app");
         r.back();
-        assert_eq!((r.view(), r.app()), (View::History, Some("n8tray")));
+        assert_eq!((r.view(), r.app()), (View::History, Some("traybay")));
         r.back();
         assert_eq!(r.view(), View::Hub, "the gone panel was dropped");
     }
@@ -519,9 +519,9 @@ mod tests {
             for (n, line) in code.lines().enumerate() {
                 let line = line.trim();
                 let comment = line.starts_with("//");
-                let other = line.contains("PowerShell") || line.contains("installed N8 Tray");
+                let other = line.contains("PowerShell") || line.contains("installed Traybay");
                 let the_constant = line.starts_with("pub const PRODUCT");
-                if line.contains("N8 Tray") && !comment && !other && !the_constant {
+                if line.contains("Traybay") && !comment && !other && !the_constant {
                     found.push(format!("{}:{}: {line}", path.display(), n + 1));
                 }
             }
@@ -537,7 +537,7 @@ mod tests {
     fn each_view_has_its_title_bars_title() {
         let s = fixture("busy");
         let mut r = Router::default();
-        assert_eq!(r.title(&s), "N8 Tray");
+        assert_eq!(r.title(&s), "Traybay");
         r.go(View::Panel, "voicedock");
         assert_eq!(r.title(&s), "VoiceDock");
         r.go(View::Details, "");

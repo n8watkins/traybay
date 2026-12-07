@@ -1,26 +1,26 @@
-# The native shell (n8tray-native) end to end on Windows, driven through UI
+# The native shell (traybay.exe) end to end on Windows, driven through UI
 # Automation, the way a screen reader or a person reaches it: the release exe
 # starts in a home of its own with two stand-in apps (the conformance kit's
 # fake module), the window opens from the tray icon, every view is walked, an
 # app is started and stopped from its row, a setting is toggled, the window
 # closes when it loses the focus and the exe exits cleanly.
 #
-# Never touches the installed N8 Tray: the exe runs from a copy under -Work,
-# named to a home under -Work by N8TRAY_HOME (which refuses the real folder),
-# and the run checks afterwards that the real folder and the sign-in entry are
-# as they were.
+# Never touches the installed Traybay: the exe runs from a copy under -Work,
+# named to a home under -Work by TRAYBAY_HOME (a home of its own never touches
+# the real folder or the sign-in entry), and the run checks afterwards that
+# the real folder and the sign-in entry are as they were.
 #
-#   powershell -File native\tests\e2e\native-e2e.ps1 -Tray <n8tray-native.exe> `
-#     -Fake <n8tray-fake-module.exe> -Out e2e-shots -Activate -TrayClick
+#   powershell -File native\tests\e2e\native-e2e.ps1 -Tray <traybay.exe> `
+#     -Fake <traybay-fake-module.exe> -Out e2e-shots -Activate -TrayClick
 #
 # -Activate   the window takes the focus when it opens, as for a user: needed
 #             for the focus-loss check. Leave it off on a PC someone is
-#             using (the exe then runs with N8TRAY_NO_ACTIVATE and the
+#             using (the exe then runs with TRAYBAY_NO_ACTIVATE and the
 #             focus-loss check is skipped).
 # -TrayClick  open the window by clicking the tray icon (it opens the
 #             overflow flyout, which takes the focus): a CI runner only
 #             (CI=true), or with -AllowTrayClickOffCi, and never while another
-#             N8 Tray is running.
+#             Traybay is running.
 # -SelfTest   fails on purpose after the window opened, to prove that a red
 #             run still writes the report, the pictures and the exit code.
 #
@@ -32,7 +32,7 @@ param(
   [Parameter(Mandatory)] [string]$Fake,
   [string]$Icons = "",
   [string]$Out = "e2e-shots",
-  [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "n8tray-native-e2e"),
+  [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "traybay-native-e2e"),
   [switch]$Activate,
   [switch]$TrayClick,
   [switch]$AllowTrayClickOffCi,
@@ -122,8 +122,8 @@ function Step($name, [scriptblock]$body) {
 # match, not a prefix of a sibling folder's name).
 function Own-Processes { Get-Process | Where-Object { $_.Path -and (Inside $_.Path $Work) } }
 function Other-Trays {
-  # Any other N8 Tray (the installed one, a native build) on this PC.
-  Get-Process | Where-Object { $_.Name -like "n8tray*" -and -not ($_.Path -and (Inside $_.Path $Work)) }
+  # Any other Traybay (the installed one, a native build) on this PC.
+  Get-Process | Where-Object { $_.Name -like "traybay*" -and -not ($_.Path -and (Inside $_.Path $Work)) }
 }
 
 # ---- the home: two stand-in apps ----------------------------------------
@@ -164,7 +164,7 @@ function Install-StandIns {
     $args = @("--id", $a.id, "--interval-seconds", "1", "--exit-after-seconds", "$LimitSeconds")
     if ($a.http) {
       $port = Free-Port
-      $status = @{ type = "http"; url = "http://127.0.0.1:$port/n8/v2/status"; intervalSeconds = 1; timeoutMs = 1000 }
+      $status = @{ type = "http"; url = "http://127.0.0.1:$port/traybay/v3/status"; intervalSeconds = 1; timeoutMs = 1000 }
       $args = @("--status", "http", "--port", "$port") + $args
       $stop = @{ type = "http"; graceSeconds = 5 }
     } else {
@@ -172,18 +172,18 @@ function Install-StandIns {
       $args = @("--status", "file") + $args
       $stop = @{ type = "terminate"; graceSeconds = 5 }
     }
-    $m = [ordered]@{ contract = 2; id = $a.id; name = $a.name; version = "1.0.0"; group = $a.group; icon = "icon.svg"; installDir = $dir; status = $status; run = @{ program = "app.exe"; args = $args; stop = $stop }; autoStartDefault = $false }
+    $m = [ordered]@{ contract = 3; id = $a.id; name = $a.name; version = "1.0.0"; group = $a.group; icon = "icon.svg"; installDir = $dir; status = $status; run = @{ program = "app.exe"; args = $args; stop = $stop }; autoStartDefault = $false }
     [IO.File]::WriteAllText((Join-Path $home8 "modules\$($a.id).json"), ($m | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
   }
 }
 
-# What a run must leave alone: the installed N8 Tray's data folder and the
+# What a run must leave alone: the installed Traybay's data folder and the
 # sign-in entry. A fingerprint of both, before and after.
-$realFolder = Join-Path $env:LOCALAPPDATA "N8Tray"
+$realFolder = Join-Path $env:LOCALAPPDATA "Traybay"
 function Real-Fingerprint {
   $files = if (Test-Path $realFolder) { Get-ChildItem $realFolder -Recurse -File -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } } else { @() }
   $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-  $entries = try { Get-ItemProperty $runKey -ErrorAction Stop | Get-Member -MemberType NoteProperty | Where-Object { $_.Name -like "N8*" -or $_.Name -like "n8*" } | ForEach-Object { "$($_.Name)=$((Get-ItemProperty $runKey).($_.Name))" } } catch { @() }
+  $entries = try { Get-ItemProperty $runKey -ErrorAction Stop | Get-Member -MemberType NoteProperty | Where-Object { $_.Name -like "Traybay*" } | ForEach-Object { "$($_.Name)=$((Get-ItemProperty $runKey).($_.Name))" } } catch { @() }
   [ordered]@{ folderExists = (Test-Path $realFolder); files = @($files); signIn = @($entries) }
 }
 
@@ -281,7 +281,7 @@ function Shot($h, $name) {
   $bmp.Save((Join-Path $out "$name.png"), [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
   if ($blank) { throw "the picture of '$name' is blank (window $($r.L),$($r.T) $($w)x$($hh), visible $([W]::IsWindowVisible($h)))" }
 }
-function Window-Handle { [W]::Find([uint32]$script:trayProc.Id, "N8 Tray") }
+function Window-Handle { [W]::Find([uint32]$script:trayProc.Id, "Traybay") }
 function Window-Visible { $h = Window-Handle; $h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h) }
 function Wait-Window { Wait-Until "the window" { if (Window-Visible) { Window-Handle } } 20 }
 
@@ -293,7 +293,7 @@ function Shell-Child($class) {
 function Tray-Icon-Click {
   $trayWnd = Shell-Child "Shell_TrayWnd"
   if (-not $trayWnd) { return $false }
-  $icon = Find-Button $trayWnd "^N8 Tray"
+  $icon = Find-Button $trayWnd "^Traybay"
   if (-not $icon) {
     $chevron = Find-Button $trayWnd "^Show Hidden Icons"
     if (-not $chevron) { return $false }
@@ -302,7 +302,7 @@ function Tray-Icon-Click {
     $icon = try {
       Wait-Until "the overflow flyout to show the icon" {
         foreach ($cls in "TopLevelWindowForOverflowXamlIsland", "NotifyIconOverflowWindow") {
-          try { $fly = Shell-Child $cls; if ($fly) { $b = Find-Button $fly "^N8 Tray"; if ($b) { return $b } } } catch { }
+          try { $fly = Shell-Child $cls; if ($fly) { $b = Find-Button $fly "^Traybay"; if ($b) { return $b } } } catch { }
         }
       } 10
     } catch { $null }
@@ -325,7 +325,7 @@ function Open-Window {
 }
 function Close-Window {
   $h = Window-Handle
-  if ($h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h)) { Press (Wait-Button (Win-El $h) "^Hide N8 Tray") }
+  if ($h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h)) { Press (Wait-Button (Win-El $h) "^Hide Traybay") }
   Wait-Until "the window to hide" { -not (Window-Visible) } 10 | Out-Null
 }
 
@@ -335,15 +335,15 @@ function Close-Window {
 # something only it has. The hub has no Back button and has the Settings one;
 # no other view has the Settings button.
 $Titles = @{
-  hub = "N8 Tray"; panel = "Test app one"; settings = "Settings"
-  about = "About N8 Tray"; details = "Status details"; history = "Resource history"; allApps = "All apps"
+  hub = "Traybay"; panel = "Test app one"; settings = "Settings"
+  about = "About Traybay"; details = "Status details"; history = "Resource history"; allApps = "All apps"
 }
 $Unique = @{
   hub = "^Test app one, "; panel = "^State$"; settings = "^Notifications$"
-  about = "^N8 Tray \d"; details = "^Copy status$"; history = "^Range$"; allApps = "^In the main view$"
+  about = "^Traybay \d"; details = "^Copy status$"; history = "^Range$"; allApps = "^In the main view$"
 }
 function Is-Hub($win) {
-  (Find-Button $win "^Settings$") -and -not (Find-Button $win "^Back$") -and (Find-Button $win "^Test app one, ") -and (Find-Els $win "^N8 Tray$" -NotButtons)
+  (Find-Button $win "^Settings$") -and -not (Find-Button $win "^Back$") -and (Find-Button $win "^Test app one, ") -and (Find-Els $win "^Traybay$" -NotButtons)
 }
 function Wait-Hub($win) { Wait-Until "the hub" { try { Is-Hub $win } catch { $null } } 10 | Out-Null }
 function Expect-View($win, $key, $name) {
@@ -361,13 +361,13 @@ function Expect-View($win, $key, $name) {
 function Back-To-Hub($win) { Press (Wait-Button $win "^Back$"); Wait-Hub $win }
 
 # ---- the run ---------------------------------------------------------------
-$tray = Join-Path $Work "bin\n8tray-native.exe"
+$tray = Join-Path $Work "bin\traybay.exe"
 $trayProc = $null
 $watchdog = $null
 $failed = $false
 try {
   Log "START (limit $LimitSeconds s, activate=$([bool]$Activate), trayClick=$([bool]$TrayClick))"
-  if ($TrayClick -and (Other-Trays)) { throw "another N8 Tray is running on this PC: -TrayClick needs the tray to itself" }
+  if ($TrayClick -and (Other-Trays)) { throw "another Traybay is running on this PC: -TrayClick needs the tray to itself" }
   # A watchdog outside this script ends the run's processes if it hangs
   # (paths and times as arguments, nothing built into its code).
   $watchdog = Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList "-NoProfile", "-Command", "& { param(`$s, `$w) Start-Sleep `$s; Get-Process | Where-Object { `$_.Path -and `$_.Path.StartsWith(`$w + '\', 'OrdinalIgnoreCase') } | Stop-Process -Force }", ($LimitSeconds + 60), "`"$Work`""
@@ -376,8 +376,8 @@ try {
   Install-StandIns
 
   Step "starts in a test home" {
-    $env:N8TRAY_HOME = $home8
-    if ($Activate) { Remove-Item env:N8TRAY_NO_ACTIVATE -ErrorAction SilentlyContinue } else { $env:N8TRAY_NO_ACTIVATE = "1" }
+    $env:TRAYBAY_HOME = $home8
+    if ($Activate) { Remove-Item env:TRAYBAY_NO_ACTIVATE -ErrorAction SilentlyContinue } else { $env:TRAYBAY_NO_ACTIVATE = "1" }
     $script:trayProc = Start-Process $tray -PassThru
     Wait-Until "both apps in the status file" { $s = Status; $s -and $s.apps.Count -ge 2 } 40 | Out-Null
     foreach ($id in "fakeone", "faketwo") { if ((App-Status $id).running) { throw "$id runs before it was started" } }
@@ -442,7 +442,7 @@ try {
     Wait-Until "settings.json to say notifications is $wasOn again" { $s = Settings; $s -and ($s.notifications -is [bool]) -and ($s.notifications -eq $wasOn) } 10 | Out-Null
     $report.settings += "; and back to $wasOn"
     # About, from the line at the bottom of Settings.
-    Press (Scroll-To-Button $win "^N8 Tray( \d|$)")
+    Press (Scroll-To-Button $win "^Traybay( \d|$)")
     Expect-View $win "about" "about"
     Press (Wait-Button $win "^Back$")
     Expect-View $win "settings" "settings-again"
@@ -510,17 +510,17 @@ try {
     $script:trayProc = $null
   }
 
-  Step "the installed N8 Tray's data and sign-in entry are as they were" {
+  Step "the installed Traybay's data and sign-in entry are as they were" {
     $after = Real-Fingerprint
     $same = ((ConvertTo-Json $realBefore -Depth 4) -eq (ConvertTo-Json $after -Depth 4))
     if (-not $same) {
       if ($strayBefore) {
-        # Another N8 Tray runs here and writes its own files: only the
+        # Another Traybay runs here and writes its own files: only the
         # sign-in entry can be held against this run.
         if ((ConvertTo-Json $realBefore.signIn) -ne (ConvertTo-Json $after.signIn)) { throw "the sign-in entry changed" }
-        $report.notes += "the installed N8 Tray's folder changed while another N8 Tray was running: not held against this run"
+        $report.notes += "the installed Traybay's folder changed while another Traybay was running: not held against this run"
       } else {
-        throw "the installed N8 Tray's folder or sign-in entry changed during the run"
+        throw "the installed Traybay's folder or sign-in entry changed during the run"
       }
     }
   }

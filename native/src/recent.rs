@@ -7,10 +7,10 @@ use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::sync::Mutex;
 
-use n8tray_core::model::WarningView;
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
+use traybay_core::model::WarningView;
 
 /// How many are kept.
 const KEEP: usize = 20;

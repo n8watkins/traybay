@@ -1,0 +1,517 @@
+# A release candidate of the native shell, handed out through the beta channel:
+# the owner turns "Beta versions" on in his installed copy and the app offers
+# the candidate through its own update (docs/NATIVE-SWITCH.md, "Update feed and
+# channel" and owner step 2). Nothing here is a release: no tag, no latest.json,
+# no Release workflow.
+#
+# Run it by hand ("Run workflow") with a commit of this repository and a version
+# such as 0.7.0-rc.1. The commit must have passed CI's "Bridge (Windows)" (the
+# update bridge from 0.6.0 in a test home and in the real home), a dry run's
+# too. Four jobs, so that only one holds the signing key and only one can write:
+#
+#   build    builds the native installer from the commit, from scratch (no build
+#            cache: a build of an unreviewed commit must leave nothing behind
+#            that a later signed build could restore); no secrets, read-only.
+#   sign-real       a real run (from main, not a dry run) signs with the updater
+#                   key, the same key as App release, so the installed apps
+#                   accept it. The only job that names the secrets, and it is
+#                   skipped (not even started) in every other run.
+#   sign-throwaway  any other run signs with a throwaway key made on the spot
+#                   and checks against that key's public half. Read-only.
+#   feed     checks the signature, writes the feed and the checksums, and looks
+#            for name clashes; read-only.
+#   publish  uploads to the "beta" release; the only job that can write. Skipped
+#            by a dry run, which therefore leaves nothing published.
+#
+# What lands on the beta release: Traybay_<version>_x64-setup.exe, its .sig,
+# Traybay_<version>_SHA256SUMS.txt and feed-<version>.json (names that carry the
+# version, so a published candidate is never replaced; the last is the lasting
+# record of this candidate's feed) and traybay-beta-windows.json, the feed every installed copy
+# reads, the only file that is ever replaced. It is replaced last: a copy of the
+# feed is uploaded as beta-<version>.json and renamed to traybay-beta-windows.json (so that name
+# does not stay), and a failure before that leaves the old feed in place. A name
+# that is already there must have the same bytes (a rerun of a failed publish),
+# otherwise the run stops. The feed's name is Traybay's since the rename;
+# beta.json, the feed copies from before it read, is never touched again: it
+# names the last candidate before the rename, which reads this feed first
+# (the stepping stone, docs/NATIVE-SWITCH.md, "The releases that carry the
+# rename").
+#
+# The signature carries the signed version in its trusted comment
+# (`tauri signer sign --app-version`), which the native updater (n8-update)
+# requires and the Tauri updater of 0.6.x accepts. Its `file:` field is
+# Traybay_<version>_x64-setup.exe (before the rename the names began with the
+# old name), so a file name prefix check in the updater must accept those too
+# (D45).
+#
+# Publishing runs only from main, and only for a commit that is on main: the
+# signing step must be code that was reviewed. Any other branch can still do a
+# dry run.
+name: Release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "The commit to build: a full or short SHA, a branch or a tag of this repository"
+        type: string
+        required: true
+      version:
+        description: "The candidate's version, such as 0.7.0-rc.1"
+        type: string
+        required: true
+      dry_run:
+        description: "Build, sign with a throwaway key and write the feed, but publish nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Every publishing run shares one group, so two never touch the beta release at
+# once; a dry run has a group of its own and never queues behind (or replaces) a
+# publishing run.
+concurrency:
+  group: ${{ inputs.dry_run && format('rc-dry-{0}', github.run_id) || 'rc-publish' }}
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  DRY_RUN: ${{ inputs.dry_run }}
+
+jobs:
+  check:
+    name: The inputs
+    # A dry run publishes nothing, so it also runs before the repository is
+    # renamed; a real run needs the renamed repository (here, and again in
+    # the signing and publishing jobs below).
+    if: github.repository == 'n8watkins/traybay' || inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read # the commit's "Bridge (Windows)" check run
+    outputs:
+      sha: ${{ steps.inputs.outputs.sha }}
+      real: ${{ steps.inputs.outputs.real }}
+    steps:
+      # The workflow's own ref (the version comparison is a script of this repo).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      # The inputs reach the shell only through the environment, and only after
+      # they are known to be plain.
+      - name: The version, the commit and where this runs from
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+          WORKFLOW_REF: ${{ github.ref }}
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*'; then
+            echo "::error::'$VERSION' is not a release candidate version like 0.7.0-rc.1."
+            exit 1
+          fi
+          if ! printf '%s' "$COMMIT" | grep -Eqx '[0-9A-Za-z._/-]{1,100}' \
+            || printf '%s' "$COMMIT" | grep -Eq '(\.\.|//|^/|/$)'; then
+            echo "::error::The commit must be a SHA, a branch or a tag name: letters, digits, '.', '_', '-' and single '/' only, no '..', and no '/' at the start or the end."
+            exit 1
+          fi
+          real=false
+          if [ "$DRY_RUN" != "true" ]; then
+            if [ "$WORKFLOW_REF" != "refs/heads/main" ]; then
+              echo "::error::Only a dry run may run from $WORKFLOW_REF: publishing signs with the updater key, so it runs from main."
+              exit 1
+            fi
+            real=true
+          fi
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq .sha)" || sha=""
+          if ! printf '%s' "$sha" | grep -Eqx '[0-9a-f]{40}'; then
+            echo "::error::'$COMMIT' is not a commit of $GITHUB_REPOSITORY."
+            exit 1
+          fi
+          if [ "$real" = "true" ]; then
+            status="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq .status)" || status=""
+            if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
+              echo "::error::$sha is not on main (compared with main: '$status'); a published candidate is built from a commit that is."
+              exit 1
+            fi
+          fi
+          # The candidate takes the update bridge on the owner's PC: the commit
+          # must have passed CI's "Bridge (Windows)" (the old-to-new runs in a
+          # test home and in the real home, D47), a dry run too. Each check
+          # suite's latest run of it must have ended in success, and one must
+          # exist (a commit CI skipped, or one still running, is refused).
+          bridge="$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs" \
+            -f check_name='Bridge (Windows)' -f filter=latest -f per_page=100 \
+            --jq '[.check_runs[] | "\(.status)/\(.conclusion // "none")"] | join(" ")')" || bridge="unreadable"
+          echo "Bridge (Windows) on $sha: ${bridge:-none}"
+          if [ -z "$bridge" ] || [ "$bridge" = "unreadable" ]; then
+            echo "::error::$sha has no Bridge (Windows) check run ($bridge); run CI on it first."
+            exit 1
+          fi
+          for run in $bridge; do
+            if [ "$run" != "completed/success" ]; then
+              echo "::error::Bridge (Windows) on $sha is $run, not completed/success; a candidate needs a green bridge."
+              exit 1
+            fi
+          done
+          # A candidate is newer than the one the beta feed names now (the same
+          # version is allowed: it is a rerun of a publish that failed).
+          out="$(gh release download beta --repo "$GITHUB_REPOSITORY" --pattern traybay-beta-windows.json --output - 2>&1)" && rc=0 || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            current="$(printf '%s' "$out" | jq -r .version)"
+            # SemVer order, as the native updater compares (0.7.0-rc.2 < 0.7.0).
+            if [ "$(node scripts/semver-compare.mjs "$VERSION" "$current")" = "-1" ]; then
+              echo "::error::The beta feed names $current; $VERSION is older."
+              exit 1
+            fi
+          elif ! printf '%s' "$out" | grep -Eqi 'release not found|no assets match'; then
+            echo "::error::Could not read the beta feed: $out"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "real=$real" >> "$GITHUB_OUTPUT"
+          echo "Building $sha as $VERSION (dry run: $DRY_RUN; real key: $real)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build the installer (Windows)
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          persist-credentials: false
+      - run: rustup toolchain install # the version in rust-toolchain.toml
+      # No build cache, as App release: this builds an unreviewed commit, and a
+      # cache it wrote could be restored into a later build that is signed.
+      #
+      # The exe takes its version from the root Cargo.toml (native/build.rs, and
+      # the core's own version the updater compares), which release-kit only
+      # bumps at a release: set it here, in this checkout, so the installed
+      # candidate knows it is the candidate and does not offer itself again.
+      - name: Set the candidate's version in this checkout
+        shell: bash
+        run: |
+          awk -v v="$VERSION" '
+            /^\[/ { in_package = ($0 == "[workspace.package]") }
+            in_package && !done && /^version = / { print "version = \"" v "\""; done = 1; next }
+            { print }
+          ' Cargo.toml > Cargo.toml.new
+          mv Cargo.toml.new Cargo.toml
+          grep -n '^version = ' Cargo.toml | head -1
+          grep -qx "version = \"$VERSION\"" Cargo.toml
+          # Brings the lock's entries for Traybay's own crates up to date; every
+          # other dependency stays as committed (as the Native job does).
+          cargo fetch --manifest-path native/Cargo.toml
+      # Skia's prebuilt binaries come from GitHub's release downloads, which fail
+      # now and then: the build is tried again (see the Native job in ci.yml).
+      - name: cargo build --release
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            cargo build --manifest-path native/Cargo.toml --release --locked && exit 0
+            echo "::warning::cargo build failed (attempt $attempt of 3)"; sleep $((attempt * 20))
+          done
+          exit 1
+      # D44: the exe that ships must not contain the updater's test input (a
+      # throwaway key, plain HTTP on 127.0.0.1, a start that fails on purpose);
+      # the build above passes no --features, and this proves it, as the Native
+      # job does for the build it uploads. Nor WebView code (D47).
+      - name: The release build has no update test input and no WebView
+        shell: pwsh
+        run: |
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("native\target\release\traybay.exe"))
+          foreach ($marker in "n8-update: loopback-http test feature compiled in", "TRAYBAY_TEST_FAIL_STARTS", "TRAYBAY_TEST_MIGRATION_CRASH", "WebView2Loader") {
+            if ($text.Contains($marker)) { throw "traybay.exe contains '$marker'" }
+          }
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          # NSIS 3.11, the version Tauri's bundler uses, whatever the image ships.
+          $nsis = (Get-Command makensis.exe -ErrorAction SilentlyContinue).Source
+          if (-not $nsis) { $nsis = 'C:\Program Files (x86)\NSIS\makensis.exe' }
+          if (-not (Test-Path $nsis) -or ((& $nsis /VERSION) -ne 'v3.11')) {
+            choco install nsis --version 3.11 --allow-downgrade --force --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "choco could not install NSIS 3.11" }
+            $nsis = 'C:\Program Files (x86)\NSIS\makensis.exe'
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File native\installer\build-installer.ps1 `
+            -Exe native\target\release\traybay.exe -Out rc-unsigned -Version $env:VERSION -Makensis $nsis
+          if ($LASTEXITCODE -ne 0) { throw "build-installer.ps1 failed" }
+          $setup = "rc-unsigned\Traybay_$($env:VERSION)_x64-setup.exe"
+          if (-not (Test-Path $setup)) { throw "$setup was not built"; }
+          Get-ChildItem rc-unsigned | Format-Table Name, Length
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rc-unsigned
+          path: rc-unsigned/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # The only job that names the secrets, and it does not run at all unless this
+  # is a real run (from main, not a dry run): a dry run's job list and messages
+  # never carry them.
+  sign-real:
+    name: Sign with the updater key
+    needs: [check, build]
+    if: github.repository == 'n8watkins/traybay' && needs.check.outputs.real == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The workflow's own ref, never the built commit: the code that touches
+      # the key is the code that was reviewed. The installer is only data here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # The Tauri CLI at the version the lockfile pins, without install scripts.
+      # (No npm cache: nothing restored here may reach a step that holds the key.)
+      - run: npm ci --prefix app/ui --ignore-scripts
+      # The scripts that write and check the feed, tested before the key is used
+      # (these steps never see it).
+      - run: node --test scripts/updater-feed.test.mjs scripts/verify-updater-signature.test.mjs scripts/semver-compare.test.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rc-unsigned
+          path: rc-unsigned
+      - name: Sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing."
+            exit 1
+          fi
+          # The key and its password reach the CLI through the environment only
+          # (never the command line); nothing here prints either.
+          app/ui/node_modules/.bin/tauri signer sign --app-version "$VERSION" "rc-unsigned/Traybay_${VERSION}_x64-setup.exe" > /dev/null
+      # The key is out of the picture from here on; this is what the apps do,
+      # against the key built into the app (this checkout's tauri.conf.json).
+      - name: The signature verifies against the app's key
+        run: |
+          setup="rc-unsigned/Traybay_${VERSION}_x64-setup.exe"
+          node scripts/verify-updater-signature.mjs --file "$setup" --sig "$setup.sig" \
+            --pubkey-conf app/src-tauri/tauri.conf.json --version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rc-signature
+          path: rc-unsigned/*.sig
+          if-no-files-found: error
+          retention-days: 14
+
+  # Every other run (a dry run, or any run from another branch) proves the
+  # signing and the checks with a key made here, which nothing trusts: its feed
+  # would be refused by every installed copy. No secret is named in this job.
+  sign-throwaway:
+    name: Sign with a throwaway key
+    needs: [check, build]
+    if: needs.check.outputs.real != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: npm ci --prefix app/ui --ignore-scripts
+      - run: node --test scripts/updater-feed.test.mjs scripts/verify-updater-signature.test.mjs scripts/semver-compare.test.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rc-unsigned
+          path: rc-unsigned
+      - name: Sign
+        run: |
+          app/ui/node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/throwaway.key" > /dev/null
+          jq -n --arg pubkey "$(cat "$RUNNER_TEMP/throwaway.key.pub")" '{plugins: {updater: {pubkey: $pubkey}}}' > rc-unsigned/pubkey-conf.json
+          TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
+            app/ui/node_modules/.bin/tauri signer sign --app-version "$VERSION" "rc-unsigned/Traybay_${VERSION}_x64-setup.exe" > /dev/null
+      - name: The signature verifies against the throwaway public key
+        run: |
+          setup="rc-unsigned/Traybay_${VERSION}_x64-setup.exe"
+          node scripts/verify-updater-signature.mjs --file "$setup" --sig "$setup.sig" \
+            --pubkey-conf rc-unsigned/pubkey-conf.json --version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rc-signature
+          path: |
+            rc-unsigned/*.sig
+            rc-unsigned/pubkey-conf.json
+          if-no-files-found: error
+          retention-days: 14
+
+  # Whichever of the two signing jobs ran (the other is skipped, which is not a
+  # failure); a failed or cancelled job stops the feed.
+  feed:
+    name: The feed and the checksums
+    needs: [check, build, sign-real, sign-throwaway]
+    if: always() && !failure() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rc-{unsigned,signature}
+          path: rc-in
+          merge-multiple: true
+      - name: Write the feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.check.outputs.sha }}
+          REAL: ${{ needs.check.outputs.real }}
+        run: |
+          setup="Traybay_${VERSION}_x64-setup.exe"
+          # A real run checks against the key in this checkout's tauri.conf.json;
+          # a dry run against the throwaway key's public half.
+          conf=rc-in/pubkey-conf.json
+          if [ "$REAL" = "true" ]; then conf=app/src-tauri/tauri.conf.json; fi
+          mkdir rc-files rc-feed
+          cp "rc-in/$setup" "rc-in/$setup.sig" rc-files/
+          (cd rc-files && sha256sum -- "$setup" > "Traybay_${VERSION}_SHA256SUMS.txt" && cat "Traybay_${VERSION}_SHA256SUMS.txt")
+          node scripts/verify-updater-signature.mjs --file "rc-files/$setup" --sig "rc-files/$setup.sig" \
+            --pubkey-conf "$conf" --version "$VERSION"
+          printf 'Release candidate %s of the native shell, built from commit %s.\n' "$VERSION" "$SHA" > notes.md
+          node scripts/updater-feed.mjs --version "$VERSION" --notes-file notes.md \
+            --out rc-feed --feed-name "beta-$VERSION.json" \
+            --platform windows-x86_64 \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/beta/$setup" \
+            --sig "rc-files/$setup.sig"
+          cat "rc-feed/beta-$VERSION.json"
+          # The same bytes twice: beta-<version>.json is renamed to traybay-beta-windows.json when
+          # the feed is swapped, feed-<version>.json stays as the lasting record.
+          cp "rc-feed/beta-$VERSION.json" "rc-feed/feed-$VERSION.json"
+          # A published candidate is never replaced: a file that is already on the
+          # beta release must have the same bytes (a rerun of a failed publish);
+          # anything else stops the run, a dry run too.
+          if out="$(gh release view beta --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>&1)"; then
+            printf '%s\n' "$out" > existing.txt
+            for file in rc-files/* "rc-feed/feed-$VERSION.json" "rc-feed/beta-$VERSION.json"; do
+              name="$(basename "$file")"
+              if grep -Fxq "$name" existing.txt; then
+                gh release download beta --repo "$GITHUB_REPOSITORY" --pattern "$name" --output "remote-$name"
+                if [ "$(sha256sum < "remote-$name")" != "$(sha256sum < "$file")" ]; then
+                  echo "::error::The beta release already has a different $name; a candidate needs a new version."
+                  exit 1
+                fi
+                echo "$name is already published with the same bytes."
+              fi
+            done
+          elif printf '%s' "$out" | grep -qi 'release not found'; then
+            echo "::notice::There is no beta release yet; a real run creates it."
+          else
+            echo "::error::Could not read the beta release: $out"
+            exit 1
+          fi
+          {
+            echo "### Release candidate $VERSION"
+            echo "Dry run: $DRY_RUN. Real key: $REAL. Files for the beta release:"
+            ls -l rc-files rc-feed | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rc-release
+          path: |
+            rc-files
+            rc-feed
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Add to the beta release
+    needs: [check, feed]
+    # A real run always skips sign-throwaway, and a skipped job anywhere up the
+    # chain makes the default success() false, so name the results instead.
+    # `real` is check's own verdict (not a dry run, on main), as for sign-real.
+    if: ${{ github.repository == 'n8watkins/traybay' && !cancelled() && needs.check.result == 'success' && needs.feed.result == 'success' && needs.check.outputs.real == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rc-release
+          path: rc-release
+      - name: Upload the files, then swap the feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          feed="beta-$VERSION.json"
+          if out="$(gh release view beta --repo "$repo" 2>&1 > /dev/null)"; then
+            :
+          elif printf '%s' "$out" | grep -qi 'release not found'; then
+            gh release create beta --repo "$repo" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Beta channel" \
+              --notes "Release candidates for the beta channel (Settings, Beta versions). This is not a release, and the tag beta does not mark the commit that was built: each feed's notes (traybay-beta-windows.json) name it."
+          else
+            echo "::error::Could not read the beta release: $out"
+            exit 1
+          fi
+          names="$(gh release view beta --repo "$repo" --json assets --jq '.assets[].name')"
+          # Never --clobber these: the feed job checked that a file that is already
+          # there has the same bytes, so it is skipped; anything else is uploaded.
+          # feed-<version>.json is the lasting copy of this candidate's feed;
+          # beta-<version>.json is renamed to traybay-beta-windows.json below, so it is only
+          # needed (and only uploaded) while traybay-beta-windows.json is not already this feed.
+          identical=false
+          if gh release download beta --repo "$repo" --pattern traybay-beta-windows.json --output current.json 2> /dev/null \
+            && [ "$(sha256sum < current.json)" = "$(sha256sum < "rc-release/rc-feed/$feed")" ]; then
+            identical=true
+          fi
+          files=(rc-release/rc-files/* "rc-release/rc-feed/feed-$VERSION.json")
+          if [ "$identical" != "true" ]; then files+=("rc-release/rc-feed/$feed"); fi
+          for file in "${files[@]}"; do
+            if printf '%s\n' "$names" | grep -Fxq "$(basename "$file")"; then
+              echo "$(basename "$file") is already on the release."
+            else
+              gh release upload beta "$file" --repo "$repo"
+            fi
+          done
+          # The swap: traybay-beta-windows.json goes away and beta-<version>.json takes its name,
+          # which is a metadata change, so the feed is missing for a moment only,
+          # and nothing before this point touched it.
+          asset_id() { gh api "repos/$repo/releases/tags/beta" --jq ".assets[] | select(.name == \"$1\") | .id"; }
+          if [ "$identical" = "true" ]; then
+            echo "traybay-beta-windows.json already is this candidate's feed."
+          else
+            old="$(asset_id traybay-beta-windows.json)"
+            new="$(asset_id "$feed")"
+            test -n "$new"
+            if [ -n "$old" ]; then gh api -X DELETE "repos/$repo/releases/assets/$old"; fi
+            renamed=false
+            for attempt in 1 2 3 4 5; do
+              if gh api -X PATCH "repos/$repo/releases/assets/$new" -f name=traybay-beta-windows.json > /dev/null; then renamed=true; break; fi
+              echo "::warning::renaming the feed failed (attempt $attempt of 5)"; sleep 3
+            done
+            if [ "$renamed" != "true" ]; then
+              # The old feed is gone: put the new one up the plain way.
+              cp "rc-release/rc-feed/$feed" traybay-beta-windows.json
+              gh release upload beta traybay-beta-windows.json --repo "$repo" --clobber
+            fi
+          fi
+          # The feed must name a file that is really there, and say this version
+          # (GitHub's download address can lag a moment behind an upload).
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsSL "https://github.com/$repo/releases/download/beta/traybay-beta-windows.json" -o check.json \
+              && [ "$(jq -r .version check.json)" = "$VERSION" ] \
+              && curl -fsSL -r 0-0 -o /dev/null "$(jq -r '.platforms["windows-x86_64"].url' check.json)" > /dev/null; then
+              echo "Published $(jq -r '.platforms["windows-x86_64"].url' check.json) from $SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::warning::the published feed is not readable yet (attempt $attempt of 6)"; sleep 5
+          done
+          echo "::error::The published traybay-beta-windows.json does not name $VERSION or its file."
+          exit 1

@@ -23,12 +23,6 @@ export global HubModel {
     in-out property <string> summary-label;
     // The amber line under it: the reason, "" when nothing is wrong.
     in-out property <string> alert;
-    // The PowerShell tray manages the apps: the watching note shows.
-    in-out property <bool> watching;
-    // Its words (set once: the link flows after them), and what it opens.
-    in-out property <string> watch-text;
-    in-out property <[string]> watch-words;
-    in-out property <string> watch-more;
     // The update banner (`format::update_line`).
     in-out property <bool> update-shown;
     in-out property <bool> update-problem;
@@ -45,7 +39,7 @@ export global HubModel {
     in-out property <string> more;
     // "No apps yet. ..." when the hub has no app at all, else "".
     in-out property <string> empty;
-    // N8 Tray's own row (id `n8tray`).
+    // Traybay's own row (id `traybay`).
     in-out property <RowData> tray;
     // The bottom bar.
     in-out property <string> sign-in-text;

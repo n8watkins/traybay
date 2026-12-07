@@ -1,24 +1,26 @@
 //! Command-line options: the same as the Tauri app's (app/src-tauri/src/main.rs).
 #![forbid(unsafe_code)]
 
-/// What N8 Tray was started with.
+/// What Traybay was started with.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Args {
-    /// Ask the running N8 Tray to exit (apps keep running).
+    /// Ask the running Traybay to exit (apps keep running).
     pub exit: bool,
     /// Started at sign-in.
     pub autostart: bool,
-    /// Close the running N8 Tray's window.
+    /// Close the running Traybay's window.
     pub hide: bool,
     /// Open the window once started.
     pub show: bool,
-    /// Wait for this process to exit first (Restart N8 Tray).
+    /// Wait for this process to exit first (Restart Traybay).
     pub restart_after: Option<u32>,
-    /// Import the PowerShell N8 Tray's settings file, then exit.
-    pub import_settings: Option<String>,
     /// Test builds only (the `test-updates` feature): install the update as
     /// a click would, once started. Other builds read it and do nothing.
     pub install_update: bool,
+    /// Use the user's real Traybay folders even though this exe is not the
+    /// installed one (`real_home::exe_may_use_real_home`): a developer's
+    /// build, on purpose.
+    pub real_home: bool,
 }
 
 /// Reads the arguments after the program's name. Unknown ones are ignored,
@@ -33,8 +35,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Args {
             "--hide" => out.hide = true,
             "--show" => out.show = true,
             "--restart-after" => out.restart_after = it.next().and_then(|p| p.parse().ok()),
-            "--import-settings" => out.import_settings = it.next(),
             "--install-update" => out.install_update = true,
+            "--real-home" => out.real_home = true,
             _ => {}
         }
     }
@@ -58,6 +60,8 @@ mod tests {
     fn each_flag_is_read() {
         assert!(parse_str("--exit").exit);
         assert!(parse_str("-Exit").exit, "the PowerShell tray's spelling");
+        assert!(parse_str("--real-home").real_home);
+        assert!(!parse_str("--show").real_home);
         assert!(parse_str("--autostart").autostart);
         assert!(parse_str("--hide").hide);
         assert!(parse_str("--show").show);
@@ -71,11 +75,6 @@ mod tests {
         assert_eq!(parse_str("--restart-after 4242").restart_after, Some(4242));
         assert_eq!(parse_str("--restart-after soon").restart_after, None);
         assert_eq!(parse_str("--restart-after").restart_after, None);
-        assert_eq!(
-            parse_str("--import-settings C:\\old\\settings.json").import_settings,
-            Some("C:\\old\\settings.json".into())
-        );
-        assert_eq!(parse_str("--import-settings").import_settings, None);
     }
 
     #[test]

@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/n8watkins/n8tray/main/spec/schema/status.schema.json",
-  "title": "N8 Tray app status, contract 2",
-  "description": "What an app serves at GET /n8/v2/status or writes to <id>.status.json. See spec/contract-v2.md, section 4.",
+  "$id": "https://raw.githubusercontent.com/n8watkins/traybay/main/spec/schema/status.schema.json",
+  "title": "Traybay app status, contract 3",
+  "description": "What an app serves at GET /traybay/v3/status or writes to <id>.status.json. See spec/contract-v3.md, section 4.",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract", "id", "version", "updatedAt", "pid", "pidStartedAt", "state", "summary", "resources"],
   "properties": {
-    "contract": { "const": 2 },
+    "contract": { "const": 3 },
     "id": { "$ref": "#/$defs/id" },
     "version": { "type": "string", "minLength": 1, "maxLength": 64 },
     "updatedAt": { "$ref": "#/$defs/timestamp" },

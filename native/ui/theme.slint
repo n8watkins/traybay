@@ -1,4 +1,4 @@
-// N8 Tray's look as tokens: every colour, size, radius and gap of today's
+// Traybay's look as tokens: every colour, size, radius and gap of today's
 // window (app/ui/src/style.css), light and dark, and the system's own colours
 // under High Contrast. Rust sets `dark`, `contrast` and `system` when a
 // window is created (src/view/theme.rs); every widget reads the tokens here,
@@ -10,7 +10,7 @@ export global Product {
     in-out property <string> name;
 }
 
-// A level of the host (n8tray_core::model::LevelName).
+// A level of the host (traybay_core::model::LevelName).
 export enum Level { hidden, off, ok, attention, problem }
 
 // How a line of text is coloured (`Tone` in src/view/format.rs).
@@ -30,7 +30,7 @@ export struct SystemColors {
 }
 
 export global Theme {
-    // The app theme: dark unless the system says light (or N8TRAY_THEME).
+    // The app theme: dark unless the system says light (or TRAYBAY_THEME).
     in-out property <bool> dark: true;
     // High Contrast is on: the system's colours replace the palette.
     in-out property <bool> contrast: false;

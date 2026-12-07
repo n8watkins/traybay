@@ -12,10 +12,10 @@
     reason = "the kit for the screen lanes: each helper is used once its screen lands"
 )]
 
-use n8tray_core::model::{
+use traybay_core::model::{
     ActionKindView, ActionView, AppView, ComponentView, HostSnapshot, LevelName, UpdateView,
 };
-use n8tray_core::pins;
+use traybay_core::pins;
 
 /// `value.toFixed(digits)` as JavaScript writes it: the exact decimal value,
 /// rounded half up, and never "-0.0" for a negative zero.
@@ -123,7 +123,7 @@ pub fn percent(value: Option<f64>) -> String {
     }
 }
 
-/// The title bar's summary next to the level pill: N8's memory in all
+/// The title bar's summary next to the level pill: Traybay's memory in all
 /// ("1.9 GB", the owner's choice of 2026-11-29, as "3/4" confused him), the
 /// same with nothing pinned. Its words in full are `title_summary_label`,
 /// the tooltip and what a screen reader says.
@@ -139,8 +139,8 @@ pub fn words(text: &str) -> slint::ModelRc<slint::SharedString> {
 }
 
 /// What a screen reader says for the summary: the words in full, as the
-/// tray's status line has them ("3 of 4 running · N8 1.9 GB in all",
-/// "Nothing pinned · N8 1.9 GB in all"), never "3 slash 4".
+/// tray's status line has them ("3 of 4 running · 1.9 GB in all",
+/// "Nothing pinned · 1.9 GB in all"), never "3 slash 4".
 pub fn title_summary_label(s: &HostSnapshot) -> String {
     format!("{} · {}", s.pinned_text, s.memory.text)
 }
@@ -174,7 +174,7 @@ pub enum Tone {
     Problem,
 }
 
-/// Every app the hub knows (`pins::in_hub`: shown in N8 Tray and not
+/// Every app the hub knows (`pins::in_hub`: shown in Traybay and not
 /// hidden), pinned or not, in the snapshot's order: what All apps lists.
 pub fn hub_apps(apps: &[AppView]) -> Vec<&AppView> {
     apps.iter().filter(|a| pins::in_hub(a)).collect()
@@ -460,7 +460,7 @@ fn picture_time(at: chrono::DateTime<chrono::FixedOffset>) -> String {
     use chrono::Timelike;
     let zone = chrono::FixedOffset::east_opt(PICTURE_OFFSET_HOURS * 3600).expect("a valid offset");
     let at = at.with_timezone(&zone);
-    let clock = n8tray_platform::locale::Clock {
+    let clock = traybay_platform::locale::Clock {
         twelve_hour: true,
         am: "AM".into(),
         pm: "PM".into(),
@@ -491,7 +491,7 @@ pub fn since(started_at: Option<&str>) -> String {
             clock_time(
                 local.hour(),
                 local.minute(),
-                &n8tray_platform::locale::clock(),
+                &traybay_platform::locale::clock(),
             )
         }
         Err(_) => "-".into(),
@@ -502,7 +502,7 @@ pub fn since(started_at: Option<&str>) -> String {
 /// "2-digit", minute: "2-digit" })` writes them for the user's clock:
 /// "14:05", or "02:05 PM" on a 12-hour clock (the marker where the user's
 /// time format puts it).
-pub fn clock_time(hour: u32, minute: u32, clock: &n8tray_platform::locale::Clock) -> String {
+pub fn clock_time(hour: u32, minute: u32, clock: &traybay_platform::locale::Clock) -> String {
     if !clock.twelve_hour {
         return format!("{hour:02}:{minute:02}");
     }
@@ -953,7 +953,7 @@ mod tests {
         assert_eq!(
             update_line(&fixture("trouble").update),
             Some(UpdateLine {
-                text: "N8 Tray 0.3.0 is available".into(),
+                text: "Traybay 0.3.0 is available".into(),
                 detail: None,
                 action: Some(UpdateAction::Install),
                 progress: None,
@@ -963,7 +963,7 @@ mod tests {
         assert_eq!(
             update_line(&fixture("updating").update),
             Some(UpdateLine {
-                text: "Downloading N8 Tray 0.3.0: 42%".into(),
+                text: "Downloading Traybay 0.3.0: 42%".into(),
                 detail: None,
                 action: None,
                 progress: Some(0.42),
@@ -1013,7 +1013,7 @@ mod tests {
 
     #[test]
     fn times_follow_the_users_clock_as_to_locale_time_string_does() {
-        use n8tray_platform::locale::Clock;
+        use traybay_platform::locale::Clock;
         let us = Clock {
             twelve_hour: true,
             am: "AM".into(),
@@ -1067,10 +1067,10 @@ mod tests {
         assert_eq!(title_summary(312.0), "312 MB");
         let s = fixture("pinned");
         assert_eq!(title_summary(s.memory.n8_mb), "768 MB");
-        assert_eq!(title_summary_label(&s), "1 of 1 running · N8 768 MB in all");
+        assert_eq!(title_summary_label(&s), "1 of 1 running · 768 MB in all");
         let s = fixture("busy");
         assert_eq!(title_summary(s.memory.n8_mb), "1.9 GB");
-        assert_eq!(title_summary_label(&s), "3 of 4 running · N8 1.9 GB in all");
+        assert_eq!(title_summary_label(&s), "3 of 4 running · 1.9 GB in all");
     }
 
     #[test]
@@ -1115,7 +1115,7 @@ mod tests {
                 clock_time(
                     local.hour(),
                     local.minute(),
-                    &n8tray_platform::locale::clock()
+                    &traybay_platform::locale::clock()
                 )
             );
         }

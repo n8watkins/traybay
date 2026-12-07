@@ -5,14 +5,14 @@
 // The kit's export chain: keep this line as it is.
 export * from "about-model.slint";
 
-import { OpenItem } from "../widgets.slint";
+import { AppMark, OpenItem } from "../widgets.slint";
 
-// One app's "Shown in N8 Tray" switch, matched by `id` when the model is
+// One app's "Shown in Traybay" switch, matched by `id` when the model is
 // updated in place.
 export struct SettingsApp {
     id: string,
     name: string,
-    icon: image,
+    icon: AppMark,
     // "Uses its own tray icon" while the app is not shown, else "".
     hint: string,
     hosted: bool,
@@ -32,8 +32,8 @@ export struct SettingsHeight {
 export global SettingsModel {
     // The settings file's error as today's banner says it, "" when it reads.
     in-out property <string> error;
-    // Start at sign-in: shown, never changed here while the installed
-    // N8 Tray owns the entry (D33); `sign-in-hint` says why.
+    // Start at sign-in: locked only when another program made the entry
+    // (D47); `sign-in-hint` says why.
     in-out property <bool> sign-in-checked;
     in-out property <bool> sign-in-enabled;
     in-out property <string> sign-in-hint;
@@ -61,14 +61,14 @@ export global SettingsModel {
     in-out property <bool> compact;
     in-out property <bool> window-enabled: true;
     in-out property <[SettingsHeight]> heights;
-    // "Shown in N8 Tray": one stable model updated in place by app id.
+    // "Shown in Traybay": one stable model updated in place by app id.
     in-out property <[SettingsApp]> apps;
     // The settings file, Reload, the tray folder and its log.
     in-out property <[OpenItem]> opens;
-    // "N8 Tray 0.2.0", the end of today's view.
+    // "Traybay 0.2.0", the end of today's view.
     in-out property <string> version-line;
 
-    // An N8 Tray setting's key (`notifications`, `checkUpdates`,
+    // An Traybay setting's key (`notifications`, `checkUpdates`,
     // `betaUpdates`, `compact`, `launchAtSignIn`) and the state it asks for.
     callback setting(key: string, on: bool);
     callback app-hosted(id: string, on: bool);

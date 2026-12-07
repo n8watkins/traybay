@@ -2,15 +2,15 @@
 //! functions with the Tauri app's validation (app/src-tauri/src/commands.rs).
 //! The window only ever passes ids and keys, never a path, a URL or a
 //! command line: each function turns them into a host command or into a
-//! target the snapshot or N8 Tray's own folders name (D18).
+//! target the snapshot or Traybay's own folders name (D18).
 #![forbid(unsafe_code)]
 
 use std::path::PathBuf;
 
-use n8tray_core::folders::Folders;
-use n8tray_core::host::Command;
-use n8tray_core::model::HostSnapshot;
-use n8tray_core::settings::{Channel, WindowHeight};
+use traybay_core::folders::Folders;
+use traybay_core::host::Command;
+use traybay_core::model::HostSnapshot;
+use traybay_core::settings::{Channel, WindowHeight};
 
 /// What opening an app's entry comes to.
 #[derive(Debug, Clone, PartialEq)]
@@ -108,7 +108,7 @@ pub fn set_window_height(name: &str) -> Result<Command, String> {
 /// native window offers it; the Tauri app's panel has no such row.
 pub fn set_memory_warning(app: String, mb: Option<u64>) -> Result<Command, String> {
     match mb {
-        Some(mb) if !n8tray_core::settings::MEMORY_WARNING_MB.contains(&mb) => {
+        Some(mb) if !traybay_core::settings::MEMORY_WARNING_MB.contains(&mb) => {
             Err(format!("a memory warning of {mb} MB is out of range"))
         }
         _ => Ok(Command::SetMemoryWarning { app, mb }),
@@ -124,7 +124,7 @@ pub fn host_command(name: &str) -> Result<Command, String> {
     }
 }
 
-/// One of N8 Tray's own files: `log`, `folder` or `settings`.
+/// One of Traybay's own files: `log`, `folder` or `settings`.
 pub fn open_host(folders: &Folders, target: &str) -> Result<PathBuf, String> {
     Ok(match target {
         "log" => crate::logs::latest(&folders.logs).unwrap_or(folders.logs.clone()),
@@ -361,8 +361,8 @@ mod tests {
     }
 
     #[test]
-    fn host_targets_are_n8_trays_own_folders() {
-        let dir = std::env::temp_dir().join(format!("n8tray-native-test-{}", std::process::id()));
+    fn host_targets_are_traybays_own_folders() {
+        let dir = std::env::temp_dir().join(format!("traybay-native-test-{}", std::process::id()));
         let folders = Folders::under(&dir);
         assert_eq!(open_host(&folders, "folder"), Ok(dir.clone()));
         // No settings file yet: its folder.

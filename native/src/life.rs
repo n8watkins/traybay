@@ -23,12 +23,12 @@ pub const WAIT_TURNS: u32 = 200;
 pub enum WhenHidden {
     /// Dropped, then the working set trimmed (the default, D17).
     Drop,
-    /// Kept, and the working set trimmed (`N8TRAY_WINDOW=keep`, for measuring).
+    /// Kept, and the working set trimmed (`TRAYBAY_WINDOW=keep`, for measuring).
     Keep,
 }
 
 impl WhenHidden {
-    /// `N8TRAY_WINDOW`'s value: only `keep` keeps the window.
+    /// `TRAYBAY_WINDOW`'s value: only `keep` keeps the window.
     pub fn parse(value: Option<&str>) -> WhenHidden {
         match value {
             Some("keep") => WhenHidden::Keep,
@@ -284,7 +284,7 @@ impl Life {
         }
     }
 
-    /// N8 Tray is exiting.
+    /// Traybay is exiting.
     pub fn close(&mut self) -> Vec<Step> {
         self.created = false;
         self.native = false;
@@ -384,7 +384,7 @@ mod tests {
         life.show(false);
         life.native_found();
         life.reveal();
-        // Activated inside N8 Tray only, never in front: not the focus.
+        // Activated inside Traybay only, never in front: not the focus.
         life.focused(false);
         assert!(life.blurred(t0).is_empty());
         assert!(life.visible());
@@ -509,7 +509,7 @@ mod tests {
         );
     }
 
-    /// Shown without the focus on purpose (`N8TRAY_NO_ACTIVATE`, as a screen
+    /// Shown without the focus on purpose (`TRAYBAY_NO_ACTIVATE`, as a screen
     /// reader meets it): other windows coming to the front leave it shown,
     /// and so does a refusal reported for a window that had the focus.
     #[test]

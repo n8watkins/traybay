@@ -4,7 +4,7 @@
 //! now", "Click again to confirm"), and whether it can be clicked.
 #![forbid(unsafe_code)]
 
-use n8tray_core::model::{ActionView, AppView};
+use traybay_core::model::{ActionView, AppView};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionUi {

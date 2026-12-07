@@ -1,11 +1,11 @@
 # Measures the native shell's memory (docs/DECISIONS.md, D33), modelled on
 # Pulse's scripts/measure.ps1. It takes no input and never takes the focus:
-# no keys, no clicks, no clipboard. Every start gets an N8 Tray home of its
-# own under -Out (N8TRAY_HOME), so an installed N8 Tray, its settings, its
+# no keys, no clicks, no clipboard. Every start gets an Traybay home of its
+# own under -Out (TRAYBAY_HOME), so an installed Traybay, its settings, its
 # sign-in entry and its single-instance lock are never touched. The hosted
 # app is the conformance kit's fake module. The window is opened with
 # `--show` and closed with `--hide`, shown without activation
-# (N8TRAY_NO_ACTIVATE), and is on screen only for the open samples. A run
+# (TRAYBAY_NO_ACTIVATE), and is on screen only for the open samples. A run
 # fails if the foreground window changes at any point. The script stops only
 # processes it started, known by id, path and start time.
 #
@@ -16,7 +16,7 @@
 # then after each of -Cycles more opens and closes.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File native\scripts\measure.ps1 `
-#     -Native target\release\n8tray-native.exe -Fake target\release\n8tray-fake-module.exe -Out C:\path\to\out
+#     -Native native\target\release\traybay.exe -Fake target\release\traybay-fake-module.exe -Out C:\path\to\out
 #   Add -Extra <exe> to measure a second build (for example one renderer only)
 #   with its own default renderer.
 param(
@@ -131,7 +131,7 @@ function New-Home([string]$tag) {
   if (Test-Path $h) { Remove-Item -Recurse -Force $h }
   New-Item -ItemType Directory -Force (Join-Path $h "modules") | Out-Null
   $m = [ordered]@{
-    contract = 2; id = "fake"; name = "Fake App"; version = "1.0.0"; installDir = $appDir
+    contract = 3; id = "fake"; name = "Fake App"; version = "1.0.0"; installDir = $appDir
     status = @{ type = "file"; intervalSeconds = 1 }
     run = @{ program = "app.exe"; args = @("--id", "fake", "--status", "file", "--interval-seconds", "1", "--exit-after-seconds", "$LimitSeconds"); stop = @{ type = "terminate"; graceSeconds = 5 } }
     autoStartDefault = $true
@@ -160,12 +160,12 @@ function Stop-Known($known) {
   if ($p) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
 }
 function Start-Exe([string]$exe, [string]$home8, [hashtable]$envVars, [string[]]$arguments) {
-  $env:N8TRAY_HOME = $home8; $env:N8TRAY_NO_ACTIVATE = "1"
+  $env:TRAYBAY_HOME = $home8; $env:TRAYBAY_NO_ACTIVATE = "1"
   foreach ($k in $envVars.Keys) { Set-Item "env:$k" $envVars[$k] }
   try {
     if ($arguments.Count) { $p = Start-Process $exe -ArgumentList $arguments -PassThru } else { $p = Start-Process $exe -PassThru }
   } finally {
-    foreach ($k in @("N8TRAY_HOME", "N8TRAY_NO_ACTIVATE") + @($envVars.Keys)) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in @("TRAYBAY_HOME", "TRAYBAY_NO_ACTIVATE") + @($envVars.Keys)) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
   }
   return [pscustomobject]@{ id = $p.Id; path = $p.Path; start = $p.StartTime; process = $p }
 }
@@ -193,7 +193,7 @@ function Assert-Foreground($expected, [string]$when) {
   if ($now -ne $expected) { throw "the foreground window changed $when (was $expected, now $now)" }
 }
 function Status([string]$home8) { try { Get-Content -Raw (Join-Path $home8 "status.json") | ConvertFrom-Json } catch { $null } }
-function Hub-Window([int]$id) { [W]::Windows([uint32]$id) | Where-Object { $_[1] -eq "N8 Tray" } | Select-Object -First 1 }
+function Hub-Window([int]$id) { [W]::Windows([uint32]$id) | Where-Object { $_[1] -eq "Traybay" } | Select-Object -First 1 }
 function Picture([string]$handle, [string]$file) {
   $h = [IntPtr]::new([int64]$handle)
   $r = New-Object W+RECT; [void][W]::GetWindowRect($h, [ref]$r)
@@ -268,7 +268,7 @@ function Measure-Run([string]$exe, [string]$tag, [hashtable]$envVars) {
   try { Wait-Process -Id $tray.id -Timeout 20 -ErrorAction Stop } catch { Log "  did not exit; stopped"; Stop-Known $tray }
   [void]$trays.Remove($tray)
   Stop-Fakes
-  $log = Get-ChildItem (Join-Path $home8 "logs") -Filter "n8tray*.log" -ErrorAction SilentlyContinue | Select-Object -First 1
+  $log = Get-ChildItem (Join-Path $home8 "logs") -Filter "traybay*.log" -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($log) { $run.logLines = @(Get-Content $log.FullName | Where-Object { $_ -match "frame insets|opens at|created in|dropped|kept|started|exited|WARN|ERROR" } | ForEach-Object { [string]$_ }) }
   return $run
 }
@@ -276,24 +276,25 @@ function Measure-Run([string]$exe, [string]$tag, [hashtable]$envVars) {
 try {
   $report.machine = Machine
   Log "machine: CPU $($report.machine.cpuPercent)%, $($report.machine.freeGb) of $($report.machine.totalGb) GB free"
-  # Today's tray, read only: the installed N8 Tray's own process, if it runs.
-  $installed = Get-Process -Name n8tray -ErrorAction SilentlyContinue | Select-Object -First 1
+  # Today's tray, read only: the installed Traybay's own process, if it runs.
+  # By its folder: the measured build is an traybay.exe too since the switch.
+  $installed = Get-Process -Name traybay -ErrorAction SilentlyContinue | Where-Object { $_.Path -like (Join-Path $env:LOCALAPPDATA "Programs\Traybay\*") } | Select-Object -First 1
   if ($installed) {
-    $report.baseline = [ordered]@{ pid = $installed.Id; path = $installed.Path; privateWorkingSetMb = [math]::Round((Private-WorkingSet $installed.Id "n8tray") / 1MB, 2); privateBytesMb = [math]::Round($installed.PrivateMemorySize64 / 1MB, 2); modules = @($installed.Modules).Count }
-    Log "installed n8tray.exe now: $($report.baseline.privateWorkingSetMb) MB private WS, $($report.baseline.privateBytesMb) MB private bytes, $($report.baseline.modules) modules"
+    $report.baseline = [ordered]@{ pid = $installed.Id; path = $installed.Path; privateWorkingSetMb = [math]::Round((Private-WorkingSet $installed.Id "traybay") / 1MB, 2); privateBytesMb = [math]::Round($installed.PrivateMemorySize64 / 1MB, 2); modules = @($installed.Modules).Count }
+    Log "installed traybay.exe now: $($report.baseline.privateWorkingSetMb) MB private WS, $($report.baseline.privateBytesMb) MB private bytes, $($report.baseline.modules) modules"
   }
   $runs = @(
-    @{ tag = "drop-software"; env = @{ N8TRAY_RENDERER = "software"; N8TRAY_WINDOW = "drop" } },
-    @{ tag = "drop-skia"; env = @{ N8TRAY_RENDERER = "skia-software"; N8TRAY_WINDOW = "drop" } },
-    @{ tag = "keep-software"; env = @{ N8TRAY_RENDERER = "software"; N8TRAY_WINDOW = "keep" } },
-    @{ tag = "keep-skia"; env = @{ N8TRAY_RENDERER = "skia-software"; N8TRAY_WINDOW = "keep" } }
+    @{ tag = "drop-software"; env = @{ TRAYBAY_RENDERER = "software"; TRAYBAY_WINDOW = "drop" } },
+    @{ tag = "drop-skia"; env = @{ TRAYBAY_RENDERER = "skia-software"; TRAYBAY_WINDOW = "drop" } },
+    @{ tag = "keep-software"; env = @{ TRAYBAY_RENDERER = "software"; TRAYBAY_WINDOW = "keep" } },
+    @{ tag = "keep-skia"; env = @{ TRAYBAY_RENDERER = "skia-software"; TRAYBAY_WINDOW = "keep" } }
   )
   foreach ($r in $runs) {
     try {
       $run = Measure-Run $native $r.tag $r.env
       # A build without the skia-software feature falls back to software, so
       # a "skia" run would re-measure software under the wrong label (D41).
-      if ($r.env.N8TRAY_RENDERER -eq "skia-software" -and -not (@($run.logLines) -match "skia-software renderer")) {
+      if ($r.env.TRAYBAY_RENDERER -eq "skia-software" -and -not (@($run.logLines) -match "skia-software renderer")) {
         $run.invalid = "this build lacks the skia-software feature (build with --features skia-software); the figures are software's"
         $report.errors += "$($r.tag): $($run.invalid)"
         Log "  WARNING: $($r.tag) is not a Skia run: $($run.invalid)"
@@ -303,7 +304,7 @@ try {
   }
   if ($Extra) {
     $extraExe = (Resolve-Path $Extra).Path
-    try { $report.runs += Measure-Run $extraExe "extra-drop" @{ N8TRAY_WINDOW = "drop" } } catch { $report.errors += "extra: $($_.Exception.Message)"; Log "  FAILED: $($_.Exception.Message)" }
+    try { $report.runs += Measure-Run $extraExe "extra-drop" @{ TRAYBAY_WINDOW = "drop" } } catch { $report.errors += "extra: $($_.Exception.Message)"; Log "  FAILED: $($_.Exception.Message)" }
   }
   $report.machineAfter = Machine
 } catch {

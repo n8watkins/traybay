@@ -1,4 +1,4 @@
-//! What a view may ask of N8 Tray besides showing another view (`Nav`): the
+//! What a view may ask of Traybay besides showing another view (`Nav`): the
 //! one public way from a view's `wire` to the host, the OS and the clipboard
 //! (kit, owned by the shell). Every function here is safe to call from a
 //! Slint callback: it hands the work to the shell on a later turn
@@ -7,7 +7,7 @@
 //! Views pass only ids and keys, never a path, a URL or a command line: an
 //! app's id, an action's id, an `open` key or a `menu` index, a setting's
 //! key, a host target's name. The shell turns them into a host command or a
-//! target the snapshot or N8 Tray's own folders name, with the Tauri app's
+//! target the snapshot or Traybay's own folders name, with the Tauri app's
 //! validation (`crate::commands`), and refuses anything else (D18).
 //!
 //! - [`send`] one [`Intent`]: a setting, a host command, Start at sign-in,
@@ -20,9 +20,9 @@
 //!   says whether it worked.
 #![forbid(unsafe_code)]
 
-use n8tray_core::folders::Folders;
-use n8tray_core::host::Command;
-use n8tray_core::model::{HistoryView, HostSnapshot, WarningView};
+use traybay_core::folders::Folders;
+use traybay_core::host::Command;
+use traybay_core::model::{HistoryView, HostSnapshot, WarningView};
 
 use super::router::Models;
 use crate::commands::{self, Opened};
@@ -30,7 +30,7 @@ use crate::commands::{self, Opened};
 /// Something a view asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Intent {
-    /// An on-off setting: N8 Tray's (`launchAtSignIn`, `notifications`,
+    /// An on-off setting: Traybay's (`launchAtSignIn`, `notifications`,
     /// `checkUpdates`, `betaUpdates`, `compact`) with no app, or an app's
     /// (`enabled`, `autoStart`, `hosted`, `pinned`) with its id
     /// (`commands::set_setting`).
@@ -47,8 +47,8 @@ pub enum Intent {
     MemoryWarning { app: String, mb: Option<u32> },
     /// `reloadSettings` or `checkUpdates` (`commands::host_command`).
     HostCommand(String),
-    /// The footer's "Start at sign-in" switch: turns it the other way, while
-    /// the native shell may edit it (`tray::SIGN_IN_EDITABLE`, D33).
+    /// The footer's "Start at sign-in" switch: turns it the other way
+    /// (`tray::sign_in_command`; the host writes the entry, D47).
     ToggleSignIn,
     /// An action of an app, or of one of its components. One that asks to
     /// confirm is armed by the first press and runs on the second within 4 s
@@ -58,7 +58,7 @@ pub enum Intent {
         action: String,
         component: Option<String>,
     },
-    /// One of N8 Tray's own targets, by name.
+    /// One of Traybay's own targets, by name.
     OpenHost(HostTarget),
     /// An app's `open` entry (`kind` `open`, by key) or `menu` line (`kind`
     /// `menu`, by index), as the tray menu opens them.
@@ -69,19 +69,19 @@ pub enum Intent {
     },
     /// Install the available update, or try again after it failed, as the
     /// tray menu's "Install update" does (`Shell::install_update`: until lane
-    /// `switch` it installs only with `N8TRAY_UPDATE_FEED` set, and opens the
+    /// `switch` it installs only with `TRAYBAY_UPDATE_FEED` set, and opens the
     /// release page otherwise).
     InstallUpdate,
 }
 
-/// N8 Tray's own things a view may open.
+/// Traybay's own things a view may open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostTarget {
     /// The latest log file (or the logs folder).
     Log,
-    /// N8 Tray's folder.
+    /// Traybay's folder.
     Folder,
-    /// The settings file (or N8 Tray's folder while there is none).
+    /// The settings file (or Traybay's folder while there is none).
     SettingsFile,
     /// The available update's release page (what changed in it).
     ReleasePage,
@@ -106,7 +106,7 @@ impl HostTarget {
 pub enum Effect {
     /// Send this to the host.
     Send(Command),
-    /// Open this file, folder or URL (one the snapshot or N8 Tray's folders
+    /// Open this file, folder or URL (one the snapshot or Traybay's folders
     /// named, never one a view passed).
     Open(String),
     /// Press an app's action (`window::Hub::press_action`).
@@ -119,9 +119,6 @@ pub enum Effect {
     InstallUpdate,
 }
 
-/// Why Start at sign-in is not changed (`tray::SIGN_IN_EDITABLE`).
-const SIGN_IN_REFUSED: &str = "Start at sign-in stays with the installed N8 Tray (D33)";
-
 /// Turns an intent into what the shell does, or says why not.
 pub fn resolve(
     intent: Intent,
@@ -129,14 +126,6 @@ pub fn resolve(
     folders: &Folders,
 ) -> Result<Effect, String> {
     match intent {
-        // Start at sign-in, by its key too, goes through the same guard as
-        // the footer's switch: while the installed N8 Tray owns the real
-        // sign-in entry, the native build never writes it (D33).
-        Intent::Setting { key, .. }
-            if key == "launchAtSignIn" && !crate::tray::SIGN_IN_EDITABLE =>
-        {
-            Err(SIGN_IN_REFUSED.into())
-        }
         Intent::Setting { key, on, app } => commands::set_setting(&key, on, app).map(Effect::Send),
         Intent::WindowHeight(name) => commands::set_window_height(&name).map(Effect::Send),
         Intent::MemoryWarning { app, mb } => {
@@ -149,7 +138,7 @@ pub fn resolve(
         Intent::HostCommand(name) => commands::host_command(&name).map(Effect::Send),
         Intent::ToggleSignIn => crate::tray::sign_in_command(snapshot)
             .map(Effect::Send)
-            .ok_or_else(|| SIGN_IN_REFUSED.into()),
+            .ok_or_else(|| "not ready".into()),
         Intent::Action {
             app,
             action,
@@ -231,15 +220,15 @@ impl Range {
 /// Whose history.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HistoryOf {
-    /// Every app shown in N8 Tray, then N8 Tray itself (today's History).
+    /// Every app shown in Traybay, then Traybay itself (today's History).
     All,
-    /// One app, or `n8tray` for N8 Tray itself.
+    /// One app, or `traybay` for Traybay itself.
     App(String),
 }
 
 /// The ids a history reads, in the order to show them, as `History.tsx`
-/// lists them: for `All`, every app shown in N8 Tray (`hosted`), then
-/// `n8tray`; for one app, its id if it is shown in N8 Tray (or `n8tray`),
+/// lists them: for `All`, every app shown in Traybay (`hosted`), then
+/// `traybay`; for one app, its id if it is shown in Traybay (or `traybay`),
 /// else none.
 pub fn history_ids(snapshot: &HostSnapshot, of: &HistoryOf) -> Vec<String> {
     let shown = |id: &str| snapshot.apps.iter().any(|a| a.hosted && a.id == id);
@@ -249,9 +238,9 @@ pub fn history_ids(snapshot: &HostSnapshot, of: &HistoryOf) -> Vec<String> {
             .iter()
             .filter(|a| a.hosted)
             .map(|a| a.id.clone())
-            .chain(std::iter::once("n8tray".to_string()))
+            .chain(std::iter::once("traybay".to_string()))
             .collect(),
-        HistoryOf::App(id) if id == "n8tray" || shown(id) => vec![id.clone()],
+        HistoryOf::App(id) if id == "traybay" || shown(id) => vec![id.clone()],
         HistoryOf::App(_) => Vec::new(),
     }
 }
@@ -277,7 +266,7 @@ pub fn read_history(
         .map(|id| {
             (
                 id.clone(),
-                n8tray_core::history::read(dir, id, now, hours, points),
+                traybay_core::history::read(dir, id, now, hours, points),
             )
         })
         .collect()
@@ -329,13 +318,13 @@ pub fn copy(text: String, done: impl FnOnce(&dyn Models, bool) + Send + 'static)
 mod tests {
     use std::path::Path;
 
-    use n8tray_core::settings::{Channel, WindowHeight};
+    use traybay_core::settings::{Channel, WindowHeight};
 
     use super::*;
     use crate::tests::fixture;
 
     fn folders() -> Folders {
-        Folders::under(Path::new("/tmp/n8tray-native-intent-test"))
+        Folders::under(Path::new("/tmp/traybay-native-intent-test"))
     }
 
     fn resolved(intent: Intent, s: &HostSnapshot) -> Result<Effect, String> {
@@ -455,25 +444,26 @@ mod tests {
         assert!(send(Intent::HostCommand("shutdown".into())).is_err());
         assert!(send(Intent::WindowHeight("500".into())).is_err());
         assert!(send(setting("anything", true, None)).is_err());
-        // While the installed N8 Tray owns the sign-in entry (D33).
-        assert!(send(Intent::ToggleSignIn).is_err());
+        // Before the first snapshot, which says what the setting is now.
+        assert!(resolve(Intent::ToggleSignIn, None, &folders()).is_err());
     }
 
-    /// D33: neither the switch nor the setting's key writes the real
-    /// sign-in entry while the native shell may not edit it.
+    /// D47: the switch and the setting's key both change Start at sign-in;
+    /// the host writes the entry from the setting.
     #[test]
-    fn start_at_sign_in_by_its_key_is_refused_too() {
-        let s = fixture("busy");
+    fn start_at_sign_in_changes_by_the_switch_and_by_its_key() {
+        let mut s = fixture("busy");
         for on in [true, false] {
             assert_eq!(
                 resolved(setting("launchAtSignIn", on, None), &s),
-                Err(SIGN_IN_REFUSED.to_string())
+                Ok(Effect::Send(Command::SetLaunchAtSignIn(on)))
+            );
+            s.settings.launch_at_sign_in = !on;
+            assert_eq!(
+                resolved(Intent::ToggleSignIn, &s),
+                Ok(Effect::Send(Command::SetLaunchAtSignIn(on)))
             );
         }
-        assert_eq!(
-            resolved(Intent::ToggleSignIn, &s),
-            Err(SIGN_IN_REFUSED.to_string())
-        );
     }
 
     #[test]
@@ -510,7 +500,7 @@ mod tests {
     }
 
     /// Views name targets; the paths and URLs come from the snapshot and
-    /// N8 Tray's folders.
+    /// Traybay's folders.
     #[test]
     fn targets_are_named_never_passed() {
         let s = fixture("updating");
@@ -589,17 +579,17 @@ mod tests {
             .map(|a| a.id.clone())
             .collect();
         assert_eq!(&all[..all.len() - 1], &hosted[..]);
-        assert_eq!(all.last().map(String::as_str), Some("n8tray"));
+        assert_eq!(all.last().map(String::as_str), Some("traybay"));
         assert_eq!(
             history_ids(&s, &HistoryOf::App("voicedock".into())),
             ["voicedock"]
         );
         assert_eq!(
-            history_ids(&s, &HistoryOf::App("n8tray".into())),
-            ["n8tray"]
+            history_ids(&s, &HistoryOf::App("traybay".into())),
+            ["traybay"]
         );
         assert!(history_ids(&s, &HistoryOf::App("../../etc".into())).is_empty());
-        // An app with its own icon is not shown in N8 Tray: no history, as
+        // An app with its own icon is not shown in Traybay: no history, as
         // today's `History.tsx` lists only `hosted` apps.
         let mut own = s.clone();
         own.apps
@@ -620,7 +610,7 @@ mod tests {
 
         // Nothing recorded: one empty step series per id, in order.
         let dir = std::env::temp_dir().join(format!("s0b-history-{}", std::process::id()));
-        let ids = vec!["voicedock".to_string(), "n8tray".to_string()];
+        let ids = vec!["voicedock".to_string(), "traybay".to_string()];
         let read = read_history(&dir, &ids, Range::Day, chrono::Utc::now());
         assert_eq!(read.len(), 2);
         assert_eq!(read[0].0, "voicedock");
@@ -632,18 +622,18 @@ mod tests {
     fn the_status_text_is_copy_statuss() {
         let s = fixture("healthy");
         let text = status_text(&s);
-        assert!(text.starts_with(&format!("N8 Tray {}: {}", s.version, s.headline)));
+        assert!(text.starts_with(&format!("Traybay {}: {}", s.version, s.headline)));
     }
 
-    /// Writes the real clipboard, so only where asked (`N8TRAY_CLIPBOARD_TEST`,
+    /// Writes the real clipboard, so only where asked (`TRAYBAY_CLIPBOARD_TEST`,
     /// set by CI's Windows runner): never on a PC someone is using.
     #[test]
     fn text_goes_on_the_clipboard() {
-        if std::env::var("N8TRAY_CLIPBOARD_TEST").as_deref() != Ok("1") {
+        if std::env::var("TRAYBAY_CLIPBOARD_TEST").as_deref() != Ok("1") {
             return;
         }
-        let text = format!("N8 Tray clipboard test {} · é", std::process::id());
-        n8tray_platform::clipboard::set_text(None, &text).unwrap();
-        assert_eq!(n8tray_platform::clipboard::text(), Some(text));
+        let text = format!("Traybay clipboard test {} · é", std::process::id());
+        traybay_platform::clipboard::set_text(None, &text).unwrap();
+        assert_eq!(traybay_platform::clipboard::text(), Some(text));
     }
 }

@@ -27,7 +27,7 @@ words: string,
  */
 summary: string, detail: string | null, running: boolean, shouldRun: boolean, enabled: boolean, 
 /**
- * Shown in N8 Tray (false: the app uses its own icon).
+ * Shown in Traybay (false: the app uses its own icon).
  */
 hosted: boolean, 
 /**
@@ -35,7 +35,7 @@ hosted: boolean,
  */
 pinned: boolean, 
 /**
- * In the main view: shown in N8 Tray, not hidden, and pinned or in
+ * In the main view: shown in Traybay, not hidden, and pinned or in
  * trouble (degraded, failed, a problem or an alert; not starting or busy),
  * and for 30 s after the trouble clears. The others are in `more`.
  */

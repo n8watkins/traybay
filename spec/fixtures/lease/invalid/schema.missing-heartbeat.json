@@ -1,6 +1,6 @@
 {
-  "contract": 2,
-  "host": "n8tray",
+  "contract": 3,
+  "host": "traybay",
   "version": "0.27.0",
   "pid": 9124,
   "pidStartedAt": "2026-11-09T08:01:40.118Z",
