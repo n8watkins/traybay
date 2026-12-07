@@ -65,7 +65,7 @@ fn tooltip_agrees(name: &str, s: &HostSnapshot) {
         "{name}: memory.text"
     );
     let expected = traybay_core::tooltip::format(
-        &format!("Traybay: {}", s.headline),
+        &traybay_core::tooltip::status_line(&format!("Traybay: {}", s.headline), s.tray.own_mb()),
         &counts.shown_running,
         counts.more.as_ref().map_or(0, |m| m.running as usize),
         &notes,
