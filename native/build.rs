@@ -5,6 +5,8 @@ fn main() {
     // icons and Traybay's own.
     println!("cargo:rerun-if-changed=../spec/examples/icons");
     println!("cargo:rerun-if-changed=../app/src-tauri/icons/128x128.png");
+    // The tray's art, embedded by `src/badge.rs`.
+    println!("cargo:rerun-if-changed=../app/src-tauri/icons/tray");
     // The widget gallery only in builds with debug assertions (debug and
     // test builds): `debug.slint` is `main.slint` plus the gallery, one
     // compilation, so both share the same Rust types. Release builds compile

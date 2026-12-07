@@ -858,6 +858,27 @@ The log opens the day's file before the move runs (the move logs into it), and t
 - **Tested** by `the_day_of_the_move_keeps_its_log_for_the_week` (`migrate::data`), the owner's sequence with fixed clocks, and by the Bridge jobs, which check that the day of the move's file holds Traybay's start line and N8 Tray's lines of that day under their marker.
 - The lines already lost on the owner's PC are not recoverable from Traybay's folder; N8 Tray's own file of that day is still in the old data folder until R2 removes it.
 
+## D51. Traybay has its own icon; the light taskbar's square is recolored (2026-12-06)
+
+The owner said Traybay should not use the n8builds monogram, so the app icon and the tray icon are now his own Traybay icon (`tools/icons/traybay-icon.png`: a blue tray shape holding a pale square, on near-black).
+This supersedes the three sources of D30; the rule of D30 stays: nothing is redrawn, the artwork is only cut out and resized.
+`tools/icons/make-icons.py` makes every file from the one source:
+
+- The app icon (every `icon.ico` entry from 16 to 256 px, `icon.png`, `32x32.png`, `128x128.png`, `128x128@2x.png` and Traybay's own icon in the hub) is the mark on the source's own near-black, cropped so the mark fills 70 percent of the tile's width, with rounded corners made transparent.
+- The tray on a dark taskbar is the mark alone, cropped to its width, with the near-black keyed out to transparent.
+  The art is two flat colors over near-black, so alpha follows the pixel's brightness and each part keeps its own flat color, which leaves no dark fringe.
+- The tray on a light taskbar has the same shapes.
+  The pale square would vanish on a light taskbar, so only the square is recolored to a dark navy (`#1b2b54`) and the blue tray shape is kept.
+  This is a recolor of one flat color, not a redraw.
+
+The tray art is made at each size the notification area asks for (16, 20, 24, 32, 40, 48 and 64 px), each from the full-resolution art with the mark's straight edges moved to whole pixels (a fraction of a pixel at most) so they are crisp and not a gray half-covered row, instead of one 64 px image that Windows scales down.
+The native shell asks Windows for the small icon size at the effective DPI of the monitor the tray icon is on (`traybay_platform::theme::tray_icon_size`, from the icon's rectangle, else the primary monitor; not the system DPI, which a per-monitor aware process keeps from sign-in) and takes the art of the smallest size that is at least that big.
+It follows a scale change: a hidden top-level window (`traybay_platform::theme::watch_display`) hears `WM_DISPLAYCHANGE`, `WM_DPICHANGED` and `WM_SETTINGCHANGE` and has the tray re-pick and set its icon when the size differs, and every snapshot update re-checks as a catch-up, so it does not depend on the window, which usually does not exist.
+The art is drawn on first use and kept per size, so a machine holds only the sizes it asks for.
+`tray.png` and `tray-light.png` stay as the 64 px images the Tauri app reads.
+The status dot is small (15 percent of the frame as its radius) and sits flush in the frame's bottom-right corner.
+It does overlap the tray shape's bottom-right corner, and its transparent ring cuts into the shape there, so the dot reads on any taskbar color; the square stays whole and the shape still reads.
+
 ## D52. App icons: ICO, and a default tile per app (2026-12-06)
 
 - The native window reads an app's `icon` as SVG, PNG or ICO (the contract already lists `.ico`, and the contract 2 apps hosted through the bridge name `.ico` files).

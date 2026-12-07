@@ -9,7 +9,17 @@ use windows_sys::Win32::System::Registry::{
 };
 use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
 
+use windows_sys::Win32::UI::HiDpi::GetSystemMetricsForDpi;
+use windows_sys::Win32::UI::WindowsAndMessaging::SM_CXSMICON;
+
 use super::{Handle, wide};
+
+/// The width in pixels of a small icon, which is what the notification area
+/// shows (16 at 100 percent scaling), at a DPI. 0 if Windows does not say.
+pub fn small_icon_size(dpi: u32) -> u32 {
+    let size = unsafe { GetSystemMetricsForDpi(SM_CXSMICON, dpi) };
+    size.max(0) as u32
+}
 
 /// An open key under HKEY_CURRENT_USER, closed when dropped.
 struct Key(HKEY);
