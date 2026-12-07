@@ -14,7 +14,7 @@ Keep it in step when a window feature changes.
 - **Windows (native):** `native/ui` (Slint) with `native/src/view`, with no web view.
   It ships with the switch to the native build (plan stage 4); until then the released Windows app is the Tauri one.
 - **macOS and Linux (Tauri):** `app/ui` (Preact) with `app/src-tauri`, the same app in a web view (WKWebView on macOS, WebKitGTK on Linux).
-  Its first release is planned (plan stage 4c) and not published yet.
+  Its first release was cut (D46) and no macOS or Linux version is planned (D53).
 
 Both shells run the same host (`n8tray-core`) and read the same snapshot, so a feature the host provides works in both.
 This table covers the window only.

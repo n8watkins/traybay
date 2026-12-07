@@ -4,10 +4,11 @@
 > The owner dropped the Tauri app for macOS and Linux: "can't we just drop the tauri element of traybay and just make this a windows only thing and speedline this".
 > This supersedes the 2026-11-29 plan below to ship the Tauri app on macOS and Linux.
 > Section 3's macOS and Linux shell work, section 4 "First macOS and Linux releases", lane M1 `tauri-catch-up` (not started), lane M2 `bundles` (already merged in #79; its jobs are deleted by lane 5), M3 `parity-list` upkeep, 5a `shell-common`, 5b `feeds-per-system`, 4c `first-mac-linux` and the macOS and Linux parts of `site-copy` are **cut**.
-> The text of those parts stays below, marked "Cut", so a later Mac or Linux version can start from it.
+> The text of those parts stays below, marked "Cut", as a record only.
+> Traybay is a Windows app.
+> There are no macOS or Linux versions, and none are planned (D53, 2026-12-07).
 > The update bridge (3d), `rc-channel`, `switch`, `contract-v3`, `rename` and the app lanes A1 to A4 stay.
 > Lane 5 `retire-tauri-windows` now deletes the whole Tauri app (`app/`) and its CI jobs.
-> A Mac or Linux version can be requested by opening a GitHub issue on n8watkins/n8tray.
 
 This is the plan for three things: N8 Tray's native Slint window replacing the Tauri app on Windows, the rename to Traybay, and the release machinery that makes all of it safe.
 It is a plan, not the build: nothing here is done yet unless it says so.
@@ -234,7 +235,7 @@ Its old-to-new run stays after stage 5 too, building from the `v0.6.0` tag, for 
 Cut (D46, 2026-12-01): the macOS and Linux shell work in this section.
 From the switch on, Traybay has one shell, `native/` (Slint, no WebView, window in `native/ui`), on Windows only.
 The Tauri app is deleted by lane `retire-tauri-windows` after the switch is confirmed.
-The rest of this section is the earlier two-shell plan, kept for history and for a Mac or Linux version that may come back on request.
+The rest of this section is the earlier two-shell plan, kept for history only.
 
 | System | Shell | Window | Ships from |
 |---|---|---|---|
@@ -275,7 +276,7 @@ Stage 5 deletes the Tauri app (`app/`), after the switch is confirmed (owner ste
 ## 4. First macOS and Linux releases (cut, D46)
 
 Cut on 2026-12-01: Traybay is Windows-only, so none of this section is built.
-It is kept as the starting point if a Mac or Linux version is requested later through a GitHub issue.
+It is kept for history only: no macOS or Linux version is planned (D53).
 
 ### Formats
 
@@ -677,7 +678,7 @@ Each lane follows the agent-brief playbook's rules, keeps the native shell out o
 | 5b | `feeds-per-system` (cut, D46: Windows has the one feed) | `scripts/updater-feed.mjs`, `.github/workflows/app-release.yml` (macOS and Linux jobs, the carry-forward, the `traybay-*.json` feeds next to `latest.json`), `rc.yml` | after 4 and M2 | a release builds only the systems whose files changed and carries the other feeds forward; `latest.json` names only Windows; a dry run shows every feed and the files it names exist |
 | 4c | `first-mac-linux` (cut, D46) | the release itself: `npm run release`, App release, the beta feeds; the release notes' first-open steps | after 4b, 5b and owner step 5 | the beta feeds for macOS and Linux name the new builds; installed from the release page on runners, each starts and updates to the next beta; then stable on the owner's word |
 | 5 | `retire-tauri-windows` (now: delete the Tauri app) | the Tauri app (`app/`), its remaining CI jobs (the Bundles, App, Update (Windows) and macOS jobs were already removed on 2026-12-07), the Tauri parts of App release, the Bridge job's rollback run, `native/scripts/check-release.mjs`, `docs/PARITY.md` | after the switch is confirmed (owner step 6) | as "What retiring the Tauri app means": no Tauri app, no Tauri or macOS or Linux job in CI or App release, the native shell green on Windows |
-| S | `site-copy` (the website's repo, not this one) | the Traybay page | after the switch | the page says Traybay is a Windows app, links the Windows download, and says a Mac or Linux version can be requested through a GitHub issue; the macOS and Linux parts (downloads, the Mac first-open steps) are cut, D46; approved by the owner |
+| S | `site-copy` (the website's repo, not this one) | the Traybay page | after the switch | the page says Traybay is a Windows app with no macOS or Linux version planned (D53), and links the Windows download; the macOS and Linux parts (downloads, the Mac first-open steps) are cut, D46; approved by the owner |
 
 Merge order (D46: `tauri-catch-up`, `parity-list` upkeep, `shell-common`, `feeds-per-system` and `first-mac-linux` are cut; `bundles` already merged in #79): `tidy`, then `focus`, `a11y`, `notify`, `installer` in any order, then `updater` (after `notify`), `e2e-windows` (after `focus`), then `bridge` and `rc-channel`, then `switch` (R0), then the repo rename, `contract-v3` and `rename` back to back (R1), then the app lanes A1 to A4, then `name-sweep` and `site-copy`, then `end-bridge` (R2), then `retire-tauri-windows` (which deletes the Tauri app, after the owner confirms the switch, owner step 6, and may land earlier than R2 if the rename lanes have merged) and, on the owner's word, `end-migration` (R3).
 `a11y` and `e2e-windows` may touch the same view files through test helpers; if so, `a11y` merges first and `e2e-windows` rebases.

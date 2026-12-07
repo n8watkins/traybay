@@ -24,8 +24,8 @@ An installed copy from before the rename updates to Traybay like any other updat
 - Windows remembers tray icons by the program's path, so you may have to drag Traybay's icon out of the taskbar's overflow once.
 - Windows treats Traybay as a new sender of notifications, with the default settings, once.
 
-There is no macOS or Linux version.
-To ask for one, open a GitHub issue on [n8watkins/traybay](https://github.com/n8watkins/traybay/issues).
+Traybay is a Windows app.
+There are no macOS or Linux versions, and none are planned.
 
 ## Status
 
@@ -38,7 +38,7 @@ This repository is being built in phases.
 | 3 | Measurement: CPU, memory, GPU, history, alerts, memory pressure, demand rules | Done |
 | 4 | The hub: every app with its own icon, panels, status details, settings, resource history; placed at the icon on every taskbar edge; keyboard, screen readers, High Contrast | Done |
 | 5 | Checks and opt-in setup, self-update | Self-update done; checks and setup next |
-| 11, 12 | macOS and Linux | Not planned; open a GitHub issue to ask for one |
+| 11, 12 | macOS and Linux | Not planned |
 
 ## Layout
 
