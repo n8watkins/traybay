@@ -618,6 +618,7 @@ From R1 on the gate is per version (D49): `NATIVE_STABLE_GO` is replaced by `STA
 - R1's release candidate goes to his PC through the beta channel, as in steps 2 and 3: his four apps stay hosted (through the bridge), his settings and history are there, `%LOCALAPPDATA%\Traybay` exists, Installed apps shows one Traybay entry, and the tray icon is back on the taskbar (dragged out of the overflow once if Windows hid it).
 - Then his go word for R1 to stable: the repository variable `STABLE_GO` is set to `0.8` (`gh variable set STABLE_GO --body 0.8`), then `npm run release`, then App release publishes R1.
   App release refuses every real publish of a tag whose major.minor is not `STABLE_GO`, and says why; each later minor release needs its own word, and patches of a cleared minor (0.8.1) need none.
+- Since 2026-12-07 the owner's approval in GitHub replaces `STABLE_GO` ([RELEASE-APPROVAL.md](RELEASE-APPROVAL.md)): every release and every published candidate waits at "Sign with the updater key" until he approves the run, patches included.
 
 ### Owner step 5 (stage 4c): cut (D46)
 
