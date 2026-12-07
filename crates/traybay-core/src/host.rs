@@ -334,8 +334,15 @@ fn run_supervised(
             shown.level = LevelName::Problem;
             shown.headline = "Problem".into();
             shown.reason = Some(reason.clone());
-            shown.tooltip =
-                crate::tooltip::format(&format!("{PRODUCT_NAME}: Problem"), &[], 0, &[note]);
+            shown.tooltip = crate::tooltip::format(
+                &crate::tooltip::status_line(
+                    &format!("{PRODUCT_NAME}: Problem"),
+                    shown.tray.own_mb(),
+                ),
+                &[],
+                0,
+                &[note],
+            );
             emit(Event::Snapshot(Arc::new(shown)));
         }
         if settings::load(&options.folders.settings_file)
@@ -2419,7 +2426,7 @@ impl Host {
         }
         notes.push(memory.text.clone());
         let tooltip = crate::tooltip::format(
-            &format!("{PRODUCT_NAME}: {headline}"),
+            &crate::tooltip::status_line(&format!("{PRODUCT_NAME}: {headline}"), tray.own_mb()),
             &counts.shown_running,
             counts.more.as_ref().map_or(0, |m| m.running as usize),
             &notes,
