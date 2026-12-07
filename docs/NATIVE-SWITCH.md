@@ -7,7 +7,14 @@
 > The text of those parts stays below, marked "Cut", as a record only.
 > Traybay is a Windows app.
 > There are no macOS or Linux versions, and none are planned (D53, 2026-12-07).
-> The update bridge (3d), `rc-channel`, `switch`, `contract-v3`, `rename` and the app lanes A1 to A4 stay.
+> **2026-12-07: the old-install upgrade test is gone (D54).**
+> The owner: "no one has used the old version so lets just focus on the end result i think we can get rid of this bridge ci as long as all of this works".
+> CI no longer has the Bridge (Windows) jobs, and `native/tests/bridge/` is deleted.
+> Every passage below that describes the Bridge job, the bridge test or a pull request waiting for it is the record of what was built, not what CI runs now.
+> A beta candidate is gated on "CI result", "Native (windows-latest)", "Native window (Windows)" and "Native update (Windows)" instead.
+> The runtime contract 2 bridge in `crates/traybay-core/src/legacy/`, which hosts the owner's four existing apps, is a different thing and stays.
+>
+> The `rc-channel`, `switch`, `contract-v3`, `rename` lanes and the app lanes A1 to A4 stay.
 > Lane 5 `retire-tauri-windows` now deletes the whole Tauri app (`app/`) and its CI jobs.
 
 This is the plan for three things: N8 Tray's native Slint window replacing the Tauri app on Windows, the rename to Traybay, and the release machinery that makes all of it safe.
@@ -556,7 +563,8 @@ Each app lane adds the same check to its repo.
 
 **When the migration code goes:** R3 is the first release after R2 that the owner names, once R2 has run on his PC without a fault (owner step 8).
 After R3, an install from before the rename still has a way: its feed names R2, the stepping stone, which migrates it; R2 then updates to the current release.
-So R2 must never be deleted from GitHub, and the Bridge job's 0.6.0 run goes through it on every pull request that touches the update code.
+So R2 must never be deleted from GitHub.
+(Until 2026-12-07 the Bridge job's 0.6.0 run went through it on every pull request that touches the update code; D54 removed that run, so nothing in CI covers this path now.)
 
 ### With the switch or as the next release
 

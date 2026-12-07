@@ -920,3 +920,23 @@ There are no macOS or Linux versions, and none are planned.
 - **The website** says the same on the Traybay page, with no request link (n8builds-web).
 - **Unchanged:** the contract's `platforms` values, which are data a hosted app may list, and the code behind `cfg(...)` that CI still compiles and tests on Linux and macOS.
   Older decisions stay as written; this one overrides them where they differ.
+
+## D54. The old-install upgrade test is removed; betas and releases are gated on the native checks (2026-12-07)
+
+The owner on 2026-12-07: "no one has used the old version so lets just focus on the end result i think we can get rid of this bridge ci as long as all of this works".
+Nobody but the owner ever installed N8 Tray, the old web view app, and his own PC already runs native Traybay 0.8.0.
+So the test that updates an old N8 Tray install onto the native build protects no one, and it cost waiting time on every pull request.
+
+- **Removed from `.github/workflows/ci.yml`:** the jobs `bridge-scope`, `bridge-build`, `bridge-test-home` and `bridge-real-home`, the aggregate "Bridge (Windows)", and everything only they used: `native/tests/bridge/` (`bridge.ps1`, `msedgedriver.ps1`, `set-json.mjs`) and its allowlist entry in `scripts/check-text.mjs`.
+  "CI result" now depends on every remaining job.
+- **Kept:** the contract 2 bridge inside the app (`crates/traybay-core/src/legacy/`), which hosts the owner's four existing apps, with its Rust tests (`crates/traybay-core/tests/bridge.rs` and the unit tests), which run in the Test jobs.
+  `set-version.mjs`, which App release uses to stamp a dry run's version, moved to `native/scripts/`.
+- **What gates a beta:** `rc.yml` refuses a commit that is not on main (for a real run), and refuses any commit unless the latest run of each of "CI result", "Native (windows-latest)", "Native window (Windows)" and "Native update (Windows)" completed with success.
+  A check a lane skipped reports "skipped" and is refused, so a docs-only commit cannot be a candidate.
+- **What gates a release:** nothing in `release.yml` or `app-release.yml` ever required "Bridge (Windows)", so nothing there changes: every commit on main got there through a pull request with a green "CI result", the Release workflow runs `release:check`, and App release signs the installer and verifies the signature and the feed before it publishes.
+  The owner's word for stable and beta releases is unchanged.
+- **What still proves the end result:** a fresh install under a test name, a bad signature refused, a native-to-native update with the hosted app kept running, safe mode, and a setup closing a running copy ("Native update (Windows)"); the window end to end ("Native window (Windows)"); the release exe and the installer compared with 0.6.0's install ("Native (Windows)"); and App release checking the signed feed before it publishes.
+- **No longer covered in CI:** an update from an N8 Tray install (0.6.x or 0.7.x) to Traybay, the move of the old data folder with a crash after each step, the contract 2 apps staying hosted through that update, and the real-home checks (the sign-in entry, the notification identity, the WebView data folder removal).
+  Their code (`migrate/`, `legacy/`) stays until R2 and R3, tested by its Rust tests only.
+- **NSIS:** a `choco install nsis` that got a 503 from chocolatey.org failed a Windows job.
+  Every job now uses the composite action `.github/actions/nsis`: the NSIS on the runner image when it is already 3.11, otherwise Chocolatey retried five times with growing waits, then a check that the version is 3.11.
