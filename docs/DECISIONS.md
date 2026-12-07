@@ -5,7 +5,7 @@ Newest last; an entry is never rewritten, only superseded by a later one that sa
 
 ## D1. A public repo for the host and the contract (2026-11-09)
 
-The rebuilt N8 Tray (Tauri 2, Windows, macOS and Linux) and its contract live in this public repo, `n8watkins/n8tray`, under the MIT license.
+The rebuilt N8 Tray (Tauri 2 at first, Windows only since D46) and its contract live in this public repo, `n8watkins/n8tray`, under the MIT license.
 The PowerShell tray and the private modules (N8 Commentary, N8 Hotkeys) moved to the private repo `n8watkins/n8tray-modules` (renamed `n8watkins/n8tray-v1` and archived on 2026-11-11), which held the `n8tray` name until this repo took it.
 Lead Scraper stays private in its own repo.
 Public, because apps such as VoiceDock that anyone can install must be able to read the contract and run its conformance kit.
@@ -906,3 +906,17 @@ It does overlap the tray shape's bottom-right corner, and its transparent ring c
   A manifest that could not be read shows "!" on the gray tile, so it never looks like an app with no letters in its name.
   The palette (`view::icons::PALETTE`: blue, violet, magenta, fuchsia, sky, olive, slate, teal) is checked in tests for 4.5:1 against white, for a CIELAB distance of 25 or more between any two colors, and for each colored one being 25 degrees of hue or more from both themes' ok, attention and problem colors (no red, orange, amber or ok green).
   Under High Contrast the tile takes the system colors with a 1 px edge in the text color.
+
+## D53. Windows only, with no macOS or Linux version planned (2026-12-07)
+
+On 2026-12-07 the owner settled what D46 left open: "i say we just keep it as a windows project so update documentation accordingly".
+Traybay is a Windows app.
+There are no macOS or Linux versions, and none are planned.
+
+- **Supersedes the request clause of D46.** D46 said a Mac or Linux version could come back on request through a GitHub issue; that offer is withdrawn.
+  The rest of D46 stands.
+- **Documentation:** the README, the package description, the plan (`docs/NATIVE-SWITCH.md`), the parity page and the code comments that described macOS and Linux phases now say Windows only.
+  The roadmap row for macOS and Linux reads "Not planned", with no invitation to ask for one.
+- **The website** says the same on the Traybay page, with no request link (n8builds-web).
+- **Unchanged:** the contract's `platforms` values, which are data a hosted app may list, and the code behind `cfg(...)` that CI still compiles and tests on Linux and macOS.
+  Older decisions stay as written; this one overrides them where they differ.

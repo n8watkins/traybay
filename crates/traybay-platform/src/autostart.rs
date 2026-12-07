@@ -4,8 +4,10 @@
 //!
 //! - Windows: the value `Traybay` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 //! - Linux: `$XDG_CONFIG_HOME/autostart/traybay.desktop`.
-//! - macOS: `~/Library/LaunchAgents/dev.n8builds.traybay.plist` (SMAppService
-//!   comes with the macOS phase).
+//! - macOS: `~/Library/LaunchAgents/dev.n8builds.traybay.plist`.
+//!
+//! Traybay is a Windows app; the Linux and macOS entries exist only so the
+//! code compiles and is tested in CI.
 
 use std::io;
 use std::path::Path;
