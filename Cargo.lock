@@ -2602,7 +2602,7 @@ dependencies = [
 
 [[package]]
 name = "n8tray"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -5213,7 +5213,7 @@ dependencies = [
 
 [[package]]
 name = "traybay-conformance"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "chrono",
  "clap",
@@ -5228,7 +5228,7 @@ dependencies = [
 
 [[package]]
 name = "traybay-contract"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "chrono",
  "jsonschema",
@@ -5238,7 +5238,7 @@ dependencies = [
 
 [[package]]
 name = "traybay-core"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "chrono",
  "dunce",
@@ -5258,7 +5258,7 @@ dependencies = [
 
 [[package]]
 name = "traybay-platform"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "chrono",
  "libc",
