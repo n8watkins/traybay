@@ -109,6 +109,18 @@ cargo build --workspace
 
 Commits follow Conventional Commits and land through pull requests; see [RELEASING.md](RELEASING.md) and [AGENTS.md](AGENTS.md).
 
+## Built with
+
+Traybay's interface is built with [Slint](https://slint.dev), used under the Slint Royalty-free Desktop, Mobile, and Web Applications License v2.0.
+See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+<a href="https://slint.dev">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/slint/MadeWithSlint-logo-dark.svg">
+    <img src="docs/media/slint/MadeWithSlint-logo-light.svg" alt="#MadeWithSlint" width="160">
+  </picture>
+</a>
+
 ## License
 
 [MIT](LICENSE)
