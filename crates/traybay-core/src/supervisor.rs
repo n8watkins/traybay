@@ -23,6 +23,7 @@ use traybay_contract::status::{Level, State, Status};
 use traybay_platform::container::Container;
 use traybay_platform::gpu::GpuUse;
 
+use crate::PRODUCT_NAME;
 use crate::alerts::{Alert, AlertState};
 use crate::demand::DemandState;
 use crate::discovery::Discovered;
@@ -91,8 +92,13 @@ pub struct AppRuntime {
     pub attribution: Attribution,
     /// Set by the last failed start, shown until the next try.
     pub start_error: Option<String>,
-    /// "Start with Traybay" was applied (once, when the app was first found).
+    /// "Start with Traybay" was applied: when the app was first found, and
+    /// again after its manifest changed what runs while it was not running.
     pub auto_start_applied: bool,
+    /// The version an app Traybay did not start still runs after its
+    /// manifest changed what runs: Traybay never stops it for that, and
+    /// Details says what the user can do. Gone once it stops.
+    pub outdated: Option<String>,
     pub alerts: AlertState,
     pub alert: Option<Alert>,
     /// The app's demand rule, when it has one.
@@ -158,6 +164,7 @@ impl AppRuntime {
             attribution: Attribution::default(),
             start_error: None,
             auto_start_applied: false,
+            outdated: None,
             alerts: AlertState::default(),
             alert: None,
             demand: None,
@@ -197,6 +204,16 @@ impl AppRuntime {
         settings
             .auto_start
             .unwrap_or(self.manifest().auto_start_default.unwrap_or(false))
+    }
+
+    /// Whether a Traybay started the app's running process: this host (it
+    /// holds the handle), or on Windows one before it (the process is in the
+    /// app's Job Object, which only a Traybay creates). Only such an app is
+    /// ever stopped without the user asking (D12, D57).
+    pub fn started_by_traybay(&self) -> bool {
+        self.root
+            .as_ref()
+            .is_some_and(|r| r.ours() || self.container.is_some())
     }
 
     /// Whether the root process runs (or a live status says the app does).
@@ -513,6 +530,16 @@ impl AppRuntime {
             .map(|n| n.iter().map(|p| p.rss_mb).sum())
             .unwrap_or(0.0);
         let mut notes = self.found.notes.clone();
+        if let Some(old) = self.outdated.as_ref().filter(|_| running) {
+            let then = if should_run {
+                format!("{PRODUCT_NAME} then starts {}", m.version)
+            } else {
+                format!("then start it here to run {}", m.version)
+            };
+            notes.push(format!(
+                "Still runs {old}, from before its update: {PRODUCT_NAME} did not start it, so it does not stop it. Quit it; {then}"
+            ));
+        }
         if let Observation::Invalid(why) = &self.observation {
             notes.push(format!("Status ignored: {why}"));
         }

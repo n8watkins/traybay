@@ -1485,7 +1485,8 @@ fn a_manifest_change_that_does_not_affect_what_runs_restarts_nothing() {
     let mut renamed = manifest;
     renamed["name"] = json!("Renamed");
     renamed["description"] = json!("A new line");
-    renamed["menu"] = json!([{ "label": "Site", "type": "open-url", "url": "https://example.com" }]);
+    renamed["menu"] =
+        json!([{ "label": "Site", "type": "open-url", "url": "https://example.com" }]);
     tray.write_manifest("cosmetic", renamed);
     tray.wait_app("cosmetic", "the new name", |a| a.name == "Renamed");
     std::thread::sleep(Duration::from_secs(4));
@@ -1571,7 +1572,9 @@ fn a_manifest_change_respects_auto_start_turned_off() {
 
     manifest["version"] = json!("2.0.0");
     tray.write_manifest("optedout", manifest);
-    tray.wait_app("optedout", "the new version found", |a| a.version == "2.0.0");
+    tray.wait_app("optedout", "the new version found", |a| {
+        a.version == "2.0.0"
+    });
     std::thread::sleep(Duration::from_secs(4));
     let app = tray.wait_app("optedout", "the app", |_| true);
     assert!(!app.running && !app.should_run, "{app:?}");
