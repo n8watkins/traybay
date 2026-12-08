@@ -1,10 +1,6 @@
 //! Discovery: every `*.json` in the modules folder becomes an app (spec 3,
 //! plan 4.1). A manifest that cannot be used is reported, never dropped
 //! silently: the hub shows it as a problem row.
-//!
-//! Contract 2 manifests in the old modules folder are read by the contract 2
-//! bridge (`crate::legacy`), which reuses [`discover_with`] and
-//! [`from_value`].
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -15,29 +11,14 @@ use serde_json::Value;
 use traybay_contract::manifest::{Manifest, StatusSource};
 use traybay_contract::validate::{Kind, validate_as};
 
-/// Which contract an app speaks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Contract {
-    /// Contract 3, Traybay's own: the app's files are in Traybay's folders.
-    #[default]
-    Current,
-    /// Contract 2, hosted through the contract 2 bridge (`crate::legacy`)
-    /// until the app has its contract 3 release: its manifest, token and
-    /// status are in the old folders and its control plane is the old one.
-    Bridged,
-}
-
 /// A manifest the host can use.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Discovered {
-    /// The manifest as contract 3 reads it (a contract 2 manifest with its
-    /// names changed, `crate::legacy::translate`).
     pub manifest: Manifest,
     pub file: PathBuf,
     /// Things worth knowing that do not stop the app, such as fields this
     /// host does not know (spec section 10: ignored at run time).
     pub notes: Vec<String>,
-    pub contract: Contract,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,14 +54,9 @@ pub struct Discovery {
     pub problems: Vec<Problem>,
 }
 
-/// Reads every manifest in `dir`. A missing folder has no apps.
+/// Reads every `*.json` in `dir`, keeping the newer of two manifests for one
+/// id. A missing folder has no apps.
 pub fn discover(dir: &Path) -> Discovery {
-    discover_with(dir, read_manifest)
-}
-
-/// Reads every `*.json` in `dir` with `read`, keeping the newer of two
-/// manifests for one id.
-pub fn discover_with(dir: &Path, read: fn(&Path) -> Result<Discovered, Problem>) -> Discovery {
     let mut files: Vec<PathBuf> = match std::fs::read_dir(dir) {
         Ok(entries) => entries
             .filter_map(Result::ok)
@@ -100,7 +76,7 @@ pub fn discover_with(dir: &Path, read: fn(&Path) -> Result<Discovered, Problem>)
 
     let mut discovery = Discovery::default();
     for file in files {
-        match read(&file) {
+        match read_manifest(&file) {
             Err(problem) => discovery.problems.push(problem),
             Ok(found) => {
                 let id = found.manifest.id.clone();
@@ -164,7 +140,7 @@ fn problem(file: &Path, kind: ProblemKind, id: Option<String>, message: String) 
 }
 
 /// The manifest's JSON, or why it cannot be read.
-pub(crate) fn read_value(file: &Path) -> Result<Value, Problem> {
+fn read_value(file: &Path) -> Result<Value, Problem> {
     let text = std::fs::read_to_string(file).map_err(|e| {
         problem(
             file,
@@ -184,7 +160,7 @@ pub(crate) fn read_value(file: &Path) -> Result<Value, Problem> {
 }
 
 /// The `id` of a manifest's JSON, when it has one.
-pub(crate) fn id_of(value: &Value) -> Option<String> {
+fn id_of(value: &Value) -> Option<String> {
     value.get("id").and_then(Value::as_str).map(str::to_string)
 }
 
@@ -211,15 +187,11 @@ pub fn read_manifest(file: &Path) -> Result<Discovered, Problem> {
             ),
         ));
     }
-    from_value(file, value, Contract::Current)
+    from_value(file, value)
 }
 
 /// A manifest from its JSON, checked against contract 3's schema and rules.
-pub(crate) fn from_value(
-    file: &Path,
-    value: Value,
-    contract: Contract,
-) -> Result<Discovered, Problem> {
+fn from_value(file: &Path, value: Value) -> Result<Discovered, Problem> {
     let id = id_of(&value);
     if let Some(major) = value
         .get("contract")
@@ -271,7 +243,6 @@ pub(crate) fn from_value(
         manifest,
         file: file.to_path_buf(),
         notes,
-        contract,
     })
 }
 
@@ -279,11 +250,6 @@ pub(crate) fn from_value(
 /// watcher alive as long as changes matter.
 pub fn watch(dir: &Path, changed: Sender<()>) -> notify::Result<RecommendedWatcher> {
     std::fs::create_dir_all(dir).map_err(notify::Error::io)?;
-    watch_existing(dir, changed)
-}
-
-/// As [`watch`], for a folder that is not created when it is missing.
-pub fn watch_existing(dir: &Path, changed: Sender<()>) -> notify::Result<RecommendedWatcher> {
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         if event.is_ok() {
             let _ = changed.send(());
@@ -332,7 +298,6 @@ mod tests {
 
         let found = discover(dir.path());
         assert_eq!(found.apps.keys().collect::<Vec<_>>(), ["alpha"]);
-        assert_eq!(found.apps["alpha"].contract, Contract::Current);
         let kinds: Vec<_> = found.problems.iter().map(|p| p.kind).collect();
         assert_eq!(
             kinds,

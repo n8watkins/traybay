@@ -19,8 +19,10 @@ An installed copy from before the rename updates to Traybay like any other updat
 
 - Traybay installs into `%LOCALAPPDATA%\Programs\Traybay`, with its own Installed-apps entry and Start menu shortcut, and removes the old ones.
 - Its first start moves your settings, history and logs to `%LOCALAPPDATA%\Traybay` and takes over the sign-in entry.
+- Then the old data folder goes to the Recycle Bin, as long as it holds only the old install's own files.
+  If anything else is left in it (an app not yet updated, a file of yours), the folder stays and Details names what is left; once that is moved out, the next start removes the folder.
 - Hosted apps keep running.
-  Apps still on contract 2 stay hosted through a bridge until they have their contract 3 release; their panel says "Uses the old contract: update this app".
+  Traybay hosts apps on contract 3 only: an app still on contract 2 runs on its own, with its own tray icon, until it has its contract 3 release.
 - Windows remembers tray icons by the program's path, so you may have to drag Traybay's icon out of the taskbar's overflow once.
 - Windows treats Traybay as a new sender of notifications, with the default settings, once.
 
@@ -48,7 +50,6 @@ spec/
   schema/            its JSON Schemas (normative for the shape of every document)
   examples/          manifests for VoiceDock, Commentary, Hotkeys and Lead Scraper
   fixtures/          valid and invalid documents every implementation is tested against
-  v2/                contract 2 (the same contract under its earlier names), kept until the bridge ends
 crates/
   traybay-contract/      the contract's Rust types and validation (contract 3)
   traybay-conformance/   the conformance kit: the traybay-contract CLI (check, probe, the test tray)
@@ -56,10 +57,9 @@ crates/
   traybay-platform/      the OS layer: process snapshots, Job Objects, memory, GPU counters,
                          start at sign-in, toasts, single instance
   traybay-core/          the host without a window: discovery, intent, supervision, status,
-                         ownership, the lease, settings; tested against the fake modules;
-                         legacy/ is the contract 2 bridge (until R2), migrate/ the move from
-                         installs before the rename (until R3)
-  traybay-fake-module-v2/  a contract 2 fake module for the bridge's tests (until R2)
+                         ownership, the lease, settings; tested against the fake module;
+                         migrate/ the move from installs before the rename and the
+                         removal of their old data folder (until R3)
 native/                  the app (traybay.exe): tray icon, menu and a Slint window around the
                          host, its updater, and its NSIS installer
 app/                     the Tauri app, the 0.6.x shell: kept as the rollback build until
@@ -93,7 +93,7 @@ TRAYBAY_HOME=C:\tmp\tb native\target\release\traybay.exe   # in folders of its o
 ```
 
 With `TRAYBAY_HOME` it never touches the installed Traybay: its folders, its sign-in entry, its apps, and it installs no update unless a test names its own feed (`TRAYBAY_UPDATE_FEED`).
-`TRAYBAY_BRIDGE_HOME` points the contract 2 bridge at an old data folder of its own (tests).
+`TRAYBAY_OLD_HOME` points the move from before the rename at an old data folder of its own (tests); without it, a home of its own never reads or removes the real one.
 Without `TRAYBAY_HOME`, a build that is not the installed `traybay.exe` refuses to start and says to set it; `--real-home` makes it use your real folders anyway, own the sign-in entry and install updates, as the installed app does.
 `traybay --exit` ends a running Traybay (apps keep running) and `traybay --hide` closes its window, from any copy of the exe, and starting it again (or with `--show`) opens the window.
 `native/installer/build-installer.ps1` makes the installer; after each release, the App release workflow (`.github/workflows/app-release.yml`) builds, signs and publishes it with the update feed.

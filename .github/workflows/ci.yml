@@ -149,7 +149,7 @@ jobs:
           kit=target/kit-install/bin/traybay-contract
           "$kit" check spec/examples
           code=0
-          "$kit" check spec/v2/examples || code=$?
+          "$kit" check spec/fixtures/manifest/invalid/schema.contract-2.json || code=$?
           if [ "$code" -ne 1 ]; then
             echo "::error::the kit should refuse contract 2 manifests with exit code 1, got $code"
             exit 1

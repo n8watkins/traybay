@@ -21,12 +21,8 @@ const OLD_NAME_ALLOWED = [
   { path: 'crates/traybay-conformance/README.md', until: 'never (its table names the kits of contract 2)' },
   // This check, which names what it looks for.
   { path: 'scripts/check-text.mjs', until: 'never' },
-  // The contract 2 bridge and contract 2 itself: R2.
-  { path: 'crates/traybay-core/src/legacy/', until: 'R2' },
-  { path: 'crates/traybay-core/tests/bridge.rs', until: 'R2' },
-  { path: 'crates/traybay-fake-module-v2/', until: 'R2' },
-  { path: 'spec/v2/', until: 'R2' },
-  // Finding old installs, and telling their users what the update does: R3.
+  // Finding old installs and removing the old data folder, and telling
+  // their users what the update does: R3.
   { path: 'README.md', until: 'R3 (its line on the old name)', lines: [/^Traybay was called N8 Tray until 0\.8\.0\.$/] },
   { path: 'crates/traybay-core/src/migrate/', until: 'R3' },
   {
@@ -37,14 +33,10 @@ const OLD_NAME_ALLOWED = [
   { path: 'native/installer/verify-installer.ps1', until: 'R3 (the move from 0.6.0)' },
   {
     path: '.github/workflows/ci.yml',
-    until: 'R3 (the 0.6.0 release files and the bridge\'s old release), lane 5 (the Tauri app)',
+    until: 'R3 (the 0.6.0 release files), lane 5 (the Tauri app)',
     lines: [
       // The 0.6.0 release's files the installer is compared with.
       /'N8Tray_0\.6\.0_(x64-setup\.exe|SHA256SUMS\.txt)'/g,
-      // R0, the bridge's release from before the rename: its build and folders.
-      /\bN8TRAY_TEST_UPDATE_PUBKEY\b/g,
-      /\b(native\/target\/release|exe\/r0)\/n8tray\.exe\b/g,
-      /'N8Tray'/g,
       // The Tauri app's crate, exe and bundles (lane 5).
       /(-p|--bin) n8tray\b/g,
       /target[\\/]release[\\/]n8tray(\.exe)?\b/g,

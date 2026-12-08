@@ -74,8 +74,8 @@ fn embed_windows_resources() {
     println!("cargo:rerun-if-changed=../app/src-tauri/icons/icon.ico");
     // The exe is `traybay.exe`, the name the sign-in entry, the shortcut and
     // an update's restart use (D47). InternalName stays `traybay-native`:
-    // it is how a test tells a release build of this shell from the Tauri
-    // app's exe of the same name (native/tests/bridge/bridge.ps1).
+    // it is how CI and App release tell a release build of this shell from
+    // the Tauri app's exe of the same name.
 
     let rc = format!(
         r#"#include <winver.h>

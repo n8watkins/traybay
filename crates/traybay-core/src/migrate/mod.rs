@@ -7,6 +7,9 @@
 //!   or the Tauri app's single-instance names) is asked to exit;
 //! - [`data`]: Traybay's own files move to `%LOCALAPPDATA%\Traybay`,
 //!   journaled so a crash is finished by the next start;
+//! - [`old_folder`]: once that move is done, the old data folder goes to the
+//!   Recycle Bin when it holds only N8 Tray's own files, or stays, with a
+//!   line in Details naming what is left;
 //! - [`install::sign_in`]: the sign-in value `N8 Tray` goes when it starts
 //!   our old exe (the host then writes `Traybay` as the user's setting says);
 //! - [`leftovers`]: the old install folder, when only our files are left in
@@ -18,14 +21,15 @@
 pub mod data;
 pub mod install;
 pub mod leftovers;
+pub mod old_folder;
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tracing::{info, warn};
 
 use crate::discovery::{Problem, ProblemKind};
 use crate::folders::Folders;
-use crate::legacy::OldFolders;
 
 /// The product's old name: the Installed-apps entry, the Start menu shortcut
 /// and the sign-in value N8 Tray used.
@@ -34,11 +38,72 @@ pub const OLD_PRODUCT: &str = "N8 Tray";
 pub const OLD_EXES: [&str; 2] = ["n8tray.exe", "n8 tray.exe"];
 /// The old install folder under `%LOCALAPPDATA%`.
 pub const OLD_INSTALL_FOLDER: &str = "N8 Tray";
+/// The folder N8 Tray kept its data in, under `%LOCALAPPDATA%`.
+pub const OLD_FOLDER: &str = "N8Tray";
 /// The Tauri app's identifier: its WebView data folder and its
 /// single-instance objects are named after it.
 pub const TAURI_IDENTIFIER: &str = "com.n8watkins.n8tray";
 /// The old native shell's single-instance names: `N8TrayNative-<hash>`.
 pub const OLD_INSTANCE_PREFIX: &str = "N8TrayNative-";
+/// The PowerShell N8 Tray's single-instance mutex (D13). While it exists the
+/// PowerShell tray may still write to the old folder: nothing is moved or
+/// removed until it is gone (no PowerShell tray is known to still start).
+pub const POWERSHELL_TRAY_MUTEX: &str = "Local\\N8Tray_SingleInstance";
+/// Points the move at an old data folder other than the user's, for tests
+/// (with `TRAYBAY_HOME`).
+pub const OLD_HOME_ENV: &str = "TRAYBAY_OLD_HOME";
+
+/// N8 Tray's data folder, and the runtime and modules folders contract 2
+/// kept in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OldFolders {
+    pub base: PathBuf,
+    pub modules: PathBuf,
+    pub run: PathBuf,
+}
+
+impl OldFolders {
+    /// The folders under one old data folder.
+    pub fn under(base: &Path) -> OldFolders {
+        OldFolders {
+            base: base.to_path_buf(),
+            modules: base.join("modules"),
+            run: base.join("run"),
+        }
+    }
+
+    /// The user's old folder, `%LOCALAPPDATA%\N8Tray` (N8 Tray had no
+    /// install outside Windows that Traybay replaces, D46).
+    pub fn for_user() -> Option<OldFolders> {
+        if !cfg!(windows) {
+            return None;
+        }
+        std::env::var_os("LOCALAPPDATA")
+            .filter(|v| !v.is_empty())
+            .map(|d| OldFolders::under(&PathBuf::from(d).join(OLD_FOLDER)))
+    }
+
+    /// The old folder for these folders: the user's when Traybay's folders
+    /// are the user's own; in a home of its own (tests) only
+    /// `TRAYBAY_OLD_HOME`, so a test never touches the real one.
+    pub fn from_env(isolated: bool) -> Option<OldFolders> {
+        if !isolated {
+            return OldFolders::for_user();
+        }
+        std::env::var_os(OLD_HOME_ENV)
+            .filter(|v| !v.is_empty())
+            .map(|home| OldFolders::under(Path::new(&home)))
+    }
+
+    pub fn exists(&self) -> bool {
+        self.base.is_dir()
+    }
+}
+
+/// Whether the PowerShell N8 Tray runs in this session.
+pub fn powershell_tray_running() -> bool {
+    traybay_platform::single::mutex_exists(POWERSHELL_TRAY_MUTEX)
+}
 
 /// The single-instance name an N8 Tray native shell used for a runtime
 /// folder (`N8TrayNative-<FNV-1a of the lower-case path>`), as Traybay's
@@ -91,11 +156,6 @@ pub struct Started {
     pub start_first: Vec<String>,
     /// Lines for Details (`Options::notices`).
     pub notices: Vec<Problem>,
-    /// Step 4 is the host's: the apps' folders still have to move
-    /// (`data::Outcome::MovePending`).
-    pub move_pending: bool,
-    /// The old host lock the move held, for the bridge to keep.
-    pub old_lock: crate::host::OldLock,
 }
 
 /// What [`first_start_with`] asks of the system; tests pass their own.
@@ -104,14 +164,18 @@ pub struct Checks<'a> {
     pub after: &'a mut dyn FnMut(data::Step) -> bool,
     /// Asks old copies to exit; false when one still runs.
     pub old_copies_gone: &'a mut dyn FnMut(&OldFolders) -> bool,
-    /// Whether the PowerShell tray runs (`legacy::powershell_tray_running`).
+    /// Whether the PowerShell tray runs ([`powershell_tray_running`]).
     pub powershell_tray: &'a dyn Fn() -> bool,
     /// Removes the old sign-in value ([`install::sign_in`]).
     pub sign_in: &'a mut dyn FnMut(),
+    /// Removes the old data folder so it can be got back
+    /// (`traybay_platform::recycle::to_recycle_bin`).
+    pub recycle: &'a dyn Fn(&Path) -> std::io::Result<()>,
 }
 
 /// Runs the first-start migration for `folders` (every start; it does
-/// nothing once done). `after` is the test hook of [`data::run`].
+/// nothing once done and the old folder is gone). `after` is the test hook
+/// of [`data::run`].
 pub fn first_start(
     folders: &Folders,
     wait: Duration,
@@ -123,12 +187,13 @@ pub fn first_start(
         Checks {
             after,
             old_copies_gone: &mut |old| ask_old_copies_to_exit(old, wait),
-            powershell_tray: &crate::legacy::powershell_tray_running,
+            powershell_tray: &powershell_tray_running,
             sign_in: &mut || {
                 if !isolated {
                     install::sign_in();
                 }
             },
+            recycle: &traybay_platform::recycle::to_recycle_bin,
         },
     )
 }
@@ -137,16 +202,18 @@ pub fn first_start(
 /// once Traybay has the user's settings (no old folder, or the copy done):
 /// while an old copy or the PowerShell tray keeps the move waiting, Traybay
 /// runs on default settings, and removing the value then would leave
-/// nothing to start at sign-in.
+/// nothing to start at sign-in. The old folder goes only once the move is
+/// done ([`old_folder`]).
 pub fn first_start_with(folders: &Folders, checks: Checks<'_>) -> Started {
     let Checks {
         after,
         old_copies_gone,
         powershell_tray,
         sign_in,
+        recycle,
     } = checks;
     let mut started = Started::default();
-    let Some(old) = folders.bridge.clone() else {
+    let Some(old) = folders.old.clone() else {
         return started;
     };
     if !old.exists() {
@@ -161,29 +228,32 @@ pub fn first_start_with(folders: &Folders, checks: Checks<'_>) -> Started {
     }
     if powershell_tray() {
         info!(
-            "The PowerShell N8 Tray runs ({}); Traybay starts without moving its files and tries again at the next start",
-            crate::legacy::POWERSHELL_TRAY_MUTEX
+            "The PowerShell N8 Tray runs ({POWERSHELL_TRAY_MUTEX}); Traybay starts without moving its files and tries again at the next start"
         );
         started.notices.push(waiting(&old));
         return started;
     }
-    let (outcome, lock) = data::run_holding(&old, folders, after);
-    started.old_lock = crate::host::OldLock::new(lock);
-    match outcome {
+    match data::run(&old, folders, after) {
         data::Outcome::Migrated { restart } => {
             started.start_first = restart;
             sign_in();
         }
-        data::Outcome::MovePending => {
-            started.move_pending = true;
-            sign_in();
-        }
         data::Outcome::Nothing | data::Outcome::AlreadyDone => sign_in(),
-        data::Outcome::Waiting => started.notices.push(waiting(&old)),
-        data::Outcome::Failed(e) => started.notices.push(not_moved(&old, &e)),
+        data::Outcome::Waiting => {
+            started.notices.push(waiting(&old));
+            return started;
+        }
+        data::Outcome::Failed(e) => {
+            started.notices.push(not_moved(&old, &e));
+            return started;
+        }
         data::Outcome::Interrupted(step) => {
             info!("The move stopped after {step:?} (test)");
+            return started;
         }
+    }
+    if let Some(kept) = old_folder::remove(&old, folders, recycle) {
+        started.notices.push(kept);
     }
     started
 }
@@ -223,6 +293,7 @@ mod tests {
                 old_copies_gone: &mut |_| gone,
                 powershell_tray: &move || powershell,
                 sign_in: &mut || signed += 1,
+                recycle: &|path| std::fs::remove_dir_all(path),
             },
         );
         (started, signed)
@@ -238,13 +309,14 @@ mod tests {
         )
         .unwrap();
         let mut folders = Folders::under(&dir.path().join("Traybay"));
-        folders.bridge = Some(old.clone());
+        folders.old = Some(old.clone());
         (dir, folders, old)
     }
 
     /// While the move waits (an old copy holds the lock, will not exit, or
     /// the PowerShell tray runs), the old sign-in value stays: Traybay has
-    /// no settings yet. Once the copy is done, it goes.
+    /// no settings yet, and the old folder is not touched. Once the copy is
+    /// done, the value goes, and so does the old folder.
     #[test]
     fn the_old_sign_in_value_goes_only_once_the_settings_are_here() {
         let (_dir, folders, old) = homes();
@@ -260,12 +332,12 @@ mod tests {
         );
         assert_eq!(run(&folders, true, true).1, 0, "the PowerShell tray runs");
         assert!(!folders.settings_file.exists());
+        assert!(old.exists());
         let (started, signed) = run(&folders, true, false);
         assert_eq!(signed, 1);
-        assert!(started.notices.is_empty());
-        assert!(started.old_lock.is_held(), "the lock goes to the bridge");
+        assert!(started.notices.is_empty(), "{:?}", started.notices);
         assert!(folders.settings_file.exists());
-        drop(started);
+        assert!(!old.exists(), "only N8 Tray's own files: removed");
         // Later starts: done, and the value is checked again (an old copy
         // started by hand may have written it back).
         assert_eq!(run(&folders, true, false).1, 1);
@@ -275,7 +347,25 @@ mod tests {
     fn no_old_folder_still_removes_the_old_value() {
         let dir = tempfile::tempdir().unwrap();
         let mut folders = Folders::under(&dir.path().join("Traybay"));
-        folders.bridge = Some(OldFolders::under(&dir.path().join("N8Tray")));
+        folders.old = Some(OldFolders::under(&dir.path().join("N8Tray")));
         assert_eq!(run(&folders, true, false).1, 1);
+    }
+
+    /// Something Traybay does not know in the old folder: the move is done,
+    /// the folder stays, and Details names what is left.
+    #[test]
+    fn an_unknown_file_keeps_the_old_folder_with_a_line_in_details() {
+        let (_dir, folders, old) = homes();
+        std::fs::write(old.base.join("notes.txt"), "mine").unwrap();
+        let (started, _) = run(&folders, true, false);
+        assert!(folders.settings_file.exists());
+        assert!(old.base.join("notes.txt").is_file());
+        assert_eq!(started.notices.len(), 1);
+        assert_eq!(started.notices[0].kind, ProblemKind::Migration);
+        assert!(
+            started.notices[0].message.contains("notes.txt"),
+            "{}",
+            started.notices[0].message
+        );
     }
 }

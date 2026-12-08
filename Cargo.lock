@@ -5257,21 +5257,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "traybay-fake-module-v2"
-version = "0.8.0"
-dependencies = [
- "chrono",
- "clap",
- "getrandom 0.4.3",
- "serde",
- "serde_json",
- "sysinfo",
- "tempfile",
- "tiny_http",
- "traybay-contract",
-]
-
-[[package]]
 name = "traybay-platform"
 version = "0.8.0"
 dependencies = [

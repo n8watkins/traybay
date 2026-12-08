@@ -1,6 +1,6 @@
 # Traybay contract, version 3
 
-Contract 3 is contract 2 with the names changed and nothing else; its predecessor is contract 2 (`spec/v2/contract-v2.md` at tag `v0.6.0`).
+Contract 3 is contract 2 with the names changed and nothing else; its predecessor is contract 2 (`spec/contract-v2.md` at tag `v0.6.0`).
 
 This is the contract between Traybay (the host) and the apps it shows (modules).
 An app that follows it runs on its own, with its own tray icon if it has one, and is picked up by Traybay when Traybay runs, with no code shared between them.
@@ -451,7 +451,7 @@ An app with `trayIcon: "hide-when-hosted"` reads the lease at start and every 5 
   Hosts ignore unknown fields at run time, so an app can adopt a newer minor field without breaking an older host.
   The authoring check (`traybay-contract check`) is strict and rejects unknown fields, so typos are caught; an app pins the kit version it is checked against.
 - A change that would make a document valid today invalid, or change what a field means, is a new major.
-- **Version 2** is this contract under its earlier names (tag `v0.6.0`, `spec/v2/contract-v2.md`).
+- **Version 2** is this contract under its earlier names (tag `v0.6.0`, `spec/contract-v2.md`).
   Moving an app from 2 to 3 is mechanical: the new names and `contract: 3`, nothing to redesign.
 - **Version 1** (the PowerShell tray's `modular.json`) is not part of this contract and the kit does not check it.
 

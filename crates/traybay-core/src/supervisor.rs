@@ -176,14 +176,9 @@ impl AppRuntime {
         &self.found.manifest.id
     }
 
-    /// The app's Job Object, if it exists: by its name, or for a contract 2
-    /// app that kept running across the update, by the old name the contract
-    /// 2 bridge knows (`crate::legacy`).
+    /// The app's Job Object, if it exists, by its name.
     pub fn open_container(&self) -> Option<Container> {
-        Container::open(self.id()).or_else(|| match self.found.contract {
-            crate::discovery::Contract::Bridged => crate::legacy::open_container(self.id()),
-            crate::discovery::Contract::Current => None,
-        })
+        Container::open(self.id())
     }
 
     pub fn supported(&self) -> bool {
@@ -961,7 +956,6 @@ mod tests {
             manifest,
             file: PathBuf::from("a.json"),
             notes: vec![],
-            contract: Default::default(),
         })
     }
 

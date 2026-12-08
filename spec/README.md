@@ -9,8 +9,9 @@
 - [`examples/`](examples): manifests for VoiceDock, N8 Commentary, N8 Hotkeys and Lead Scraper.
   They describe each app as it will be once it adopts the contract, so some switches they name (such as `-Stop`) arrive with that adoption.
 - [`fixtures/`](fixtures): documents every implementation is tested against.
-- [`v2/`](v2), with [`v2/contract-v2.md`](v2/contract-v2.md): contract 2, the same contract under its earlier names, with its schemas, fixtures and examples.
-  The host reads contract 2 apps from them until the bridge ends; the conformance kit does not check contract 2.
+
+Contract 2, the same contract under its earlier names, is `spec/contract-v2.md` at tag `v0.6.0`, with its schemas, fixtures and examples.
+Neither the host nor the conformance kit reads it any more.
 
 ## Fixtures
 
@@ -19,5 +20,4 @@
 `<kind>` is `manifest`, `status`, `lease` or `action-result`.
 
 The Rust tests in `crates/traybay-contract/tests/fixtures.rs` run every fixture and example on every pull request, and fail when section 11 documents a rule no fixture covers.
-The same tests run on `v2/` against the frozen contract 2 crate.
 Another implementation (an app's own reader, for example) can reuse the fixtures the same way.

@@ -954,3 +954,27 @@ The details and the owner's steps are in [RELEASE-APPROVAL.md](RELEASE-APPROVAL.
 - **Artifacts used after the approval are kept 30 days**, as long as GitHub holds an approval.
 - **Not gated**: release-kit's Release workflow still publishes the notes-only GitHub Release, marked latest, before the click, so the feed returns 404 until he approves (installed copies see no update). Follow-up for release-kit: create it as a draft or not latest, and let App release mark it latest after the feed checks.
 - **What agents cannot do**: approve a deployment or change the environment; Claude Code's deny rules block both. His gh token can, so the rule binds through those rules and through other harnesses only as far as they carry the same rules.
+
+## D56. The contract 2 bridge ends; the old data folder goes to the Recycle Bin (R2, 2026-12-07)
+
+The owner on 2026-12-07: "remove the bridge".
+All four of his apps (VoiceDock, N8 Hotkeys, N8 Commentary, Lead Scraper) had their contract 3 releases installed on his PC that day, with their manifests in `%LOCALAPPDATA%\Traybay\modules`, and the old modules folder was empty.
+This is lane `end-bridge`, R2 of docs/NATIVE-SWITCH.md.
+
+- **Deleted:** `crates/traybay-core/src/legacy/` and every call of it in the host (the second discovery of the old modules folder and its watcher, the old lease `N8Tray\run\host.json`, the old host lock held while running, the old-named Job Objects, the old control-plane path, the "Uses the old contract" note), `crates/traybay-core/tests/bridge.rs`, `crates/traybay-fake-module-v2`, and `spec/v2/` (contract 2's text, schemas, fixtures and examples, and the contract 1 schema).
+  With one contract left, the host's `Contract` and `Protocol` types went too: the control plane is `/traybay/v3` and a status must say `contract: 3`.
+  Contract 2's text stays findable at tag `v0.6.0` (`spec/contract-v2.md`; the references that said `spec/v2/` were wrong, since that folder never existed at that tag).
+- **An app still on contract 2** is not hosted: it runs on its own, with its own tray icon, until it has its contract 3 release; a contract 2 manifest put in Traybay's modules folder shows as a problem, as before.
+- **The move's step 4 is the first start's.** Under R1 the host did it, because the bridge could be running apps from the old `apps` and `tools` and had to stop them first. With no bridge, no host runs anything from those folders, so `migrate::data::run` renames them itself (with the same retries while Windows reports a file in use); a folder still in use leaves the journal at "move", a line in Details, and the next start tries again.
+  An R1 journal that lists apps its host stopped is still honoured: those apps are started by the next host, as before.
+- **The old data folder** (`%LOCALAPPDATA%\N8Tray`) is removed at a start once the journal says done from that folder, no old copy holds its lock, and it holds only the old install's own files: `settings.json`, `status.json`, the files in `history` and `logs`, `start-count`, `settings.pre-import-*.json`, `build` and `cache` (the PowerShell tray's leftovers), an empty `modules`, and in `run` only `host.json`, `host.lock`, `<id>.token` and `<id>.status.json`.
+  The plan asked for an empty `run`; the files contract 2 wrote there stay after every app moves (the owner's held the old lease, the lock, two tokens and a status file), and nothing reads them, so they count as the old install's own.
+  Anything else keeps the folder, and Details shows one line naming up to four entries (a manifest by its app) and how many more; the next start looks again.
+- **The Recycle Bin, not a delete**, though the plan said "deletes": the folder held the user's settings and history, and a recoverable removal costs nothing (`traybay_platform::recycle`, `SHFileOperationW` with `FOF_ALLOWUNDO` and no UI).
+  An item too large for the Recycle Bin is deleted by Windows instead; the owner's folder is about 172 MB, nearly all of it `build`.
+  The folder is renamed aside and back first, which Windows refuses while a file in it is open, so a folder in use is left whole rather than half recycled.
+  The log names each top-level entry with its files and size rather than every file (`build` holds a cargo target folder).
+- **The test switch** `TRAYBAY_BRIDGE_HOME` is now `TRAYBAY_OLD_HOME`: it points the move and the removal at an old folder of a test's own; a home of its own without it never reads the real one.
+- **Name check:** the allowlist entries for `legacy/`, `tests/bridge.rs`, `traybay-fake-module-v2/` and `spec/v2/` are gone, and so are the `ci.yml` patterns for R0's build, which the removal of the Bridge jobs (D54) left unused.
+  What may still carry the old name: `crates/traybay-core/src/migrate/`, the installer's migration section and `verify-installer.ps1`, the README's one line, the 0.6.0 file names in `ci.yml` (all until R3), the Tauri app and the places that name its crate (lane 5), and history.
+- **Release note:** "Traybay no longer hosts apps on the old contract 2, and it moves the old data folder from before the rename to the Recycle Bin once only its own old files are left in it."
