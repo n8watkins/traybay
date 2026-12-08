@@ -175,6 +175,7 @@ export const tray = (windowOpen: boolean) => ({
   rssMb: 15.2,
   windowMb: windowOpen ? 96.4 : 0,
   privateMb: 12.8,
+  ramMb: 4.6,
   windowPrivateMb: windowOpen ? 88.1 : null,
   cpuPercent: 0.1,
   history: hist(series(14, 1.5, 5), series(0.1, 0.1, 6)),
@@ -217,7 +218,7 @@ export const busy: HostSnapshot = {
   problems: [],
   tray: tray(true),
   // As the host writes it (crates/traybay-core/tests/native_fixtures.rs checks every fixture's).
-  tooltip: "Traybay: Needs attention · 13 MB\nRunning: Lead Scraper, N8 Hotkeys, VoiceDock\n1.9 GB in all",
+  tooltip: "Traybay: Needs attention · 5 MB RAM\nRunning: Lead Scraper, N8 Hotkeys, VoiceDock\n1.9 GB in all",
   settings,
   update: { channel: "stable", available: null, url: null, checkedAt: null, error: null, install: "idle", progress: null, installError: null },
 };
@@ -232,7 +233,7 @@ export const healthy: HostSnapshot = {
   ...pinnedCounts(2, 3),
   memory: { n8Mb: 780, text: "780 MB in all" },
   apps: [hotkeys, voicedock, commentary],
-  tooltip: "Traybay: Healthy · 13 MB\nRunning: N8 Hotkeys, VoiceDock\n780 MB in all",
+  tooltip: "Traybay: Healthy · 5 MB RAM\nRunning: N8 Hotkeys, VoiceDock\n780 MB in all",
 };
 
 export const trouble: HostSnapshot = {
@@ -262,7 +263,7 @@ export const trouble: HostSnapshot = {
     { ...commentary, actions: commentary.actions.map((a) => (a.kind === "start" ? { ...a, confirm: true } : a)) },
   ],
   problems: [{ file: "broken.json", id: "broken", message: "Manifest invalid: /status: \"type\" is required" }],
-  tooltip: "Traybay: Problem · 13 MB\nRunning: N8 Hotkeys\n1.9 GB in all",
+  tooltip: "Traybay: Problem · 5 MB RAM\nRunning: N8 Hotkeys\n1.9 GB in all",
   update: { channel: "stable", available: "0.3.0", url: "https://github.com/n8watkins/traybay/releases/tag/v0.3.0", checkedAt: null, error: null, install: "idle", progress: null, installError: null },
 };
 
@@ -276,7 +277,7 @@ export const empty: HostSnapshot = {
   ...pinnedCounts(0, 0),
   apps: [],
   memory: { n8Mb: 15, text: "15 MB in all" },
-  tooltip: "Traybay: No apps · 13 MB\n15 MB in all",
+  tooltip: "Traybay: No apps · 5 MB RAM\n15 MB in all",
 };
 
 /** Healthy, while an update downloads. */
@@ -313,7 +314,7 @@ export const pinned: HostSnapshot = {
     voicedock,
     unpinned(commentary),
   ],
-  tooltip: "Traybay: Needs attention · 13 MB\nRunning: Lead Scraper, VoiceDock · 1 more running\n768 MB in all",
+  tooltip: "Traybay: Needs attention · 5 MB RAM\nRunning: Lead Scraper, VoiceDock · 1 more running\n768 MB in all",
 };
 
 /**
@@ -347,7 +348,7 @@ export const compactTall: HostSnapshot = {
   ...pinnedCounts(9, 12),
   memory: { n8Mb: 342, text: "342 MB in all" },
   apps: dozenApps,
-  tooltip: "Traybay: Healthy · 13 MB\nRunning: Audio Bridge, Clip Keeper, N8 Hotkeys, Lead Scraper, Mailroom, Note Sync, Pu...\n342 MB in all",
+  tooltip: "Traybay: Healthy · 5 MB RAM\nRunning: Audio Bridge, Clip Keeper, N8 Hotkeys, Lead Scraper, Mailroom, Note Sync,...\n342 MB in all",
   settings: { ...settings, compact: true, windowHeight: "tall", windowHeightPx: 600 },
 };
 

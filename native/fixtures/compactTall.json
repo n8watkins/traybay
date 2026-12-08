@@ -883,6 +883,7 @@
     "rssMb": 15.2,
     "windowMb": 96.4,
     "privateMb": 12.8,
+    "ramMb": 4.6,
     "windowPrivateMb": 88.1,
     "cpuPercent": 0.1,
     "history": {
@@ -1073,7 +1074,7 @@
       ]
     }
   },
-  "tooltip": "Traybay: Healthy · 13 MB\nRunning: Audio Bridge, Clip Keeper, N8 Hotkeys, Lead Scraper, Mailroom, Note Sync, Pu...\n342 MB in all",
+  "tooltip": "Traybay: Healthy · 5 MB RAM\nRunning: Audio Bridge, Clip Keeper, N8 Hotkeys, Lead Scraper, Mailroom, Note Sync,...\n342 MB in all",
   "settings": {
     "launchAtSignIn": true,
     "signInForeign": false,

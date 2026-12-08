@@ -109,18 +109,21 @@ pub struct TrayUsage {
     pub private_mb: Option<f64>,
     /// The window's processes' private memory (the window's budget metric).
     pub window_private_mb: Option<f64>,
+    /// The tray process's private working set: the figure Task Manager's
+    /// Memory column shows (the tooltip's "RAM"). `None` where the OS does
+    /// not give it.
+    pub ram_mb: Option<f64>,
     pub cpu_percent: Option<f64>,
     pub history: Option<HistoryView>,
 }
 
 /// The last 15 minutes in 10 s steps, oldest first (0 where nothing ran).
 impl TrayUsage {
-    /// What the tray process alone costs: its private memory (the figure
-    /// Task Manager shows), else its in-use memory, the same pick as the hub's
-    /// "This app" row. `None` while the process is not measured yet.
-    pub fn own_mb(&self) -> Option<f64> {
-        self.private_mb
-            .or((self.rss_mb > 0.0).then_some(self.rss_mb))
+    /// The RAM the tooltip says: the private working set, as Task Manager
+    /// shows it, else the whole working set (a little more, never the commit
+    /// size). `None` while the process is not measured yet.
+    pub fn own_ram_mb(&self) -> Option<f64> {
+        self.ram_mb.or((self.rss_mb > 0.0).then_some(self.rss_mb))
     }
 }
 

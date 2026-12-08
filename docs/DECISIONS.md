@@ -1001,3 +1001,14 @@ The causes: the host's "manifest changed" branch only replaced the manifest it h
 - **A fresh start for a new install:** the crash count, "not restarted again" and the last failed start of the old install are cleared, so a fixed version is not held back by the broken one's history.
 - A stop already in progress finishes as asked: a user's stop stays a stop, and a restart in progress starts from the new manifest.
 - **Tests:** `crates/traybay-core/tests/fake_module.rs` reproduces both cases with the fake module (a running app rewritten with a new `installDir` and version runs from the new folder and the old process is gone; a stopped app with `autoStartDefault: true` starts after a new version) and covers the must-nots (a cosmetic change or an identical rewrite restarts nothing, the user's auto-start off stands, a stopped-by-hand app stays stopped for a cosmetic change, an app Traybay found running keeps running with the Details line); `host::tests::what_a_manifest_change_changes_in_what_runs` pins the rule.
+
+## D58. The tooltip shows Traybay's RAM as Task Manager does (2026-12-07)
+
+The tooltip's first line (added in pull request #104, "Traybay: Healthy · 16 MB") showed Traybay's private bytes, which is commit size.
+Task Manager's default Memory column is the private working set, about 4 to 5 MB for the idle tray, so the two never matched and a person could not check the figure.
+
+- The first line now reads "Traybay: Healthy · 4 MB RAM": the private working set, labeled RAM.
+  On Windows it is `WorkingSetPrivateSize` from the same `SystemProcessInformation` call that already reads every process, the figure Task Manager shows (`ProcInfo::private_working_set_bytes`, `TrayUsage::ram_mb`).
+- Where the OS gives no private working set, the whole working set stands in (a little more, never the commit size); before the first measurement the line is the status alone.
+- Commit size is not in the tooltip any more; the snapshot's `privateMb`, the hub's rows, the history and the log keep it.
+- **Release note:** "The tray tooltip now shows Traybay's memory as RAM in use, the same figure Task Manager shows."

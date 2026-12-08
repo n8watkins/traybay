@@ -21,6 +21,7 @@
     "rssMb": 15.2,
     "windowMb": 96.4,
     "privateMb": 12.8,
+    "ramMb": 4.6,
     "windowPrivateMb": 88.1,
     "cpuPercent": 0.1,
     "history": {
@@ -211,7 +212,7 @@
       ]
     }
   },
-  "tooltip": "Traybay: No apps · 13 MB\n15 MB in all",
+  "tooltip": "Traybay: No apps · 5 MB RAM\n15 MB in all",
   "settings": {
     "launchAtSignIn": true,
     "signInForeign": false,

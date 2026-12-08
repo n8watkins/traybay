@@ -22,6 +22,9 @@ pub struct ProcInfo {
     pub rss_bytes: u64,
     /// Private bytes on Windows; not read elsewhere.
     pub private_bytes: Option<u64>,
+    /// Private working set on Windows: the figure Task Manager's default
+    /// Memory column shows; not read elsewhere.
+    pub private_working_set_bytes: Option<u64>,
 }
 
 /// Every process at one moment.
@@ -86,6 +89,7 @@ impl Processes {
                     cpu_time_ms: p.accumulated_cpu_time(),
                     rss_bytes: p.memory(),
                     private_bytes: None,
+                    private_working_set_bytes: None,
                 })
                 .collect();
             Ok(ProcessSnapshot {

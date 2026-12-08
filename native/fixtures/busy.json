@@ -986,6 +986,7 @@
     "rssMb": 15.2,
     "windowMb": 96.4,
     "privateMb": 12.8,
+    "ramMb": 4.6,
     "windowPrivateMb": 88.1,
     "cpuPercent": 0.1,
     "history": {
@@ -1176,7 +1177,7 @@
       ]
     }
   },
-  "tooltip": "Traybay: Needs attention · 13 MB\nRunning: Lead Scraper, N8 Hotkeys, VoiceDock\n1.9 GB in all",
+  "tooltip": "Traybay: Needs attention · 5 MB RAM\nRunning: Lead Scraper, N8 Hotkeys, VoiceDock\n1.9 GB in all",
   "settings": {
     "launchAtSignIn": true,
     "signInForeign": false,

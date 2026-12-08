@@ -484,6 +484,7 @@
     "rssMb": 15.2,
     "windowMb": 96.4,
     "privateMb": 12.8,
+    "ramMb": 4.6,
     "windowPrivateMb": 88.1,
     "cpuPercent": 0.1,
     "history": {
@@ -674,7 +675,7 @@
       ]
     }
   },
-  "tooltip": "Traybay: Problem · 13 MB\nRunning: N8 Hotkeys\n1.9 GB in all",
+  "tooltip": "Traybay: Problem · 5 MB RAM\nRunning: N8 Hotkeys\n1.9 GB in all",
   "settings": {
     "launchAtSignIn": true,
     "signInForeign": false,

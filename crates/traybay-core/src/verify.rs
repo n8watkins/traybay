@@ -295,6 +295,7 @@ mod tests {
             cpu_time_ms: 0,
             rss_bytes: 10 << 20,
             private_bytes: None,
+            private_working_set_bytes: None,
         }
     }
 

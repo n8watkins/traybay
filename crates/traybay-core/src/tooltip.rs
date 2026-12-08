@@ -17,14 +17,15 @@ fn cut(text: &str, max: usize) -> String {
     out
 }
 
-/// The tooltip's first line: "Traybay: Healthy · 4 MB", Traybay's own memory
-/// (`TrayUsage::own_mb`) after the status, joined with " · " as the hub's
-/// rows and the menu do. Without a measurement yet it is the status alone,
-/// never "0 MB". The status is first and short, so the cut in `format`
-/// never reaches it.
-pub fn status_line(status: &str, own_mb: Option<f64>) -> String {
-    match own_mb {
-        Some(mb) => format!("{status} \u{b7} {}", crate::util::mb_text(mb)),
+/// The tooltip's first line: "Traybay: Healthy · 4 MB RAM", Traybay's own RAM
+/// (`TrayUsage::own_ram_mb`, the private working set, so it can be checked
+/// against Task Manager's Memory column) after the status, joined with " · "
+/// as the hub's rows and the menu do. Without a measurement yet it is the
+/// status alone, never "0 MB RAM". The status is first and short, so the cut
+/// in `format` never reaches it.
+pub fn status_line(status: &str, own_ram_mb: Option<f64>) -> String {
+    match own_ram_mb {
+        Some(mb) => format!("{status} \u{b7} {} RAM", crate::util::mb_text(mb)),
         None => status.to_string(),
     }
 }
@@ -155,7 +156,7 @@ mod tests {
     #[test]
     fn own_memory_follows_the_status() {
         let line = status_line("Traybay: Healthy", Some(4.2));
-        assert_eq!(line, "Traybay: Healthy \u{b7} 4 MB");
+        assert_eq!(line, "Traybay: Healthy \u{b7} 4 MB RAM");
         let text = format(
             &line,
             &["N8 Hotkeys".into(), "VoiceDock".into()],
@@ -164,16 +165,43 @@ mod tests {
         );
         assert_eq!(
             text,
-            "Traybay: Healthy \u{b7} 4 MB\nRunning: N8 Hotkeys, VoiceDock\n60 MB in all"
+            "Traybay: Healthy \u{b7} 4 MB RAM\nRunning: N8 Hotkeys, VoiceDock\n60 MB in all"
         );
         assert_eq!(
             status_line("Traybay: Needs attention", Some(1500.0)),
-            "Traybay: Needs attention \u{b7} 1.5 GB"
+            "Traybay: Needs attention \u{b7} 1.5 GB RAM"
         );
         assert_eq!(
             status_line("Traybay: Problem", Some(12.8)),
-            "Traybay: Problem \u{b7} 13 MB"
+            "Traybay: Problem \u{b7} 13 MB RAM"
         );
+    }
+
+    /// The figure is the private working set (what Task Manager shows), never
+    /// the commit size; the whole working set stands in where the OS gives no
+    /// private figure, and nothing is said before the first measurement.
+    #[test]
+    fn the_ram_is_the_private_working_set() {
+        use crate::model::TrayUsage;
+        let mut tray = TrayUsage {
+            pid: 1,
+            rss_mb: 15.2,
+            window_mb: 0.0,
+            private_mb: Some(16.4),
+            window_private_mb: None,
+            ram_mb: Some(4.6),
+            cpu_percent: None,
+            history: None,
+        };
+        assert_eq!(tray.own_ram_mb(), Some(4.6));
+        assert_eq!(
+            status_line("Traybay: Healthy", tray.own_ram_mb()),
+            "Traybay: Healthy \u{b7} 5 MB RAM"
+        );
+        tray.ram_mb = None;
+        assert_eq!(tray.own_ram_mb(), Some(15.2));
+        tray.rss_mb = 0.0;
+        assert_eq!(tray.own_ram_mb(), None);
     }
 
     #[test]
