@@ -6,9 +6,12 @@
 //   the test-only `test-updates` would trust a throwaway key), checks that
 //   exe for the updater's test input and for WebView code (D44), builds the
 //   installer under the product's own name, signs it for the updater with
-//   `--app-version`, refuses a publish without the owner's go word for the
-//   tag's major.minor (STABLE_GO), and never runs `tauri build` or anything that
-//   loosens the updater (a test config, plain HTTP, a test key);
+//   `--app-version` only in a job that waits for the owner's approval in the
+//   environment `release` (docs/RELEASE-APPROVAL.md), and never runs
+//   `tauri build` or anything that loosens the updater (a test config, plain
+//   HTTP, a test key);
+// - .github/workflows/rc.yml: it too names the updater key only in a job in
+//   the environment `release`;
 // - native/installer/traybay.nsi: the installer carries one file of ours, the
 //   exe, installed as traybay.exe;
 // - native/Cargo.toml and native/Cargo.lock: the exe is named traybay and
@@ -16,7 +19,7 @@
 //
 //   node native/scripts/check-release.mjs              check the repo
 //   node native/scripts/check-release.mjs --self-test  check that bad inputs fail
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -53,6 +56,71 @@ function commandLines(yaml) {
   }
   if (pending.trim() !== "") lines.push(pending.trim());
   return lines;
+}
+
+/** A workflow's lines without comments, each with the job it belongs to (undefined outside `jobs:`). */
+function jobLines(yaml) {
+  const result = [];
+  let inJobs = false;
+  let job;
+  for (const raw of yaml.split("\n")) {
+    const line = raw.replace(/(^|\s)#.*$/, "").trimEnd();
+    if (line === "") continue;
+    if (/^\S/.test(line)) {
+      inJobs = /^jobs:\s*$/.test(line);
+      job = undefined;
+      result.push([undefined, line]);
+      continue;
+    }
+    const header = inJobs && line.match(/^ {2}([A-Za-z0-9_-]+):\s*$/);
+    if (header) {
+      job = header[1];
+      continue;
+    }
+    result.push([inJobs ? job : undefined, line]);
+  }
+  return result;
+}
+
+/** The updater key or its password, named in any case (expression contexts are case-insensitive). */
+const KEY = /\bsecrets\s*\.\s*tauri_signing_private_key(_password)?\b/i;
+/** Ways to reach a secret that a by-name check cannot follow; refused anywhere in any workflow. */
+const KEY_BYPASSES = [
+  [/\bsecrets\s*\[/i, "indexes secrets (secrets[...]), which a by-name check cannot follow"],
+  [/\btojson\s*\(\s*secrets\b/i, "serializes every secret (toJSON(secrets))"],
+  [/^\s*secrets:\s*inherit\s*$/i, "passes every secret to a called workflow (secrets: inherit)"],
+];
+
+/**
+ * Problems with where a workflow can reach the updater key: every job that
+ * names it (or its password) must name the environment `release`, which holds
+ * the key and waits for the owner's approval; nothing may name it outside a
+ * job (a workflow-level env: reaches every job) or reach every secret at once.
+ * With `mustSign`, at least one job must sign with it.
+ */
+export function checkSigningJobs(file, yaml, mustSign = true) {
+  const problems = [];
+  const environment = /^ {4}environment:\s*(["']?)release\1\s*$/;
+  const byJob = new Map();
+  for (const [job, line] of jobLines(yaml)) {
+    for (const [pattern, why] of KEY_BYPASSES) {
+      if (pattern.test(line)) problems.push(`${file}: ${job ? `job ${job} ` : ""}${why}: ${line.trim()}`);
+    }
+    if (job === undefined) {
+      if (KEY.test(line)) problems.push(`${file} names the updater key outside a job (a workflow-level env: reaches every job): ${line.trim()}`);
+      continue;
+    }
+    if (!byJob.has(job)) byJob.set(job, []);
+    byJob.get(job).push(line);
+  }
+  const signing = [...byJob].filter(([, lines]) => lines.some((line) => KEY.test(line)));
+  if (mustSign && signing.length === 0) problems.push(`${file} has no job that signs with the updater key in the environment release`);
+  for (const [name, lines] of signing) {
+    if (!lines.some((line) => environment.test(line))) {
+      problems.push(`${file}: job ${name} names the updater key but not "environment: release", so it would sign without the owner's approval (docs/RELEASE-APPROVAL.md)`);
+    }
+  }
+  return problems;
 }
 
 /** Problems in app-release.yml's text. */
@@ -97,14 +165,8 @@ export function checkReleaseWorkflow(yaml) {
   for (const line of signs) {
     if (!/--app-version\b/.test(line)) problems.push(`app-release.yml signs without --app-version, which the native updater requires (D44): ${line.trim()}`);
   }
-  // The go word names one minor version: the gate compares it with the tag's.
-  const minorOfTag = /\bTAG_MINOR="\$\(printf '%s' "\$\{TAG#v\}" \| cut -d\. -f1,2\)"/.test(text);
-  const gate = /\[\s*"\$STABLE_GO"\s*!=\s*"\$TAG_MINOR"\s*\]/.test(text);
-  if (!minorOfTag || !gate) {
-    problems.push(
-      'app-release.yml does not refuse a publish without the go word for the tag\'s major.minor (TAG_MINOR from ${TAG#v}, then if [ "$STABLE_GO" != "$TAG_MINOR" ])',
-    );
-  }
+  // The owner's go word is his approval of the job that holds the key.
+  problems.push(...checkSigningJobs("app-release.yml", yaml));
   if (!/verify-updater-signature\.mjs\b/.test(text)) {
     problems.push("app-release.yml does not verify the signature against the app's key (scripts/verify-updater-signature.mjs)");
   }
@@ -144,16 +206,20 @@ export function checkNativeCrate(cargoToml, cargoLock) {
 
 function selfTest() {
   const goodYaml = [
-    "steps:",
-    "  - run: |",
-    `      TAG_MINOR="$(printf '%s' "\${TAG#v}" | cut -d. -f1,2)"`,
-    '      if [ "$STABLE_GO" != "$TAG_MINOR" ]; then exit 1; fi',
-    "  - run: cargo build --manifest-path native/Cargo.toml --release --locked",
-    "  - run: |",
-    `      foreach ($marker in ${TEST_MARKERS.map((m) => `"${m}"`).join(", ")}, "${WEBVIEW_MARKER}") { }`,
-    "  - run: powershell -File native\\installer\\build-installer.ps1 -Exe native\\target\\release\\traybay.exe -Out out -Version $env:VERSION",
-    '  - run: app/ui/node_modules/.bin/tauri signer sign --app-version "$VERSION" "release/Traybay_${VERSION}_x64-setup.exe"',
-    "  - run: node scripts/verify-updater-signature.mjs --file a --sig a.sig --pubkey-conf app/src-tauri/tauri.conf.json --version 1.0.0",
+    "jobs:",
+    "  build:",
+    "    steps:",
+    "      - run: cargo build --manifest-path native/Cargo.toml --release --locked",
+    "      - run: |",
+    `          foreach ($marker in ${TEST_MARKERS.map((m) => `"${m}"`).join(", ")}, "${WEBVIEW_MARKER}") { }`,
+    "      - run: powershell -File native\\installer\\build-installer.ps1 -Exe native\\target\\release\\traybay.exe -Out out -Version $env:VERSION",
+    "  sign-real:",
+    "    environment: release",
+    "    steps:",
+    "      - env:",
+    "          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}",
+    '        run: app/ui/node_modules/.bin/tauri signer sign --app-version "$VERSION" "release/Traybay_${VERSION}_x64-setup.exe"',
+    "      - run: node scripts/verify-updater-signature.mjs --file a --sig a.sig --pubkey-conf app/src-tauri/tauri.conf.json --version 1.0.0",
     "",
   ].join("\n");
   const goodNsi = '!define MAIN_BINARY "traybay"\nSection\n  File "/oname=${MAIN_BINARY}.exe.new" "${EXE_SRC}"\nSectionEnd\n';
@@ -179,10 +245,22 @@ function selfTest() {
     ["no installer", checkReleaseWorkflow(goodYaml.replace("native\\installer\\build-installer.ps1", "other.ps1")), 1],
     ["unsigned", checkReleaseWorkflow(goodYaml.replace("tauri signer sign", "echo")), 1],
     ["signed without the version", checkReleaseWorkflow(goodYaml.replace('--app-version "$VERSION" ', "")), 1],
-    ["no stable gate", checkReleaseWorkflow(goodYaml.replace('if [ "$STABLE_GO" != "$TAG_MINOR" ]; then exit 1; fi', "echo go")), 1],
-    ["the stable gate only in a comment", checkReleaseWorkflow(goodYaml.replace('      if [ "$STABLE_GO" != "$TAG_MINOR" ]', '      # if [ "$STABLE_GO" != "$TAG_MINOR" ]')), 1],
-    ["a go word for every version", checkReleaseWorkflow(goodYaml.replace('[ "$STABLE_GO" != "$TAG_MINOR" ]', '[ "$STABLE_GO" != "true" ]')), 1],
-    ["a gate not read from the tag", checkReleaseWorkflow(goodYaml.replace(`TAG_MINOR="$(printf '%s' "\${TAG#v}" | cut -d. -f1,2)"`, 'TAG_MINOR="0.8"')), 1],
+    ["signing without the owner's approval", checkReleaseWorkflow(goodYaml.replace("    environment: release\n", "")), 1],
+    ["the approval only in a comment", checkReleaseWorkflow(goodYaml.replace("    environment: release", "    # environment: release")), 1],
+    ["another environment", checkReleaseWorkflow(goodYaml.replace("environment: release", "environment: beta")), 1],
+    ["the approval on another job", checkReleaseWorkflow(goodYaml.replace("    environment: release\n", "").replace("  build:\n", "  build:\n    environment: release\n")), 1],
+    ["the password in a job without the approval", checkReleaseWorkflow(goodYaml.replace("    steps:\n      - run: cargo build", "    env:\n      P: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}\n    steps:\n      - run: cargo build")), 1],
+    ["no job holds the key", checkSigningJobs("rc.yml", "jobs:\n  build:\n    steps:\n      - run: make\n"), 1],
+    ["another workflow need not sign", checkSigningJobs("ci.yml", "jobs:\n  build:\n    steps:\n      - run: make\n", false), 0],
+    ["the key in lower case without the approval", checkReleaseWorkflow(goodYaml.replace("    environment: release\n", "").replace("secrets.TAURI_SIGNING_PRIVATE_KEY", "secrets.tauri_signing_private_key")), 1],
+    ["the key in mixed case without the approval", checkSigningJobs("ci.yml", "jobs:\n  x:\n    env:\n      K: ${{ Secrets.Tauri_Signing_Private_Key }}\n", false), 1],
+    ["secrets[...] indexing", checkSigningJobs("ci.yml", "jobs:\n  x:\n    steps:\n      - run: echo ${{ secrets['TAURI_SIGNING_PRIVATE_KEY'] }}\n", false), 1],
+    ["a computed secrets[...] index", checkSigningJobs("ci.yml", "jobs:\n  x:\n    steps:\n      - run: echo ${{ secrets[format('TAURI_{0}', 'X')] }}\n", false), 1],
+    ["toJSON(secrets)", checkSigningJobs("ci.yml", "jobs:\n  x:\n    env:\n      ALL: ${{ toJSON(secrets) }}\n", false), 1],
+    ["tojson( Secrets ) in another case", checkSigningJobs("ci.yml", "jobs:\n  x:\n    env:\n      ALL: ${{ tojson( Secrets ) }}\n", false), 1],
+    ["secrets: inherit", checkSigningJobs("ci.yml", "jobs:\n  x:\n    uses: ./.github/workflows/other.yml\n    secrets: inherit\n", false), 1],
+    ["a workflow-level env naming the key", checkSigningJobs("ci.yml", "env:\n  K: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}\njobs:\n  x:\n    steps:\n      - run: make\n", false), 1],
+    ["a bypass only in a comment", checkSigningJobs("ci.yml", "jobs:\n  x:\n    steps:\n      # secrets: inherit, toJSON(secrets), secrets['X']\n      - run: make\n", false), 0],
     ["no migration-crash check", checkReleaseWorkflow(goodYaml.replace(`"${TEST_MARKERS[2]}", `, "")), 1],
     ["no signature check", checkReleaseWorkflow(goodYaml.replace("scripts/verify-updater-signature.mjs", "scripts/other.mjs")), 1],
     ["a config override", checkReleaseWorkflow(goodYaml + "  - run: tauri signer sign --app-version 1 --config test.json x\n"), 1],
@@ -213,8 +291,12 @@ if (process.argv.includes("--self-test")) {
   selfTest();
 } else {
   const read = (path) => readFileSync(join(root, path), "utf8");
+  // Every workflow: only App release and Release candidate must sign, and no
+  // other may reach the key at all except from a job in the environment.
+  const workflows = readdirSync(join(root, ".github", "workflows")).filter((name) => /\.ya?ml$/.test(name) && name !== "app-release.yml");
   const problems = [
     ...checkReleaseWorkflow(read(".github/workflows/app-release.yml")),
+    ...workflows.flatMap((name) => checkSigningJobs(name, read(`.github/workflows/${name}`), name === "rc.yml")),
     ...checkInstaller(read("native/installer/traybay.nsi")),
     ...checkNativeCrate(read("native/Cargo.toml"), read("native/Cargo.lock")),
   ];

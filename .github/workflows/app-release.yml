@@ -22,7 +22,9 @@
 #                   installed copy trusts, with `--app-version` (D44). The only
 #                   job that names the secrets; it runs the workflow's own code
 #                   (main), with the installer as data, and is skipped (not
-#                   even started) by a dry run.
+#                   even started) by a dry run. It names the environment
+#                   `release`, which holds the key, so GitHub holds the job
+#                   until the owner approves it (docs/RELEASE-APPROVAL.md).
 #   sign-throwaway  a dry run signs with a throwaway key made on the spot, so it
 #                   proves the signing and the checks without the real key.
 #   feed            checks the signature, writes latest.json and the checksums;
@@ -30,11 +32,11 @@
 #   publish         uploads to the release; the only job that can write. Skipped
 #                   by a dry run, which therefore leaves nothing published.
 #
-# The stable gate, per minor version: a real run publishes only while the
-# repository variable STABLE_GO is the tag's major.minor (0.8 for v0.8.0),
-# which the owner's go word for that release sets (docs/NATIVE-SWITCH.md,
-# owner steps); until then a release tag gets no installer and this workflow
-# fails with the reason. A word for one minor never opens the next.
+# The owner's approval (docs/RELEASE-APPROVAL.md): a real run builds, then
+# waits at "Sign with the updater key" until the owner clicks "Approve and
+# deploy" in GitHub; until then the release has no installer and installed
+# copies find no feed on it. The approval replaces the repository variable
+# STABLE_GO (D49), which anyone who can push could set.
 #
 # Retry with "Run workflow" and the tag. A release that already has these
 # files is left alone: delete them first to publish a new build.
@@ -80,6 +82,9 @@ jobs:
     if: (github.repository == 'n8watkins/traybay' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the release environment's rules
     outputs:
       publish: ${{ steps.release.outputs.publish }}
       version: ${{ steps.release.outputs.version }}
@@ -93,7 +98,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW_REF: ${{ github.ref }}
           WORKFLOW_SHA: ${{ github.sha }}
-          STABLE_GO: ${{ vars.STABLE_GO }}
         run: |
           if ! printf '%s' "$TAG" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
             if [ "$DRY_RUN" = "true" ]; then
@@ -110,19 +114,10 @@ jobs:
             { echo "publish=true"; echo "version=${TAG#v}"; echo "ref=$WORKFLOW_SHA"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The stable gate, per minor version (docs/NATIVE-SWITCH.md, owner
-          # steps 3 and 4): every install takes what this publishes as its
-          # next update, so nothing is published to the stable channel until
-          # the owner has tried a candidate of this minor through the beta
-          # channel and given his go word, which sets the repository variable
-          # STABLE_GO to that major.minor (0.8 for v0.8.0 and its patches).
-          # A go word for one minor never opens the next. A dry run needs no
-          # word.
-          TAG_MINOR="$(printf '%s' "${TAG#v}" | cut -d. -f1,2)"
-          if [ "$STABLE_GO" != "$TAG_MINOR" ]; then
-            echo "::error::$TAG is not cleared for the stable channel: the repository variable STABLE_GO is '${STABLE_GO:-unset}', not '$TAG_MINOR'. It is set to the release's major.minor on the owner's go word, after he has tried a release candidate of it (docs/NATIVE-SWITCH.md, owner steps); then run this workflow again with the tag $TAG. Nothing was built or published."
-            exit 1
-          fi
+          # Every install takes what this publishes as its next update, so a
+          # real run is signed only once the owner approves it in GitHub
+          # (sign-real, docs/RELEASE-APPROVAL.md); the next step makes sure
+          # that rule is set up. A dry run needs no approval.
           # The real key signs only code that was reviewed: a real run's
           # workflow (the signing job's code) is main's.
           if [ "$WORKFLOW_REF" != "refs/heads/main" ]; then
@@ -135,6 +130,20 @@ jobs:
             exit 0
           fi
           { echo "publish=true"; echo "version=${TAG#v}"; echo "ref=refs/tags/$TAG"; } >> "$GITHUB_OUTPUT"
+      # A real run's signing job waits for the owner in the environment
+      # `release`; refuse before building if that rule is not set up (GitHub
+      # would otherwise make the environment, with no rules, on the spot).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.release.outputs.publish == 'true' && env.DRY_RUN != 'true'
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: The owner's approval is set up
+        if: steps.release.outputs.publish == 'true' && env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: bash scripts/release-environment.sh
 
   build:
     name: Build the installer (Windows)
@@ -213,16 +222,20 @@ jobs:
           name: app-unsigned
           path: app-unsigned/*.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30 # GitHub holds an approval up to 30 days
 
   # The only job that names the secrets, and it does not run at all in a dry
-  # run: a dry run's job list and messages never carry them.
+  # run: a dry run's job list and messages never carry them. The key is a
+  # secret of the environment `release`, which only main may use, and GitHub
+  # holds this job until the owner clicks "Approve and deploy" (or rejects
+  # it, or 30 days pass): his approval is the go word for this release.
   sign-real:
     name: Sign with the updater key
     needs: [check, build]
     if: github.repository == 'n8watkins/traybay' && needs.check.outputs.publish == 'true' && inputs.dry_run != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: release
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
@@ -248,7 +261,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing."
+            echo "::error::The environment 'release' has no TAURI_SIGNING_PRIVATE_KEY secret (docs/RELEASE-APPROVAL.md)."
             exit 1
           fi
           # The key and its password reach the CLI through the environment only
@@ -266,7 +279,7 @@ jobs:
           name: app-signature
           path: app-unsigned/*.sig
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30 # GitHub holds an approval up to 30 days
 
   # A dry run proves the signing and the checks with a key made here, which
   # nothing trusts. No secret is named in this job.
@@ -309,7 +322,7 @@ jobs:
             app-unsigned/*.sig
             app-unsigned/pubkey-conf.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30 # GitHub holds an approval up to 30 days
 
   # Whichever of the two signing jobs ran (the other is skipped, which is not a
   # failure); a failed or cancelled job stops the feed.
@@ -374,12 +387,13 @@ jobs:
           name: app-release
           path: app-release/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30 # GitHub holds an approval up to 30 days
 
   publish:
     name: Add to the GitHub Release
-    needs: [check, feed]
-    if: ${{ github.repository == 'n8watkins/traybay' && !cancelled() && needs.feed.result == 'success' && inputs.dry_run != true }}
+    needs: [check, sign-real, feed]
+    # Publishes only what the owner approved: the signature from sign-real.
+    if: ${{ github.repository == 'n8watkins/traybay' && !cancelled() && needs.sign-real.result == 'success' && needs.feed.result == 'success' && inputs.dry_run != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
