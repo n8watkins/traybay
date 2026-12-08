@@ -1597,6 +1597,14 @@ fn an_app_traybay_did_not_start_is_not_stopped_when_its_manifest_changes() {
         ],
     );
     let pid = found.child.id();
+    // Running before its manifest arrives: otherwise "start with Traybay"
+    // starts a copy of its own first.
+    let written = tray.run_dir().join("foundold.status.json");
+    let end = Instant::now() + DEADLINE;
+    while !written.exists() {
+        assert!(Instant::now() < end, "the found app writes its status");
+        std::thread::sleep(Duration::from_millis(100));
+    }
     let status = json!({ "type": "file", "intervalSeconds": 1 });
     let args = ["--status", "file", "--interval-seconds", "1"];
     let mut manifest = fake_manifest(
