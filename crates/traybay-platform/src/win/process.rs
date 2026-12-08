@@ -133,6 +133,8 @@ pub fn snapshot() -> io::Result<Vec<ProcInfo>> {
             cpu_time_ms: ((entry.user_time + entry.kernel_time).max(0) / 10_000) as u64,
             rss_bytes: entry.working_set_size as u64,
             private_bytes: Some(entry.pagefile_usage as u64),
+            // WorkingSetPrivateSize: what Task Manager's Memory column shows.
+            private_working_set_bytes: Some(entry.working_set_private_size.max(0) as u64),
         });
         if entry.next_entry_offset == 0 {
             break;
@@ -175,6 +177,10 @@ mod tests {
 
     #[test]
     fn layout_matches_the_kernel() {
+        assert_eq!(
+            std::mem::offset_of!(SystemProcessInfo, working_set_private_size),
+            0x08
+        );
         assert_eq!(
             std::mem::offset_of!(SystemProcessInfo, unique_process_id),
             0x50

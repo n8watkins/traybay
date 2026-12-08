@@ -306,7 +306,7 @@ fn run_supervised(
             shown.tooltip = crate::tooltip::format(
                 &crate::tooltip::status_line(
                     &format!("{PRODUCT_NAME}: Problem"),
-                    shown.tray.own_mb(),
+                    shown.tray.own_ram_mb(),
                 ),
                 &[],
                 0,
@@ -1934,6 +1934,9 @@ impl Host {
             window_mb: round1(window_mb),
             window_private_mb,
             private_mb: own.and_then(|p| p.private_bytes).map(|b| round1(mib(b))),
+            ram_mb: own
+                .and_then(|p| p.private_working_set_bytes)
+                .map(|b| round1(mib(b))),
             cpu_percent: tree
                 .iter()
                 .map(|&p| self.table.cpu_percent(p))
@@ -2001,7 +2004,7 @@ impl Host {
         }
         notes.push(memory.text.clone());
         let tooltip = crate::tooltip::format(
-            &crate::tooltip::status_line(&format!("{PRODUCT_NAME}: {headline}"), tray.own_mb()),
+            &crate::tooltip::status_line(&format!("{PRODUCT_NAME}: {headline}"), tray.own_ram_mb()),
             &counts.shown_running,
             counts.more.as_ref().map_or(0, |m| m.running as usize),
             &notes,

@@ -17,4 +17,10 @@ privateMb: number | null,
 /**
  * The window's processes' private memory (the window's budget metric).
  */
-windowPrivateMb: number | null, cpuPercent: number | null, history: HistoryView | null, };
+windowPrivateMb: number | null, 
+/**
+ * The tray process's private working set: the figure Task Manager's
+ * Memory column shows (the tooltip's "RAM"). `None` where the OS does
+ * not give it.
+ */
+ramMb: number | null, cpuPercent: number | null, history: HistoryView | null, };
