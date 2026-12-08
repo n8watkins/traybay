@@ -6,41 +6,30 @@
 //! 1. **Check.** Another host holding `N8Tray\run\host.lock` (an old copy
 //!    still running) means no migration this time ([`Outcome::Waiting`]);
 //!    the caller has asked it to exit first, and the next start tries again.
-//!    The lock is then held to the end, and handed to the contract 2 bridge.
+//!    The lock is held to the end.
 //! 2. **Journal.** `{ "from": "<old folder>", "step": "copy", "started": ... }`.
 //! 3. **Copy** Traybay's own files (`settings.json`, `status.json`,
 //!    `history`, `logs`) into the new folder and flush them; the originals
-//!    stay untouched until R2. Settings keep every key; the host's own
-//!    history rows and log files take Traybay's name.
-//! 4. **Move** the host-installed apps (`apps`, `tools`), if any. This step
-//!    is the host's ([`Outcome::MovePending`], `crate::host`): it stops the
-//!    apps running from them the way each manifest says (and only what it
-//!    started, D12), writes them to the journal ([`record_running`]),
-//!    renames each folder into the new folder off its own thread
-//!    ([`move_folders`]; same volume, so a rename), and starts them again
-//!    from there. Until the journal says done, the bridge resolves
-//!    `%N8TRAY_APPS%` and `%N8TRAY_TOOLS%` per app: to the old folder while
-//!    the app's folder is still there, else to Traybay's
-//!    (`crate::legacy::in_old`), so an app whose folder was renamed before
-//!    the step stopped (the other folder still in use, a crash) starts from
-//!    its new place. Each rename is atomic, which makes the folders
-//!    themselves that record; the journal holds only the step and the apps
-//!    to start again. A process the host will not stop (one it does not
-//!    recognize, D12) still running from the old folders after the wait
-//!    leaves the step to the next start, with nothing stopped.
-//!    With nothing to move the step is done here at once.
+//!    stay untouched (the old folder goes later, `super::old_folder`).
+//!    Settings keep every key; the host's own history rows and log files
+//!    take Traybay's name.
+//! 4. **Move** the host-installed apps (`apps`, `tools`), if any: each
+//!    folder is renamed into the new folder ([`move_folders`]; same volume,
+//!    so a rename), or one entry at a time when the target already exists.
+//!    Since the contract 2 bridge ended (R2), no host runs anything from
+//!    them, so nothing is stopped first; a program still running from them
+//!    makes Windows refuse the rename, and the step is tried again at the
+//!    next start. Each rename is atomic, so a move that stopped halfway
+//!    renames what is left.
 //! 5. **Done.** `"step": "done"` ([`finish_move`]); from here only the new
-//!    folder is Traybay's. The apps the move stopped stay in the journal
-//!    until a host has them ([`handed_over`]).
+//!    folder is Traybay's. An R1 host that stopped apps for step 4 and ended
+//!    before it started them again left them in the journal: they are
+//!    started by the next host, and stay listed until it has them
+//!    ([`handed_over`]).
 //!
 //! Before "done" the old folder is the one in charge: a copy that stopped
-//! halfway starts again from the originals and overwrites what it wrote; a
-//! move that stopped halfway renames what is left, and the apps the journal
-//! lists are started from wherever their folder now is. There is never a
-//! moment where both folders are in charge.
-//!
-//! `modules` and `run` stay where they are: the apps still on contract 2
-//! compute them themselves, and the contract 2 bridge reads them there.
+//! halfway starts again from the originals and overwrites what it wrote.
+//! There is never a moment where both folders are in charge.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -50,9 +39,9 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
+use super::OldFolders;
 use crate::folders::Folders;
 use crate::lease::HostLock;
-use crate::legacy::OldFolders;
 use crate::util::write_atomic;
 
 /// The journal's file name in Traybay's folder.
@@ -77,7 +66,7 @@ pub struct Journal {
     pub from: PathBuf,
     pub step: Step,
     pub started: DateTime<Utc>,
-    /// The apps that ran from the old `apps` or `tools` when step 4 began,
+    /// The apps an R1 host stopped from the old `apps` or `tools` for step 4,
     /// to be started again from the new place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub running: Vec<String>,
@@ -94,8 +83,6 @@ pub enum Outcome {
     AlreadyDone,
     /// Finished now. `restart`: the apps to start again from the new place.
     Migrated { restart: Vec<String> },
-    /// Copied; the host moves the apps' folders (step 4).
-    MovePending,
     /// An old host holds the old lock: Traybay starts without migrating and
     /// tries again at the next start.
     Waiting,
@@ -111,8 +98,8 @@ pub fn journal(folders: &Folders) -> Option<Journal> {
     serde_json::from_str(&text).ok()
 }
 
-/// Whether the move from `old` is finished: until then the old folders are
-/// in charge (the bridge resolves the old placeholders to them).
+/// Whether the move from the old folder is finished: until then the old
+/// folder is in charge, and it is never removed.
 pub fn is_done(folders: &Folders) -> bool {
     journal(folders).is_some_and(|j| j.step == Step::Done)
 }
@@ -130,30 +117,9 @@ pub fn handed_over(folders: &Folders) -> io::Result<()> {
     }
 }
 
-/// Step 4, before the host stops anything: the apps that run from the old
-/// folders, so a crash before they are started again does not lose them.
-/// A list written by an earlier try stays, and the apps running now join it:
-/// an app started by hand after that try is started again too.
-pub fn record_running(folders: &Folders, running: &[String]) -> io::Result<Vec<String>> {
-    let Some(mut j) = journal(folders).filter(|j| j.step == Step::Move) else {
-        return Ok(running.to_vec());
-    };
-    let before = j.running.len();
-    for id in running {
-        if !j.running.contains(id) {
-            j.running.push(id.clone());
-        }
-    }
-    if j.running.len() != before {
-        write_journal(folders, &j)?;
-    }
-    Ok(j.running)
-}
-
 /// Step 4's renames: `apps` and `tools` into the new folder, each tried
-/// again for a while when Windows says a file in it is still in use. Slow at
-/// worst: the host runs it off its own thread.
-pub fn move_folders(old: &OldFolders, folders: &Folders) -> io::Result<()> {
+/// again for a while when Windows says a file in it is still in use.
+fn move_folders(old: &OldFolders, folders: &Folders) -> io::Result<()> {
     for (name, target) in [("apps", &folders.apps), ("tools", &folders.tools)] {
         move_folder(&old.base.join(name), target)?;
     }
@@ -161,7 +127,7 @@ pub fn move_folders(old: &OldFolders, folders: &Folders) -> io::Result<()> {
 }
 
 /// Step 5: the journal says done. Returns the apps to start again.
-pub fn finish_move(folders: &Folders) -> io::Result<Vec<String>> {
+fn finish_move(folders: &Folders) -> io::Result<Vec<String>> {
     let Some(mut j) = journal(folders) else {
         return Ok(Vec::new());
     };
@@ -170,7 +136,7 @@ pub fn finish_move(folders: &Folders) -> io::Result<Vec<String>> {
         j.finished = Some(Utc::now());
         write_journal(folders, &j)?;
         info!(
-            "Traybay's files are in {}; the old folder {} stays until the next release",
+            "Traybay's files are in {}, moved from {}",
             folders.base().display(),
             j.from.display()
         );
@@ -188,25 +154,14 @@ fn write_journal(folders: &Folders, journal: &Journal) -> io::Result<()> {
 /// stopped. `after` is called after each step is written to the journal;
 /// returning false stops there, as a crash would (tests).
 pub fn run(old: &OldFolders, folders: &Folders, after: &mut dyn FnMut(Step) -> bool) -> Outcome {
-    run_holding(old, folders, after).0
-}
-
-/// [`run`], and the old host lock when it was taken: the move holds it to
-/// the end and hands it to the bridge, so no old copy takes it in between.
-pub fn run_holding(
-    old: &OldFolders,
-    folders: &Folders,
-    after: &mut dyn FnMut(Step) -> bool,
-) -> (Outcome, Option<HostLock>) {
-    let mut lock = None;
-    match run_inner(old, folders, after, &mut lock) {
-        Ok(outcome) => (outcome, lock),
+    match run_inner(old, folders, after) {
+        Ok(outcome) => outcome,
         Err(e) => {
             warn!(
                 "The move from {} stopped: {e}; it goes on at the next start",
                 old.base.display()
             );
-            (Outcome::Failed(e.to_string()), lock)
+            Outcome::Failed(e.to_string())
         }
     }
 }
@@ -215,22 +170,12 @@ fn run_inner(
     old: &OldFolders,
     folders: &Folders,
     after: &mut dyn FnMut(Step) -> bool,
-    lock: &mut Option<HostLock>,
 ) -> io::Result<Outcome> {
     let mut journal = match journal(folders) {
         Some(j) if j.step == Step::Done && j.running.is_empty() => return Ok(Outcome::AlreadyDone),
-        // Done, but the apps it stopped were never handed to a host (the
-        // process ended in between): they are started now. The old lock is
-        // taken here as on every other path, so no old copy takes it before
-        // the bridge does; one already holding it changes nothing, since
-        // these apps are in Traybay's folders now.
+        // Done, but the apps an R1 host stopped were never handed to a host
+        // (the process ended in between): they are started now.
         Some(j) if j.step == Step::Done => {
-            if j.from.is_dir() {
-                match HostLock::acquire(&OldFolders::under(&j.from).run) {
-                    Ok(held) => *lock = held,
-                    Err(e) => warn!("The old host lock could not be taken: {e}"),
-                }
-            }
             info!(
                 "The move is done; starting the apps it stopped again: {}",
                 j.running.join(", ")
@@ -264,14 +209,13 @@ fn run_inner(
     let old = OldFolders::under(&journal.from);
 
     // 1. Check: held for the whole migration, so no old copy starts in it.
-    let Some(held) = HostLock::acquire(&old.run)? else {
+    let Some(_held) = HostLock::acquire(&old.run)? else {
         info!(
             "An earlier N8 Tray still runs ({} is held); Traybay starts without moving its files and tries again at the next start",
             old.run.join("host.lock").display()
         );
         return Ok(Outcome::Waiting);
     };
-    *lock = Some(held);
 
     // 2. Journal.
     if journal.step == Step::Copy {
@@ -291,13 +235,8 @@ fn run_inner(
         }
     }
 
-    // 4. Move the host-installed apps: the host's, when there are any.
-    if ["apps", "tools"]
-        .iter()
-        .any(|name| old.base.join(name).is_dir())
-    {
-        return Ok(Outcome::MovePending);
-    }
+    // 4. Move the host-installed apps, if there are any.
+    move_folders(&old, folders)?;
     let restart = finish_move(folders)?;
     if !after(Step::Move) {
         return Ok(Outcome::Interrupted(Step::Move));
@@ -530,11 +469,30 @@ mod tests {
         std::fs::write(h.old.base.join("apps/fake/1.0.0/fake.exe"), "exe").unwrap();
     }
 
-    /// What the host does in step 4 when nothing runs from the folders.
-    fn host_moves(h: &Homes) -> Vec<String> {
-        record_running(&h.folders, &[]).unwrap();
-        move_folders(&h.old, &h.folders).unwrap();
-        finish_move(&h.folders).unwrap()
+    /// A tool the old host installed, in the old `tools`.
+    fn with_installed_tool(h: &Homes) {
+        std::fs::create_dir_all(h.old.base.join("tools/kit")).unwrap();
+        std::fs::write(h.old.base.join("tools/kit/k.exe"), "k").unwrap();
+    }
+
+    fn check_moved(h: &Homes) {
+        assert!(h.folders.apps.join("fake/1.0.0/fake.exe").is_file());
+        assert!(!h.old.base.join("apps").exists());
+    }
+
+    /// The journal as an R1 host left it.
+    fn write_r1_journal(h: &Homes, step: Step, running: &[&str]) {
+        write_journal(
+            &h.folders,
+            &Journal {
+                from: h.old.base.clone(),
+                step,
+                started: Utc::now(),
+                running: running.iter().map(|s| s.to_string()).collect(),
+                finished: None,
+            },
+        )
+        .unwrap();
     }
 
     fn check_copied(h: &Homes) {
@@ -548,7 +506,8 @@ mod tests {
         assert!(history.contains(",voicedock,90.0"), "{history}");
         assert!(!history.contains("n8tray"), "{history}");
         assert!(h.folders.logs.join("traybay.2026-12-01.log").is_file());
-        // The originals stay; modules and run are the contract 2 apps'.
+        // The originals stay (the old folder goes later, as a whole), and
+        // `modules` and `run` are never moved: they were contract 2's.
         assert!(h.old.base.join("settings.json").is_file());
         assert!(h.old.base.join("history/2026-12-01.csv").is_file());
         assert!(h.old.modules.join("voicedock.json").is_file());
@@ -577,43 +536,41 @@ mod tests {
         );
     }
 
-    /// Host-installed apps leave step 4 to the host; the old folders stay in
-    /// charge until it is done.
+    /// Host-installed apps move with the rest, in the same start: no host
+    /// runs anything from the old folders since the bridge ended.
     #[test]
-    fn installed_apps_are_the_host_s_to_move() {
+    fn installed_apps_move_with_the_rest() {
         let h = homes();
         with_installed_app(&h);
-        let (outcome, lock) = run_holding(&h.old, &h.folders, &mut |_| true);
-        assert_eq!(outcome, Outcome::MovePending);
-        assert!(lock.is_some(), "the old lock is handed on, not dropped");
-        assert!(
-            HostLock::acquire(&h.old.run).unwrap().is_none(),
-            "no old copy can take it in between"
-        );
-        drop(lock);
-        check_copied(&h);
-        assert!(!is_done(&h.folders));
+        with_installed_tool(&h);
         assert_eq!(
-            record_running(&h.folders, &["fake".into()]).unwrap(),
-            ["fake"]
+            run(&h.old, &h.folders, &mut |_| true),
+            Outcome::Migrated { restart: vec![] }
         );
-        // An earlier list stays (a crash, then a start that found it stopped).
-        assert_eq!(record_running(&h.folders, &[]).unwrap(), ["fake"]);
-        // An app started since that try joins the list, once.
-        assert_eq!(
-            record_running(&h.folders, &["fake".into(), "later".into()]).unwrap(),
-            ["fake", "later"]
-        );
-        move_folders(&h.old, &h.folders).unwrap();
-        assert_eq!(finish_move(&h.folders).unwrap(), ["fake", "later"]);
         check_done(&h);
-        assert!(h.folders.apps.join("fake/1.0.0/fake.exe").is_file());
-        assert!(!h.old.base.join("apps").exists());
-        // Until the host has them, every start hands them over again.
+        check_moved(&h);
+        assert!(h.folders.tools.join("kit/k.exe").is_file());
+        assert!(!h.old.base.join("tools").exists());
+    }
+
+    /// An R1 host stopped apps for step 4 and ended before it started them
+    /// again (the journal lists them): this start finishes the move, and
+    /// every start hands them over until a host has them.
+    #[test]
+    fn apps_an_r1_host_stopped_are_handed_over_until_started() {
+        let h = homes();
+        with_installed_app(&h);
+        assert_eq!(
+            run(&h.old, &h.folders, &mut |step| step != Step::Copy),
+            Outcome::Interrupted(Step::Copy)
+        );
+        write_r1_journal(&h, Step::Move, &["fake", "later"]);
         let restart = Outcome::Migrated {
             restart: vec!["fake".into(), "later".into()],
         };
         assert_eq!(run(&h.old, &h.folders, &mut |_| true), restart);
+        check_done(&h);
+        check_moved(&h);
         assert_eq!(run(&h.old, &h.folders, &mut |_| true), restart);
         handed_over(&h.folders).unwrap();
         assert_eq!(run(&h.old, &h.folders, &mut |_| true), Outcome::AlreadyDone);
@@ -637,19 +594,22 @@ mod tests {
         }
     }
 
-    /// A crash after the copy with apps to move: the next start leaves the
-    /// move to its host again.
+    /// A crash after the copy with apps to move: the next start moves them.
     #[test]
-    fn a_crash_after_the_copy_leaves_the_move_to_the_next_host() {
+    fn a_crash_after_the_copy_moves_the_apps_at_the_next_start() {
         let h = homes();
         with_installed_app(&h);
         assert_eq!(
             run(&h.old, &h.folders, &mut |step| step != Step::Copy),
             Outcome::Interrupted(Step::Copy)
         );
-        assert_eq!(run(&h.old, &h.folders, &mut |_| true), Outcome::MovePending);
-        assert!(host_moves(&h).is_empty());
+        assert!(h.old.base.join("apps").is_dir(), "not moved yet");
+        assert_eq!(
+            run(&h.old, &h.folders, &mut |_| true),
+            Outcome::Migrated { restart: vec![] }
+        );
         check_done(&h);
+        check_moved(&h);
     }
 
     /// A crash halfway through the copy: the journal says copy, the next
@@ -657,17 +617,7 @@ mod tests {
     #[test]
     fn a_half_written_copy_is_written_again() {
         let h = homes();
-        write_journal(
-            &h.folders,
-            &Journal {
-                from: h.old.base.clone(),
-                step: Step::Copy,
-                started: Utc::now(),
-                running: vec![],
-                finished: None,
-            },
-        )
-        .unwrap();
+        write_r1_journal(&h, Step::Copy, &[]);
         std::fs::create_dir_all(&h.folders.history).unwrap();
         std::fs::write(&h.folders.settings_file, "{ half").unwrap();
         assert_eq!(
@@ -682,122 +632,76 @@ mod tests {
     fn a_half_done_move_renames_what_is_left() {
         let h = homes();
         with_installed_app(&h);
-        std::fs::create_dir_all(h.old.base.join("tools/kit")).unwrap();
-        std::fs::write(h.old.base.join("tools/kit/k.exe"), "k").unwrap();
-        assert_eq!(run(&h.old, &h.folders, &mut |_| true), Outcome::MovePending);
-        record_running(&h.folders, &["fake".into()]).unwrap();
-        move_folder(&h.old.base.join("apps"), &h.folders.apps).unwrap();
-        // The process ended here. Until the next start finishes, each app
-        // resolves to wherever its folder is now.
-        assert_eq!(in_old(&h, "%TRAYBAY_APPS%/fake/1.0.0"), None);
+        with_installed_tool(&h);
         assert_eq!(
-            in_old(&h, "%TRAYBAY_TOOLS%/kit"),
-            Some(h.old.base.join("tools").join("kit"))
+            run(&h.old, &h.folders, &mut |step| step != Step::Copy),
+            Outcome::Interrupted(Step::Copy)
         );
-        // The next start's host goes on.
-        assert_eq!(run(&h.old, &h.folders, &mut |_| true), Outcome::MovePending);
-        assert_eq!(host_moves(&h), ["fake"]);
+        move_folder(&h.old.base.join("apps"), &h.folders.apps).unwrap();
+        // The process ended here; the next start goes on.
+        assert_eq!(
+            run(&h.old, &h.folders, &mut |_| true),
+            Outcome::Migrated { restart: vec![] }
+        );
         check_done(&h);
+        check_moved(&h);
         assert!(h.folders.tools.join("kit/k.exe").is_file());
-        assert!(h.folders.apps.join("fake/1.0.0/fake.exe").is_file());
-    }
-
-    /// `crate::legacy::in_old` as a path.
-    fn in_old(h: &Homes, install_dir: &str) -> Option<PathBuf> {
-        crate::legacy::in_old(&h.old, install_dir).map(PathBuf::from)
     }
 
     /// `apps` renamed, `tools` refused (here: something in Traybay's place
     /// that is not a folder; on Windows, a program still running from it):
-    /// the journal stays at move, and until the next try succeeds the apps
-    /// from `apps` resolve to Traybay's folder, where they now are, and the
-    /// tools to the old one. Nothing is stranded however often it fails.
+    /// the journal stays at move, Details says the files were not all moved,
+    /// and a later start finishes once nothing is in the way.
     #[test]
-    fn apps_moved_and_tools_refused_resolve_per_folder() {
+    fn a_refused_folder_leaves_the_move_to_a_later_start() {
         let h = homes();
         with_installed_app(&h);
-        std::fs::create_dir_all(h.old.base.join("tools/kit")).unwrap();
-        std::fs::write(h.old.base.join("tools/kit/k.exe"), "k").unwrap();
-        assert_eq!(run(&h.old, &h.folders, &mut |_| true), Outcome::MovePending);
-        record_running(&h.folders, &["fake".into()]).unwrap();
+        with_installed_tool(&h);
+        std::fs::create_dir_all(h.folders.base()).unwrap();
         std::fs::write(&h.folders.tools, "in the way").unwrap();
         for _ in 0..2 {
-            assert!(move_folders(&h.old, &h.folders).is_err());
+            assert!(matches!(
+                run(&h.old, &h.folders, &mut |_| true),
+                Outcome::Failed(_)
+            ));
             assert_eq!(journal(&h.folders).unwrap().step, Step::Move);
-            assert!(h.folders.apps.join("fake/1.0.0/fake.exe").is_file());
-            assert!(!h.old.base.join("apps").exists());
-            assert_eq!(in_old(&h, "%TRAYBAY_APPS%/fake/1.0.0"), None);
-            assert_eq!(
-                in_old(&h, "%TRAYBAY_TOOLS%/kit"),
-                Some(h.old.base.join("tools").join("kit"))
-            );
-            // A start in between leaves the step to its host again.
-            assert_eq!(run(&h.old, &h.folders, &mut |_| true), Outcome::MovePending);
+            assert!(!is_done(&h.folders));
+            check_copied(&h);
+            check_moved(&h);
+            assert!(h.old.base.join("tools/kit/k.exe").is_file());
         }
         std::fs::remove_file(&h.folders.tools).unwrap();
-        assert_eq!(host_moves(&h), ["fake"]);
+        assert_eq!(
+            run(&h.old, &h.folders, &mut |_| true),
+            Outcome::Migrated { restart: vec![] }
+        );
         check_done(&h);
         assert!(h.folders.tools.join("kit/k.exe").is_file());
         assert!(!h.old.base.join("tools").exists());
     }
 
     /// An entry already in Traybay's `apps` (an earlier try, or an app of
-    /// the same name): the other entries move one at a time, the one already
-    /// there stays in the old folder and is the old one's until the move is
-    /// done; then Traybay's copy is the app's.
+    /// the same name): the other entries move one at a time, and the one
+    /// already there stays in the old folder, where the old folder's removal
+    /// then names it; Traybay's copy is the app's.
     #[test]
-    fn an_entry_already_in_the_target_stays_old_until_done() {
+    fn an_entry_already_in_the_target_stays_in_the_old_folder() {
         let h = homes();
         with_installed_app(&h);
         std::fs::create_dir_all(h.old.base.join("apps/other")).unwrap();
         std::fs::create_dir_all(h.folders.apps.join("fake/1.0.0")).unwrap();
         std::fs::write(h.folders.apps.join("fake/1.0.0/fake.exe"), "new").unwrap();
-        assert_eq!(run(&h.old, &h.folders, &mut |_| true), Outcome::MovePending);
-        // Before the move: both in the old folder.
-        assert!(in_old(&h, "%TRAYBAY_APPS%/other").is_some());
-        move_folders(&h.old, &h.folders).unwrap();
-        assert!(h.folders.apps.join("other").is_dir());
-        assert_eq!(in_old(&h, "%TRAYBAY_APPS%/other"), None);
         assert_eq!(
-            in_old(&h, "%TRAYBAY_APPS%/fake/1.0.0"),
-            Some(h.old.base.join("apps").join("fake").join("1.0.0"))
+            run(&h.old, &h.folders, &mut |_| true),
+            Outcome::Migrated { restart: vec![] }
         );
-        assert!(finish_move(&h.folders).unwrap().is_empty());
         check_done(&h);
-        // Done: the bridge no longer reads the old folders (`moved`).
-        assert!(is_done(&h.folders));
+        assert!(h.folders.apps.join("other").is_dir());
+        assert!(h.old.base.join("apps/fake/1.0.0/fake.exe").is_file());
         assert_eq!(
             std::fs::read_to_string(h.folders.apps.join("fake/1.0.0/fake.exe")).unwrap(),
             "new"
         );
-    }
-
-    /// The journal is done but still lists apps to start: that start takes
-    /// the old lock too, so no old copy can take it before the bridge.
-    #[test]
-    fn a_done_journal_with_apps_to_start_holds_the_old_lock() {
-        let h = homes();
-        with_installed_app(&h);
-        assert_eq!(run(&h.old, &h.folders, &mut |_| true), Outcome::MovePending);
-        record_running(&h.folders, &["fake".into()]).unwrap();
-        move_folders(&h.old, &h.folders).unwrap();
-        finish_move(&h.folders).unwrap();
-        let (outcome, lock) = run_holding(&h.old, &h.folders, &mut |_| true);
-        assert_eq!(
-            outcome,
-            Outcome::Migrated {
-                restart: vec!["fake".into()]
-            }
-        );
-        assert!(lock.is_some());
-        assert!(HostLock::acquire(&h.old.run).unwrap().is_none());
-        drop(lock);
-        // An old copy holding it does not keep the apps from starting.
-        let held = HostLock::acquire(&h.old.run).unwrap().unwrap();
-        let (outcome, lock) = run_holding(&h.old, &h.folders, &mut |_| true);
-        assert!(matches!(outcome, Outcome::Migrated { .. }));
-        assert!(lock.is_none());
-        drop(held);
     }
 
     /// A file in the folder still open for a moment (an app's exe right after
@@ -820,10 +724,13 @@ mod tests {
             std::thread::sleep(Duration::from_secs(1));
             drop(held);
         });
-        assert_eq!(run(&h.old, &h.folders, &mut |_| true), Outcome::MovePending);
-        assert!(host_moves(&h).is_empty());
+        assert_eq!(
+            run(&h.old, &h.folders, &mut |_| true),
+            Outcome::Migrated { restart: vec![] }
+        );
         release.join().unwrap();
         check_done(&h);
+        check_moved(&h);
     }
 
     #[test]

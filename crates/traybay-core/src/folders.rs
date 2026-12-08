@@ -27,11 +27,11 @@ pub struct Folders {
     /// True when the folders are not the user's real ones (an override is
     /// set): tests, or a build tried next to the installed one.
     pub isolated: bool,
-    /// The folders from before the rename that the contract 2 bridge reads
-    /// (`crate::legacy`):
-    /// the user's own with the real folders, `TRAYBAY_BRIDGE_HOME` in tests,
-    /// none otherwise.
-    pub bridge: Option<crate::legacy::OldFolders>,
+    /// The data folder from before the rename, which the first start moves
+    /// from and then removes (`crate::migrate`, removed in R3): the user's
+    /// own with the real folders, `TRAYBAY_OLD_HOME` in tests, none
+    /// otherwise.
+    pub old: Option<crate::migrate::OldFolders>,
 }
 
 impl Folders {
@@ -47,7 +47,7 @@ impl Folders {
             settings_file: base.join("settings.json"),
             status_file: base.join("status.json"),
             isolated: true,
-            bridge: None,
+            old: None,
         }
     }
 
@@ -70,7 +70,7 @@ impl Folders {
             folders.modules = modules;
             folders.isolated = true;
         }
-        folders.bridge = crate::legacy::OldFolders::from_env(folders.isolated);
+        folders.old = crate::migrate::OldFolders::from_env(folders.isolated);
         Some(folders)
     }
 
@@ -92,7 +92,7 @@ impl Folders {
                 settings_file: base.join("settings.json"),
                 status_file: base.join("status.json"),
                 isolated: false,
-                bridge: None,
+                old: None,
             })
         } else {
             let xdg = |name: &str, default: &str| {
@@ -115,7 +115,7 @@ impl Folders {
                 settings_file: config.join("settings.json"),
                 status_file: state.join("status.json"),
                 isolated: false,
-                bridge: None,
+                old: None,
             })
         }
     }

@@ -84,31 +84,6 @@ impl Container {
         }
     }
 
-    /// Opens a container an earlier host made under another name prefix
-    /// (`Local\<prefix>.App.<id>`), if it exists: the contract 2 bridge finds
-    /// the jobs of apps that kept running across the update this way. It is
-    /// kept open as [`Container::open`]'s are, under its full name.
-    pub fn open_in(prefix: &str, app_id: &str) -> Option<Container> {
-        #[cfg(windows)]
-        {
-            let name = crate::win::job::name_in(prefix, app_id);
-            let mut kept = kept();
-            if let Some(job) = kept.get(&name) {
-                return Some(Container {
-                    job: Arc::clone(job),
-                });
-            }
-            let job = Arc::new(crate::win::job::Job::open(&name)?);
-            kept.insert(name, Arc::clone(&job));
-            Some(Container { job })
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = (prefix, app_id);
-            None
-        }
-    }
-
     /// Puts a running process into the container.
     pub fn assign(&self, pid: u32) -> io::Result<()> {
         #[cfg(windows)]

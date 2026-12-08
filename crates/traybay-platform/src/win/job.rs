@@ -25,12 +25,7 @@ pub const PREFIX: &str = "Traybay";
 
 /// The job's name for an app: one per app id in the user's session.
 pub fn name(app_id: &str) -> String {
-    name_in(PREFIX, app_id)
-}
-
-/// The job's name for an app under another prefix (`Local\<prefix>.App.<id>`).
-pub fn name_in(prefix: &str, app_id: &str) -> String {
-    format!("Local\\{prefix}.App.{app_id}")
+    format!("Local\\{PREFIX}.App.{app_id}")
 }
 
 impl Job {

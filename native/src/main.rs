@@ -195,9 +195,10 @@ fn main() {
     // section 5; removed in R3): a copy of it still running is asked to exit
     // through its single-instance names, Traybay's files move from the old
     // data folder (journaled; every start goes on with an unfinished one),
-    // and the old sign-in value goes when it starts our old exe. Before the
-    // host starts, so the host reads the moved settings and takes both host
-    // locks.
+    // the old folder then goes to the Recycle Bin when only the old
+    // install's own files are left in it, and the old sign-in value goes when it starts
+    // our old exe. Before the host starts, so the host reads the moved
+    // settings.
     let migrated = traybay_core::migrate::first_start(
         &folders,
         OLD_COPY_EXIT_WAIT,

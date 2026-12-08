@@ -9,10 +9,8 @@
 //! processes they own ([`verify`]), writes the host lease ([`lease`]) and
 //! publishes one [`model::HostSnapshot`] for the tray and the window to show.
 //!
-//! Until R2 it also hosts contract 2 apps through the bridge in [`legacy`],
-//! and moves the files of an install from before the rename to Traybay's
-//! folders once
-//! ([`migrate`]).
+//! Until R3 it also moves the files of an install from before the rename to
+//! Traybay's folders once, then removes the old data folder ([`migrate`]).
 
 pub mod alerts;
 pub mod demand;
@@ -21,7 +19,6 @@ pub mod folders;
 pub mod history;
 pub mod host;
 pub mod lease;
-pub mod legacy;
 pub mod logging;
 pub mod migrate;
 pub mod model;

@@ -26,37 +26,13 @@ pub enum Observation {
 /// A status file is valid while its `updatedAt` is under this old (spec 5.2).
 pub const FILE_FRESH_SECONDS: i64 = 30;
 
-/// The contract an app's status documents carry and the path its control
-/// plane is served under.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Protocol {
-    /// `contract` in its status documents.
-    pub contract: u32,
-    /// The control plane's path, without the trailing slash.
-    pub prefix: &'static str,
-}
+/// The path contract 3's control plane is served under, without the
+/// trailing slash (spec 5.1).
+pub const PREFIX: &str = "/traybay/v3";
 
-/// Contract 3: `/traybay/v3/...`.
-pub const CURRENT: Protocol = Protocol {
-    contract: traybay_contract::CONTRACT,
-    prefix: "/traybay/v3",
-};
-
-impl crate::discovery::Contract {
-    /// The protocol of an app on this contract.
-    pub fn protocol(self) -> Protocol {
-        match self {
-            Self::Current => CURRENT,
-            Self::Bridged => crate::legacy::PROTOCOL,
-        }
-    }
-}
-
-impl Protocol {
-    /// The status URL for an app served at `origin` (`http://127.0.0.1:<port>`).
-    pub fn status_url(self, origin: &str) -> String {
-        format!("{origin}{}/status", self.prefix)
-    }
+/// The status URL for an app served at `origin` (`http://127.0.0.1:<port>`).
+pub fn status_url(origin: &str) -> String {
+    format!("{origin}{PREFIX}/status")
 }
 
 /// `<run>/<id>.token`, trimmed; `None` when missing or not a token.
@@ -67,8 +43,8 @@ pub fn read_token(run_dir: &Path, id: &str) -> Option<String> {
 }
 
 /// Checks a parsed status against the app it should belong to.
-fn accept(status: Status, id: &str, protocol: Protocol) -> Observation {
-    if status.contract != protocol.contract {
+fn accept(status: Status, id: &str) -> Observation {
+    if status.contract != traybay_contract::CONTRACT {
         return Observation::Invalid(format!("status for contract {}", status.contract));
     }
     if status.id != id {
@@ -80,12 +56,12 @@ fn accept(status: Status, id: &str, protocol: Protocol) -> Observation {
     Observation::Live(Box::new(status))
 }
 
-fn parse(text: &str, id: &str, protocol: Protocol) -> Observation {
+fn parse(text: &str, id: &str) -> Observation {
     match traybay_contract::parse_json(text)
         .ok()
         .and_then(|v| serde_json::from_value::<Status>(v).ok())
     {
-        Some(status) => accept(status, id, protocol),
+        Some(status) => accept(status, id),
         // Half-written or not a status: no status (spec 5.2).
         None => Observation::Invalid("the status is not a status document".into()),
     }
@@ -96,7 +72,6 @@ fn parse(text: &str, id: &str, protocol: Protocol) -> Observation {
 pub fn read_status_file(
     run_dir: &Path,
     id: &str,
-    protocol: Protocol,
     now: DateTime<Utc>,
     alive: impl Fn(u32, DateTime<Utc>) -> bool,
 ) -> Observation {
@@ -105,7 +80,7 @@ pub fn read_status_file(
         Ok(text) => text,
         Err(_) => return Observation::Absent,
     };
-    match parse(&text, id, protocol) {
+    match parse(&text, id) {
         Observation::Live(status) => {
             let age = (now - status.updated_at).num_seconds();
             if age >= FILE_FRESH_SECONDS {
@@ -185,12 +160,11 @@ impl Http {
         read_answer(response)
     }
 
-    /// `GET /traybay/v3/status` (spec 5.1), or the bridged app's old path.
+    /// `GET /traybay/v3/status` (spec 5.1).
     pub fn status(
         &self,
         url: &str,
         id: &str,
-        protocol: Protocol,
         token: Option<&str>,
         timeout: Duration,
     ) -> Observation {
@@ -203,7 +177,7 @@ impl Http {
             Ok(answer) if answer.status != 200 => {
                 Observation::Invalid(format!("the status answered HTTP {}", answer.status))
             }
-            Ok(answer) => parse(&answer.body, id, protocol),
+            Ok(answer) => parse(&answer.body, id),
         }
     }
 
@@ -212,7 +186,6 @@ impl Http {
     pub fn action(
         &self,
         origin: &str,
-        protocol: Protocol,
         token: &str,
         action: &str,
         component: Option<&str>,
@@ -222,7 +195,7 @@ impl Http {
             Some(c) => serde_json::json!({ "component": c }).to_string(),
             None => "{}".to_string(),
         };
-        let url = format!("{origin}{}/actions/{action}", protocol.prefix);
+        let url = format!("{origin}{PREFIX}/actions/{action}");
         let answer = self
             .post(&url, token, &body, timeout)
             .map_err(ActionError::Unreachable)?;
@@ -238,19 +211,13 @@ impl Http {
     pub fn pressure(
         &self,
         origin: &str,
-        protocol: Protocol,
         token: &str,
         level: PressureLevel,
         timeout: Duration,
     ) -> Result<ActionResult, ActionError> {
         let body = serde_json::json!({ "level": level }).to_string();
         let answer = self
-            .post(
-                &format!("{origin}{}/pressure", protocol.prefix),
-                token,
-                &body,
-                timeout,
-            )
+            .post(&format!("{origin}{PREFIX}/pressure"), token, &body, timeout)
             .map_err(ActionError::Unreachable)?;
         match answer.status {
             200 => serde_json::from_str(&answer.body)
@@ -324,46 +291,46 @@ mod tests {
         let now = Utc::now();
         let alive = |_, _| true;
         assert_eq!(
-            read_status_file(dir.path(), "a", CURRENT, now, alive),
+            read_status_file(dir.path(), "a", now, alive),
             Observation::Absent
         );
 
         let path = dir.path().join("a.status.json");
         std::fs::write(&path, format!("\u{feff}{}", status_text("a", now))).unwrap();
         assert!(matches!(
-            read_status_file(dir.path(), "a", CURRENT, now, alive),
+            read_status_file(dir.path(), "a", now, alive),
             Observation::Live(_)
         ));
         assert!(matches!(
-            read_status_file(dir.path(), "a", CURRENT, now, |_, _| false),
+            read_status_file(dir.path(), "a", now, |_, _| false),
             Observation::Invalid(_)
         ));
         let later = now + chrono::Duration::seconds(31);
         assert!(matches!(
-            read_status_file(dir.path(), "a", CURRENT, later, alive),
+            read_status_file(dir.path(), "a", later, alive),
             Observation::Invalid(_)
         ));
         // A clock a little ahead is fine; a date far in the future would
         // otherwise keep the file fresh forever.
         let earlier = now - chrono::Duration::seconds(5);
         assert!(matches!(
-            read_status_file(dir.path(), "a", CURRENT, earlier, alive),
+            read_status_file(dir.path(), "a", earlier, alive),
             Observation::Live(_)
         ));
         let long_before = now - chrono::Duration::seconds(31);
         assert!(matches!(
-            read_status_file(dir.path(), "a", CURRENT, long_before, alive),
+            read_status_file(dir.path(), "a", long_before, alive),
             Observation::Invalid(_)
         ));
 
         std::fs::write(&path, status_text("b", now)).unwrap();
         assert!(matches!(
-            read_status_file(dir.path(), "a", CURRENT, now, alive),
+            read_status_file(dir.path(), "a", now, alive),
             Observation::Invalid(_)
         ));
         std::fs::write(&path, &status_text("a", now)[..40]).unwrap();
         assert!(matches!(
-            read_status_file(dir.path(), "a", CURRENT, now, alive),
+            read_status_file(dir.path(), "a", now, alive),
             Observation::Invalid(_)
         ));
         std::fs::write(
@@ -372,7 +339,7 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(
-            read_status_file(dir.path(), "a", CURRENT, now, alive),
+            read_status_file(dir.path(), "a", now, alive),
             Observation::Invalid(_)
         ));
     }
@@ -394,7 +361,6 @@ mod tests {
         let observation = http.status(
             "http://127.0.0.1:9/traybay/v3/status",
             "a",
-            CURRENT,
             Some(&"ab".repeat(32)),
             Duration::from_millis(300),
         );

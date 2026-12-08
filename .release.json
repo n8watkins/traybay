@@ -14,10 +14,6 @@
     },
     {
       "path": "Cargo.lock",
-      "pattern": "^name = \"traybay-fake-module-v2\"\\nversion = \"(.*)\"$"
-    },
-    {
-      "path": "Cargo.lock",
       "pattern": "^name = \"traybay-core\"\\nversion = \"(.*)\"$"
     },
     {

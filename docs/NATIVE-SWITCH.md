@@ -13,6 +13,11 @@
 > Every passage below that describes the Bridge job, the bridge test or a pull request waiting for it is the record of what was built, not what CI runs now.
 > A beta candidate is gated on "CI result", "Native (windows-latest)", "Native window (Windows)" and "Native update (Windows)" instead.
 > The runtime contract 2 bridge in `crates/traybay-core/src/legacy/`, which hosts the owner's four existing apps, is a different thing and stays.
+> **2026-12-07: the contract 2 bridge is gone (R2, lane `end-bridge`, D56).**
+> The owner: "remove the bridge", once all four of his apps were on contract 3 and installed on his PC.
+> `crates/traybay-core/src/legacy/`, `traybay-fake-module-v2`, `spec/v2/` and every call of the bridge in the host are deleted; Traybay hosts contract 3 apps only.
+> The move's step 4 (the old `apps` and `tools`) is now done by the first start itself, and the old data folder goes to the Recycle Bin once it holds only the old install's own files (section 5, "What R2 does").
+> Where the text below describes the bridge as running, it is the record of R1.
 >
 > The `rc-channel`, `switch`, `contract-v3`, `rename` lanes and the app lanes A1 to A4 stay.
 > Lane 5 `retire-tauri-windows` now deletes the whole Tauri app (`app/`) and its CI jobs.
@@ -46,6 +51,8 @@ If main has moved when you start a lane, check the references you rely on first.
 - 2026-12-02: lane `rename` (4b-2, R1) is built on top of lane `contract-v3` (D49): Traybay's names everywhere in the host, the native shell, the installer and the release workflows; the host on contract 3; the contract 2 bridge in `crates/traybay-core/src/legacy/`; the move from installs before the rename in `crates/traybay-core/src/migrate/` and the installer's migration section; the name check in `scripts/check-text.mjs`.
   The Bridge jobs now run the rename from R0 as released (D49): R0 to R1 with a contract 2 and a contract 3 fake module, a crash after each step of the move, an old copy started after the move, in a test home and in the real home; the runs from 0.6.0 of the switch are gone.
   They also run from the Tauri app 0.6.0 through the stepping stone `latest.json` straight to R1, in a test home and in the real home.
+- 2026-12-07: lane `end-bridge` (R2) is built (D56): the contract 2 bridge is deleted, and the first start removes the old data folder once only the old install's own files are left in it.
+  The Bridge jobs it would have run on are gone (D54); its checks are unit tests in `crates/traybay-core/src/migrate/`, one of them on a copy of the shape of the owner's old folder.
 
 The stages, from the owner's plan (stage 4c, the macOS and Linux releases, is cut):
 
@@ -457,9 +464,15 @@ So R1 moves what Traybay owns, and leaves `modules` and `run` to the contract 2 
 
 **What R2 does.** At its first start (and at every later start of a release that still has the install migration):
 
-- if `migration.json` says "done" and `N8Tray` holds only what R1 copied, empty `modules` and `run`, and the known PowerShell leftovers (`build`, `cache`, `settings.pre-import-*.json`), it deletes the folder and logs every path it deleted;
+- if `migration.json` says "done" from this folder and `N8Tray` holds only what R1 copied, an empty `modules`, in `run` only the old lease and lock and the apps' token and status files, N8 Tray's own `start-count`, and the known PowerShell leftovers (`build`, `cache`, `settings.pre-import-*.json`), it moves the folder to the Recycle Bin, whole, and logs each entry it held with its files and size;
 - if anything else is left (a manifest of an app still on contract 2, a file it does not know), it leaves the folder, logs what is there, and shows one line in Details naming the app or file to deal with;
 - an install that skipped R1 and arrives straight at R2 through the stepping stone runs steps 1 to 5 first, without the bridge: its contract 2 apps run standalone with their own icons until they are updated.
+
+As built (D56), three points differ from the text above as it was planned:
+
+- `run` is not required to be empty: after the apps' contract 3 releases it still holds the files contract 2 wrote there (the owner's held the old lease, the lock, two tokens and a status file), which nothing reads any more.
+- The folder goes to the Recycle Bin rather than being deleted, so the user can get the old settings or history back; it is renamed aside and back first, and a folder in use is left whole for the next start.
+- Step 4 (`apps` and `tools`) is the first start's, not the host's: with no bridge, no host runs anything from those folders, so there is nothing to stop first.
 
 **macOS and Linux** (cut, D46): not needed; there is no such release.
 
@@ -477,6 +490,8 @@ R1 is installed by R0's updater, like any update, and the migration is split bet
 - **Notifications:** the new AppUserModelID makes Windows treat Traybay as a new sender, with default notification settings, once.
 
 ### The contract 2 bridge (R1 only, time-boxed)
+
+Ended by R2 (D56): this section is the record of what R1 had.
 
 So that no app breaks between R1 and its own contract 3 release, R1 also hosts contract 2 apps exactly as N8 Tray did:
 
@@ -551,8 +566,8 @@ Only in these places, and each one has an end:
 
 | Place | What | Removed in |
 |---|---|---|
-| `crates/traybay-core/src/legacy/` | The contract 2 bridge | R2 |
-| `crates/traybay-core/src/migrate/`, the installer's migration section | Finding old installs: the data folder, the install folder, the `Run` value, the Installed-apps entry and shortcut, the old single-instance names, the old WebView folders, an old copy's lock | R3 |
+| `crates/traybay-core/src/legacy/` | The contract 2 bridge | R2 (removed) |
+| `crates/traybay-core/src/migrate/`, the installer's migration section | Finding old installs: the data folder and its removal, the install folder, the `Run` value, the Installed-apps entry and shortcut, the old single-instance names, the old WebView folders, an old copy's lock | R3 |
 | One line in each app's installer | Deleting its own old manifest | That app's first release after R2 |
 | History | Git history, tags, old GitHub releases and their notes, `CHANGELOG.md` and `releases.json` entries (generated, never edited by hand), `docs/DECISIONS.md` D1 to D38 (never rewritten; D39 records the rename), archived repos | never |
 
@@ -677,7 +692,7 @@ Each lane follows the agent-brief playbook's rules, keeps the native shell out o
 | 4b-1 | `contract-v3` | `spec/**` (contract 3, its schemas, fixtures and examples), `crates/n8tray-contract` and `crates/n8tray-conformance` renamed to `traybay-contract` and `traybay-conformance` with the new commands, the kit's README | built during owner step 2; merged after owner step 4, just before 4b-2, with no release between | the kit checks and probes contract 3 only; every fixture is contract 3; the fake module and the test tray speak contract 3; `cargo install` from a branch build works on all three runners |
 | 4b-2 | `rename` | everything else in "What changes", in the native shell and the installer; `crates/traybay-core/src/migrate/` (the data folder and install migration); `crates/traybay-core/src/legacy/` (the contract 2 bridge); the name check in `scripts/check-text.mjs` with its allowlist; README and a D39 entry | after 4b-1 | the bridge job's rename runs pass (R0 to R1 with a contract 2 fake module hosted through the bridge and a contract 3 one natively; a crash injected after each migration step, then a clean finish; an old copy started after the move is asked to exit); (the macOS and Linux bundle check is not needed, D46); the name check passes with only the allowlisted places |
 | A1 to A4 | `voicedock`, `n8hotkeys`, `n8commentary`, `leadscraper` (each in its own repo) | as "The owner's apps: what each must change" | with each other; released only after R1 is on the owner's PC | each app's CI runs the contract 3 kit; installed on the owner's PC, the app is hosted on contract 3 and its old manifest is gone; its repo's name check passes |
-| R2 | `end-bridge` | `crates/traybay-core/src/legacy/` (deleted), its call sites, `spec/v2/contract-v2.md` and the contract 1 and 2 schemas and fixtures (deleted), the old-folder removal in `migrate/`, the allowlist | after A1 to A4 and owner step 7 | no contract 2 code; on the bridge job an R1 install with the old folder holding only known files updates and the folder is gone; one holding an unknown file keeps it and shows the Details line |
+| R2 | `end-bridge` | `crates/traybay-core/src/legacy/` (deleted), its call sites, `spec/v2/contract-v2.md` and the contract 1 and 2 schemas and fixtures (deleted), the old-folder removal in `migrate/`, the allowlist | after A1 to A4 and owner step 7 | no contract 2 code; on the bridge job an R1 install with the old folder holding only known files updates and the folder is gone; one holding an unknown file keeps it and shows the Details line (built 2026-12-07, D56: the Bridge job is gone, D54, so these are unit tests in `migrate/`) |
 | R3 | `end-migration` | `crates/traybay-core/src/migrate/` and the installer's migration section (deleted), the allowlist (history only), App release freezing `latest.json` and `beta.json` at R2 | after owner step 8 | the name check's allowlist holds only history; the Bridge job's 0.6.0 run reaches the current release through R2 |
 | X | `name-sweep` (other repos) | the owner's ops notes (`STATUS.md`, `HANDOFF.md`), the dotfiles hook test string, Scribe's vocabulary sample, Pulse's reference page, the agents' memory files | after R1 | no live mention of the old name outside history in those repos |
 | M1 | `tauri-catch-up` (cut, D46; never started) | `app/ui/**`, `app/src-tauri/src/tray.rs`, `hub.rs`, `main.rs` (macOS and Linux parts) | 0 to 3e; not with `shell-common` | the Tauri window shows pins, compact rows, the height limit and the per-app memory warning (D32, D35, D38); the tray menu has an "Open" item at the top; on macOS the app is an accessory (no Dock icon) with a template tray icon; on Wayland the window opens at the top right of the work area; the WebDriver tests on Linux cover the new views |

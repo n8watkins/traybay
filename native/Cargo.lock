@@ -5599,7 +5599,7 @@ dependencies = [
 
 [[package]]
 name = "traybay-contract"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "chrono",
  "jsonschema",
@@ -5609,7 +5609,7 @@ dependencies = [
 
 [[package]]
 name = "traybay-core"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "chrono",
  "dunce",
@@ -5651,7 +5651,7 @@ dependencies = [
 
 [[package]]
 name = "traybay-platform"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "chrono",
  "libc",
