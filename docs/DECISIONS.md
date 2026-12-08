@@ -1012,3 +1012,13 @@ Task Manager's default Memory column is the private working set, about 4 to 5 MB
 - Where the OS gives no private working set, the whole working set stands in (a little more, never the commit size); before the first measurement the line is the status alone.
 - Commit size is not in the tooltip any more; the snapshot's `privateMb`, the hub's rows, the history and the log keep it.
 - **Release note:** "The tray tooltip now shows Traybay's memory as RAM in use, the same figure Task Manager shows."
+
+## D59. Slint is credited with the README badge, option (b) of its license (2026-12-08)
+
+Slint's Royalty-free license 2.0 asks, in section 2, for either the `AboutSlint` widget in an About screen (a) or the Slint attribution badge on a public web page, "preferably where the binaries of your Application can be downloaded from" (b).
+
+- Traybay takes (b): the #MadeWithSlint badge sits in the README's "Built with" section, in Slint's light and dark variants, copied unchanged into `docs/media/slint/`, and links to slint.dev.
+  The releases are downloaded from this repository, so the README is the page the license means.
+- The n8builds.dev build page for Traybay carries the badge too.
+- `THIRD-PARTY-NOTICES.md` names Slint, the license and the badge files' source and license (CC-BY-ND-4.0, not modified).
+- The window itself shows no Slint widget, so nothing in the app changes.
