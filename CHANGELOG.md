@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0 - 2026-12-08
+
+### New
+
+- Hovering over the tray icon now shows how much memory Traybay itself is using, next to its status.
+- Traybay removes its leftover data folder from before the rename (to the Recycle Bin) and no longer supports apps made for the old contract.
+
+### Fixed
+
+- Restart an updated app and start a stopped one when its manifest changes ([#109](https://github.com/n8watkins/traybay/pull/109))
+- The tray tooltip now shows Traybay's memory as RAM in use, the same figure Task Manager shows.
+
 ## 0.8.0 - 2026-12-07
 
 ### New

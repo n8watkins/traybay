@@ -4,6 +4,64 @@
   "repository": "n8watkins/n8tray",
   "releases": [
     {
+      "version": "0.9.0",
+      "tag": "v0.9.0",
+      "date": "2026-12-08",
+      "time": "2026-12-08T18:24:02Z",
+      "url": "https://github.com/n8watkins/traybay/releases/tag/v0.9.0",
+      "previous": "v0.8.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "tray",
+          "text": "Hovering over the tray icon now shows how much memory Traybay itself is using, next to its status.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "a31f4a020c8adf1ad3497acba38928e3d7690760",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/a31f4a020c8adf1ad3497acba38928e3d7690760"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": null,
+          "text": "Traybay removes its leftover data folder from before the rename (to the Recycle Bin) and no longer supports apps made for the old contract.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "4673833be75f059e621f555e7e7144ec5cbba962",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/4673833be75f059e621f555e7e7144ec5cbba962"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": null,
+          "text": "Restart an updated app and start a stopped one when its manifest changes",
+          "breaking": false,
+          "pr": 109,
+          "prUrl": "https://github.com/n8watkins/traybay/pull/109",
+          "commit": "5c43584ef6d8166b70cc0a77ee17d8391c153e88",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/5c43584ef6d8166b70cc0a77ee17d8391c153e88"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": null,
+          "text": "The tray tooltip now shows Traybay's memory as RAM in use, the same figure Task Manager shows.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "80841e1be9e506f37a4157ba0ba480deb5ce6b6d",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/80841e1be9e506f37a4157ba0ba480deb5ce6b6d"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.8.0",
       "tag": "v0.8.0",
       "date": "2026-12-07",
