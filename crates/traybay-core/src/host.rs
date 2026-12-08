@@ -18,7 +18,9 @@ use std::time::{Duration as StdDuration, Instant};
 use chrono::{DateTime, Duration, Utc};
 use tracing::{error, info, warn};
 use traybay_contract::action::{ActionResult, Outcome};
-use traybay_contract::manifest::{ActionKind, LifecycleFeature, StatusSource, StopKind};
+use traybay_contract::manifest::{
+    ActionKind, LifecycleFeature, Manifest, Run, StatusSource, StopKind,
+};
 use traybay_platform::autostart::{self, Autostart, Location};
 use traybay_platform::container::Container;
 use traybay_platform::gpu::{GpuSampler, GpuUse};
@@ -681,8 +683,11 @@ impl Host {
         self.problems = found.problems;
         self.apps.retain(|id, _| found.apps.contains_key(id));
         self.pollers.retain(|id, _| found.apps.contains_key(id));
+        let mut installed = Vec::new();
         for (id, discovered) in found.apps {
             match self.apps.get_mut(&id) {
+                // Written again with the same content, as installers do:
+                // nothing changes.
                 Some(app) if app.found.manifest == discovered.manifest => {
                     app.found = discovered;
                 }
@@ -691,6 +696,14 @@ impl Host {
                         "{id}: manifest changed (version {})",
                         discovered.manifest.version
                     );
+                    let change = what_runs_changed(
+                        app.manifest(),
+                        &discovered.manifest,
+                        &self.options.folders,
+                    );
+                    if let Some(change) = change {
+                        installed.push((id.clone(), change, app.manifest().version.clone()));
+                    }
                     app.found = discovered;
                 }
                 None => {
@@ -721,6 +734,51 @@ impl Host {
                 }
             }
         }
+        let now = Utc::now();
+        for (id, change, old_version) in installed {
+            self.installed_again(&id, &change, old_version, now);
+        }
+    }
+
+    /// An app's manifest changed what runs (a new version or install, D57).
+    /// Running, and started by Traybay while the user wants it: stopped the
+    /// manifest's way and started from the new manifest. Running, but not
+    /// started by Traybay: left alone, with a line in Details. Not running:
+    /// "start with Traybay" applies again, as for a newly installed app.
+    fn installed_again(&mut self, id: &str, change: &str, old_version: String, now: DateTime<Utc>) {
+        let enabled = self.settings.settings.app(id).enabled;
+        let running = self.apps[id].running(&self.table);
+        let app = self.apps.get_mut(id).unwrap();
+        // The new install gets a fresh start: crashes and a failed start of
+        // the old one count no more.
+        app.gave_up = None;
+        app.crashes.clear();
+        app.start_error = None;
+        if app.stopping.is_some() {
+            // A stop in progress finishes as asked; a restart in progress
+            // starts from the new manifest anyway.
+            return;
+        }
+        if !running {
+            app.restart_at = None;
+            app.outdated = None;
+            app.auto_start_applied = false;
+            info!("{id}: {change}; start with {PRODUCT_NAME} applies again");
+            return;
+        }
+        if !app.started_by_traybay() {
+            app.outdated.get_or_insert(old_version);
+            info!(
+                "{id}: {change}; {PRODUCT_NAME} did not start the running copy, so it is not stopped"
+            );
+            return;
+        }
+        if !app.wanted || !enabled || app.manifest().run.is_none() {
+            return;
+        }
+        info!("{id}: {change}; restarting it from the new manifest");
+        app.restart_at = None;
+        self.stop_app(id, true, now);
     }
 
     /// Reads every app's status and follows its root process.
@@ -793,6 +851,10 @@ impl Host {
             } else if crashed {
                 info!("{id}: exited");
             }
+            // The copy from before an update is gone: its line in Details too.
+            if app.outdated.is_some() && !app.running(table) {
+                app.outdated = None;
+            }
 
             // Ownership: the root's tree, the container, and what the app reports.
             let root = app
@@ -824,7 +886,9 @@ impl Host {
     }
 
     /// Apps set to start with Traybay are started once, when first found:
-    /// at host start, or when installed while the host runs.
+    /// at host start, or when installed while the host runs; and again when
+    /// a manifest changes what runs while the app is not running (D57). An
+    /// app the user wanted running before that change stays wanted.
     fn auto_start(&mut self, now: DateTime<Utc>) {
         let ids: Vec<String> = self
             .apps
@@ -840,7 +904,9 @@ impl Host {
             // stands, not the start-with-Traybay setting.
             let wanted = match self.intent.remove(&id) {
                 Some(wanted) => wanted && settings.enabled && app.supported(),
-                None => settings.enabled && app.supported() && app.auto_start(&settings),
+                None => {
+                    settings.enabled && app.supported() && (app.auto_start(&settings) || app.wanted)
+                }
             };
             // The apps the move stopped before a crash: once this host has
             // used that, the journal forgets them (`data::handed_over`).
@@ -1225,6 +1291,7 @@ impl Host {
                 child: Some(child),
                 launched_at: now,
             });
+            app.outdated = None;
             Ok(())
         })();
         app.start_error = result.as_ref().err().cloned();
@@ -2011,6 +2078,29 @@ fn channel_name(channel: Channel) -> &'static str {
     }
 }
 
+/// What a changed manifest changes in what runs (D57), in a few words for
+/// the log, or `None` when it changes nothing that runs. What runs is the
+/// version, the install folder (compared after its placeholder is expanded)
+/// and how the app is started: `run` without `stop` (program, interpreter
+/// and script, arguments, working folder, console window). The name, the
+/// description, the menu, the actions, the stop definition and the rest
+/// change only what Traybay shows or how it acts, so they restart nothing.
+fn what_runs_changed(old: &Manifest, new: &Manifest, folders: &Folders) -> Option<String> {
+    if old.version != new.version {
+        return Some(format!("new version {} (was {})", new.version, old.version));
+    }
+    let install =
+        |m: &Manifest| resolve::install_dir(m, folders).map_err(|_| m.install_dir.clone());
+    if install(old) != install(new) {
+        return Some("new install folder".into());
+    }
+    let start = |m: &Manifest| m.run.clone().map(|run| Run { stop: None, ..run });
+    if start(old) != start(new) {
+        return Some("new way to start it".into());
+    }
+    None
+}
+
 /// Forces a stop: the whole Job Object on Windows, the verified tree on Unix.
 /// Only an app the host started is ever forced (D12): one found running is
 /// only asked to stop. Returns how many processes it ended.
@@ -2292,6 +2382,68 @@ mod tests {
         assert!(!is_app(&suffix), "app.js.bak is not app.js");
         let relative_elsewhere = Node::start(&node, elsewhere.path(), &["evil.js".as_ref()]);
         assert!(!is_app(&relative_elsewhere));
+    }
+
+    /// What restarts a running app (D57): the version, the install folder or
+    /// how it is started; nothing it only shows, nor how it is stopped.
+    #[test]
+    fn what_a_manifest_change_changes_in_what_runs() {
+        let base = tempfile::tempdir().unwrap();
+        let folders = Folders::under(base.path());
+        let apps = folders.apps.display().to_string();
+        let manifest = |edit: &dyn Fn(&mut serde_json::Value)| -> Manifest {
+            let mut value = serde_json::json!({
+                "contract": 3,
+                "id": "hotkeys",
+                "name": "Hotkeys",
+                "version": "2.0.0",
+                "installDir": format!("{apps}/hotkeys/2.0.0"),
+                "status": { "type": "file" },
+                "run": {
+                    "interpreter": "powershell",
+                    "script": "hotkeys.ps1",
+                    "args": ["-Managed"],
+                    "stop": { "type": "exec", "args": ["-Stop"], "graceSeconds": 5 }
+                }
+            });
+            edit(&mut value);
+            serde_json::from_value(value).unwrap()
+        };
+        let old = manifest(&|_| {});
+        let changed = |edit: &dyn Fn(&mut serde_json::Value)| {
+            what_runs_changed(&old, &manifest(edit), &folders)
+        };
+        assert_eq!(changed(&|_| {}), None);
+        for shown in [
+            &(|m: &mut serde_json::Value| m["name"] = "N8 Hotkeys".into())
+                as &dyn Fn(&mut serde_json::Value),
+            &|m| m["description"] = "Keys".into(),
+            &|m| m["menu"] = serde_json::json!([{ "label": "Site", "type": "open-url", "url": "https://example.com" }]),
+            &|m| m["autoStartDefault"] = true.into(),
+            &|m| m["run"]["stop"] = serde_json::json!({ "type": "terminate", "graceSeconds": 20 }),
+            // The same folder through its placeholder.
+            &|m| m["installDir"] = "%TRAYBAY_APPS%/hotkeys/2.0.0".into(),
+        ] {
+            assert_eq!(changed(shown), None);
+        }
+        assert_eq!(
+            changed(&|m| m["version"] = "2.1.0".into()).as_deref(),
+            Some("new version 2.1.0 (was 2.0.0)")
+        );
+        assert_eq!(
+            changed(&|m| m["installDir"] = format!("{apps}/hotkeys/2.0.1").into()).as_deref(),
+            Some("new install folder")
+        );
+        for runs in [
+            &(|m: &mut serde_json::Value| m["run"]["script"] = "start.ps1".into())
+                as &dyn Fn(&mut serde_json::Value),
+            &|m| m["run"]["interpreter"] = "pwsh".into(),
+            &|m| m["run"]["args"] = serde_json::json!([]),
+            &|m| m["run"]["cwd"] = "bin".into(),
+            &|m| m["run"]["hidden"] = false.into(),
+        ] {
+            assert_eq!(changed(runs).as_deref(), Some("new way to start it"));
+        }
     }
 
     #[test]

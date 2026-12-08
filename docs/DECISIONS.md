@@ -978,3 +978,26 @@ This is lane `end-bridge`, R2 of docs/NATIVE-SWITCH.md.
 - **Name check:** the allowlist entries for `legacy/`, `tests/bridge.rs`, `traybay-fake-module-v2/` and `spec/v2/` are gone, and so are the `ci.yml` patterns for R0's build, which the removal of the Bridge jobs (D54) left unused.
   What may still carry the old name: `crates/traybay-core/src/migrate/`, the installer's migration section and `verify-installer.ps1`, the README's one line, the 0.6.0 file names in `ci.yml` (all until R3), the Tauri app and the places that name its crate (lane 5), and history.
 - **Release note:** "Traybay no longer hosts apps on the old contract 2, and it moves the old data folder from before the rename to the Recycle Bin once only its own old files are left in it."
+
+## D57. A manifest that changes what runs restarts the app Traybay started, and starts a stopped one with Traybay again (2026-12-07)
+
+On 2026-12-07 the owner updated his four apps.
+N8 Hotkeys was installed to a new folder with a new manifest; Traybay logged "manifest changed" and went on showing the old process, which kept running from the old folder, until he killed it.
+VoiceDock was stopped when its installer rewrote its manifest with `autoStartDefault: true`, and Traybay never started it.
+The causes: the host's "manifest changed" branch only replaced the manifest it held, and "start with Traybay" was applied once per app id, never again after a change.
+
+- **What runs** is the version, `installDir` (compared after its placeholder is expanded, so a placeholder rewritten as the same absolute folder is no change) and `run` without `stop`: the program, or the interpreter and script, the arguments, the working folder and `hidden`.
+  A change to anything else (the name, description, icon, menu, actions, the stop definition, `autoStartDefault`, budgets, the status settings) only changes what Traybay shows or how it acts, and restarts nothing.
+  A manifest written again with the same content changes nothing at all, so an installer that rewrites it cannot start a loop.
+  `resources.hardCapMb` and `platforms` are not counted: the first applies at the next start, and an app moved off this OS is shown as not available, as before.
+- **Running, started by Traybay, and wanted:** it is stopped the way the new manifest says (its `stop` and `graceSeconds`, then the force-stop of D12 inside its Job Object) and started from the new manifest, the same path as Restart.
+  The new manifest's stop is used, not the old one's, because an installer may already have removed the old folder, and an `exec` stop asks the running instance through the app's own channel.
+  "Started by Traybay" is the rule force-stop already uses: this host holds the process's handle, or on Windows the process is in the app's Job Object, which only a Traybay creates (so a Traybay restarted while the app ran still counts).
+- **Running, but not started by Traybay:** never stopped for a manifest change.
+  Details shows "Still runs <old version>, from before its update: Traybay did not start it, so it does not stop it. Quit it; Traybay then starts <new version>" (or "then start it here", when the user does not want it running); the line goes once that copy stops.
+- **Not running:** "start with Traybay" applies again, exactly as for a newly installed app: the user's own setting for the app wins over `autoStartDefault`, a turned-off app stays off, and a demand rule still decides when it runs.
+  An app the user stopped by hand is started again only through this path, that is only when what runs changed; a rewrite with the same content or a new name leaves it stopped.
+  An app the user wanted running before the change (for example one waiting to restart after a crash) stays wanted and starts from the new manifest at once.
+- **A fresh start for a new install:** the crash count, "not restarted again" and the last failed start of the old install are cleared, so a fixed version is not held back by the broken one's history.
+- A stop already in progress finishes as asked: a user's stop stays a stop, and a restart in progress starts from the new manifest.
+- **Tests:** `crates/traybay-core/tests/fake_module.rs` reproduces both cases with the fake module (a running app rewritten with a new `installDir` and version runs from the new folder and the old process is gone; a stopped app with `autoStartDefault: true` starts after a new version) and covers the must-nots (a cosmetic change or an identical rewrite restarts nothing, the user's auto-start off stands, a stopped-by-hand app stays stopped for a cosmetic change, an app Traybay found running keeps running with the Details line); `host::tests::what_a_manifest_change_changes_in_what_runs` pins the rule.

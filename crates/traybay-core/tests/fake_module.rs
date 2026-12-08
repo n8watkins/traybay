@@ -1384,6 +1384,260 @@ fn starts_a_node_script_that_finds_files_next_to_itself() {
     );
 }
 
+/// The verified main process of an app, once it is ready.
+fn ready_root(tray: &Tray, id: &str, what: &str, check: impl Fn(u32) -> bool) -> u32 {
+    let app = tray.wait_app(id, what, |a| {
+        a.state == "ready"
+            && a.processes
+                .iter()
+                .any(|p| p.verdict == "verified" && check(p.pid))
+    });
+    app.processes
+        .iter()
+        .find(|p| p.verdict == "verified" && check(p.pid))
+        .unwrap()
+        .pid
+}
+
+/// Whether a process is still in the process table.
+fn alive(pid: u32) -> bool {
+    let mut processes = traybay_platform::process::Processes::new();
+    processes
+        .snapshot()
+        .unwrap()
+        .processes
+        .iter()
+        .any(|p| p.pid == pid)
+}
+
+/// A copy of the fake module in a folder of its own, as an installer puts a
+/// new version in a new folder.
+fn installed_copy() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(
+        fake_module(),
+        dir.path().join(fake_module().file_name().unwrap()),
+    )
+    .unwrap();
+    dir
+}
+
+/// N8 Hotkeys on 2026-12-07: Traybay started the app, then its installer put
+/// a new version in a new folder and rewrote the manifest. The old process is
+/// stopped the manifest's way and the new one started from the new folder.
+#[test]
+fn a_running_app_restarts_from_its_new_install_when_its_manifest_changes() {
+    let tray = Tray::start();
+    let status = json!({ "type": "file", "intervalSeconds": 1 });
+    let args = ["--status", "file", "--interval-seconds", "1"];
+    let extra = json!({
+        "run": { "stop": { "type": "terminate", "graceSeconds": 2 } },
+        "autoStartDefault": true
+    });
+    tray.write_manifest(
+        "reinstalled",
+        fake_manifest("reinstalled", status.clone(), &args, extra.clone()),
+    );
+    let old = ready_root(&tray, "reinstalled", "the first version", |_| true);
+
+    let install = installed_copy();
+    let mut manifest = fake_manifest("reinstalled", status, &args, extra);
+    manifest["version"] = json!("2.1.0");
+    manifest["installDir"] = json!(install.path().display().to_string());
+    tray.write_manifest("reinstalled", manifest);
+
+    let new = ready_root(&tray, "reinstalled", "the new version running", |pid| {
+        pid != old
+    });
+    let exe = traybay_platform::process::exe_path(new).expect("the new process's program");
+    let dir = std::fs::canonicalize(install.path()).unwrap();
+    assert!(
+        std::fs::canonicalize(&exe).unwrap().starts_with(&dir),
+        "{} runs from the new folder {}",
+        exe.display(),
+        dir.display()
+    );
+    let end = Instant::now() + DEADLINE;
+    while alive(old) {
+        assert!(Instant::now() < end, "the old process {old} still runs");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let app = tray.wait_app("reinstalled", "the new version shown", |a| {
+        a.version == "2.1.0"
+    });
+    assert!(app.should_run && app.running, "{app:?}");
+}
+
+/// A change that does not affect what runs (name, description, menu), or a
+/// manifest written again with the same content, restarts nothing.
+#[test]
+fn a_manifest_change_that_does_not_affect_what_runs_restarts_nothing() {
+    let tray = Tray::start();
+    let status = json!({ "type": "file", "intervalSeconds": 1 });
+    let args = ["--status", "file", "--interval-seconds", "1"];
+    let extra = json!({ "autoStartDefault": true });
+    let manifest = fake_manifest("cosmetic", status, &args, extra);
+    tray.write_manifest("cosmetic", manifest.clone());
+    let pid = ready_root(&tray, "cosmetic", "the app", |_| true);
+
+    // The same content again, as installers do.
+    tray.write_manifest("cosmetic", manifest.clone());
+    let mut renamed = manifest;
+    renamed["name"] = json!("Renamed");
+    renamed["description"] = json!("A new line");
+    renamed["menu"] =
+        json!([{ "label": "Site", "type": "open-url", "url": "https://example.com" }]);
+    tray.write_manifest("cosmetic", renamed);
+    tray.wait_app("cosmetic", "the new name", |a| a.name == "Renamed");
+    std::thread::sleep(Duration::from_secs(4));
+    let app = tray.wait_app("cosmetic", "the app", |_| true);
+    assert!(app.running && app.state == "ready", "{app:?}");
+    assert!(
+        app.processes
+            .iter()
+            .any(|p| p.pid == pid && p.verdict == "verified"),
+        "the same process runs: {:?}",
+        app.processes
+    );
+    assert!(alive(pid));
+}
+
+/// VoiceDock on 2026-12-07: the app was stopped, its installer rewrote the
+/// manifest with `autoStartDefault: true`, and Traybay never started it.
+#[test]
+fn a_stopped_app_starts_with_traybay_when_its_manifest_changes() {
+    let tray = Tray::start();
+    let status = json!({ "type": "file", "intervalSeconds": 1 });
+    let args = ["--status", "file", "--interval-seconds", "1"];
+    tray.write_manifest(
+        "updated",
+        fake_manifest("updated", status.clone(), &args, json!({})),
+    );
+    let app = tray.wait_app("updated", "the app found", |_| true);
+    assert!(!app.running && !app.should_run, "autoStartDefault is false");
+
+    let mut manifest = fake_manifest(
+        "updated",
+        status,
+        &args,
+        json!({ "autoStartDefault": true }),
+    );
+    manifest["version"] = json!("1.4.0");
+    tray.write_manifest("updated", manifest.clone());
+    let first = ready_root(&tray, "updated", "the app started", |_| true);
+
+    // Stopped by hand: a manifest written again, or changed in what is shown
+    // only, does not start it; a new version does.
+    tray.action("updated", "stop", None);
+    tray.wait_app("updated", "the app stopped", |a| {
+        !a.running && a.pending.is_none()
+    });
+    tray.write_manifest("updated", manifest.clone());
+    manifest["name"] = json!("Updated");
+    tray.write_manifest("updated", manifest.clone());
+    tray.wait_app("updated", "the new name", |a| a.name == "Updated");
+    std::thread::sleep(Duration::from_secs(4));
+    let app = tray.wait_app("updated", "the app", |_| true);
+    assert!(!app.running && !app.should_run, "{app:?}");
+
+    manifest["version"] = json!("1.5.0");
+    tray.write_manifest("updated", manifest);
+    ready_root(&tray, "updated", "the new version started", |pid| {
+        pid != first
+    });
+}
+
+/// The user's own "start with Traybay: off" stands when the manifest changes.
+#[test]
+fn a_manifest_change_respects_auto_start_turned_off() {
+    let tray = Tray::start();
+    let status = json!({ "type": "file", "intervalSeconds": 1 });
+    let args = ["--status", "file", "--interval-seconds", "1"];
+    let mut manifest = fake_manifest(
+        "optedout",
+        status,
+        &args,
+        json!({ "autoStartDefault": true }),
+    );
+    tray.write_manifest("optedout", manifest.clone());
+    ready_root(&tray, "optedout", "the app started", |_| true);
+    tray.send(HostCommand::SetAutoStart {
+        app: "optedout".into(),
+        on: false,
+    });
+    tray.action("optedout", "stop", None);
+    tray.wait_app("optedout", "the app stopped", |a| {
+        !a.running && a.pending.is_none() && !a.auto_start
+    });
+
+    manifest["version"] = json!("2.0.0");
+    tray.write_manifest("optedout", manifest);
+    tray.wait_app("optedout", "the new version found", |a| {
+        a.version == "2.0.0"
+    });
+    std::thread::sleep(Duration::from_secs(4));
+    let app = tray.wait_app("optedout", "the app", |_| true);
+    assert!(!app.running && !app.should_run, "{app:?}");
+}
+
+/// An app Traybay found running (it did not start it) is never stopped
+/// because its manifest changed; Details says what to do.
+#[test]
+fn an_app_traybay_did_not_start_is_not_stopped_when_its_manifest_changes() {
+    let tray = Tray::start();
+    let mut found = External::start(
+        &tray.run_dir(),
+        &[
+            "--id",
+            "foundold",
+            "--status",
+            "file",
+            "--interval-seconds",
+            "1",
+        ],
+    );
+    let pid = found.child.id();
+    // Running before its manifest arrives: otherwise "start with Traybay"
+    // starts a copy of its own first.
+    let written = tray.run_dir().join("foundold.status.json");
+    let end = Instant::now() + DEADLINE;
+    while !written.exists() {
+        assert!(Instant::now() < end, "the found app writes its status");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let status = json!({ "type": "file", "intervalSeconds": 1 });
+    let args = ["--status", "file", "--interval-seconds", "1"];
+    let mut manifest = fake_manifest(
+        "foundold",
+        status,
+        &args,
+        json!({ "autoStartDefault": true }),
+    );
+    tray.write_manifest("foundold", manifest.clone());
+    ready_root(&tray, "foundold", "the running app adopted", |p| p == pid);
+
+    let install = installed_copy();
+    manifest["version"] = json!("2.0.0");
+    manifest["installDir"] = json!(install.path().display().to_string());
+    tray.write_manifest("foundold", manifest);
+    let app = tray.wait_app("foundold", "a note in Details", |a| {
+        a.version == "2.0.0" && a.notes.iter().any(|n| n.contains("before its update"))
+    });
+    let note = app
+        .notes
+        .iter()
+        .find(|n| n.contains("before its update"))
+        .unwrap();
+    assert!(note.contains("Quit it"), "{note}");
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(
+        matches!(found.child.try_wait(), Ok(None)),
+        "the app Traybay did not start is still running"
+    );
+    let app = tray.wait_app("foundold", "the app", |_| true);
+    assert!(app.running, "{app:?}");
+}
+
 #[test]
 fn an_app_with_a_demand_rule_sleeps_until_its_process_runs() {
     let tray = Tray::start();
