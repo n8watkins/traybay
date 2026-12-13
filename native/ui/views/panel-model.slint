@@ -72,6 +72,9 @@ export global PanelModel {
     in-out property <string> legend-cpu;
     in-out property <[TableRow]> processes;
     in-out property <[OpenItem]> opens;
+    // The app's switches and its memory warning can be changed: false
+    // while the settings file does not read (the host refuses the save).
+    in-out property <bool> settings-enabled: true;
     in-out property <bool> auto-start;
     in-out property <bool> hosted;
     in-out property <bool> enabled;

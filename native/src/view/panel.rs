@@ -661,6 +661,7 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     if let Some(new) = sync(m.get_opens(), opens(app), |o| o.key.clone()) {
         m.set_opens(new);
     }
+    m.set_settings_enabled(ctx.snapshot.settings.error.is_none());
     m.set_auto_start(app.auto_start);
     m.set_hosted(app.hosted);
     m.set_enabled(app.enabled);

@@ -61,7 +61,10 @@ export global SettingsModel {
     in-out property <bool> compact;
     in-out property <bool> window-enabled: true;
     in-out property <[SettingsHeight]> heights;
-    // "Shown in Traybay": one stable model updated in place by app id.
+    // "Shown in Traybay": one stable model updated in place by app id. Its
+    // switches are off limits while the settings file does not read: the
+    // host refuses every save then.
+    in-out property <bool> apps-enabled: true;
     in-out property <[SettingsApp]> apps;
     // The settings file, Reload, the tray folder and its log.
     in-out property <[OpenItem]> opens;

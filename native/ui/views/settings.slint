@@ -351,6 +351,7 @@ export component SettingsView inherits VerticalLayout {
                     text: app.name;
                     hint: app.hint;
                     checked: app.hosted;
+                    enabled: SettingsModel.apps-enabled;
                     toggled => {
                         SettingsModel.app-hosted(app.id, !app.hosted);
                     }

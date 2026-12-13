@@ -229,6 +229,7 @@ export component PanelCard inherits VerticalLayout {
                 text: "Start with " + Product.name;
                 hint: "When " + Product.name + " starts, or when the app is installed";
                 checked: PanelModel.auto-start;
+                enabled: PanelModel.settings-enabled;
                 toggled => {
                     PanelModel.setting(PanelModel.app-id, "autoStart", !PanelModel.auto-start);
                 }
@@ -237,6 +238,7 @@ export component PanelCard inherits VerticalLayout {
                 text: "Show in " + Product.name;
                 hint: "Off: the app uses its own tray icon";
                 checked: PanelModel.hosted;
+                enabled: PanelModel.settings-enabled;
                 toggled => {
                     PanelModel.setting(PanelModel.app-id, "hosted", !PanelModel.hosted);
                 }
@@ -246,6 +248,7 @@ export component PanelCard inherits VerticalLayout {
                 text: "Pinned";
                 hint: "In the main view. Off: it leaves the main view; the app keeps running.";
                 checked: PanelModel.pinned;
+                enabled: PanelModel.settings-enabled;
                 toggled => {
                     PanelModel.setting(PanelModel.app-id, "pinned", !PanelModel.pinned);
                 }
@@ -254,6 +257,7 @@ export component PanelCard inherits VerticalLayout {
                 text: "Turned on";
                 hint: "Off: " + Product.name + " never starts it";
                 checked: PanelModel.enabled;
+                enabled: PanelModel.settings-enabled;
                 toggled => {
                     PanelModel.setting(PanelModel.app-id, "enabled", !PanelModel.enabled);
                 }
@@ -264,6 +268,7 @@ export component PanelCard inherits VerticalLayout {
                 text: "Memory warning";
                 hint: PanelModel.memory-hint;
                 checked: PanelModel.memory-warning;
+                enabled: PanelModel.settings-enabled;
                 toggled => {
                     PanelModel.set-memory-warning(PanelModel.app-id, PanelModel.memory-warning ? 0 : PanelModel.memory-default);
                 }
@@ -280,6 +285,7 @@ export component PanelCard inherits VerticalLayout {
                         tooltip: choice.note == "" ? "" : "Suggested by the app";
                         checkable: true;
                         checked: choice.checked;
+                        enabled: PanelModel.settings-enabled;
                         clicked => {
                             PanelModel.set-memory-warning(PanelModel.app-id, choice.mb);
                         }
