@@ -430,7 +430,11 @@ mod tests {
         };
         // A touch: pressed where the button is, with no hover before.
         press(at);
-        assert_eq!(*pins.borrow(), [first.clone()], "a press on it pins");
+        assert_eq!(
+            pins.borrow().as_slice(),
+            std::slice::from_ref(&first),
+            "a press on it pins"
+        );
         assert!(went.borrow().is_empty(), "and opens nothing");
         // The row's words: its card.
         press(LogicalPosition::new(60.0, (top + bottom) / 2.0));
@@ -467,7 +471,10 @@ mod tests {
         // From All apps: here.
         assert!(w.router.go(View::Panel, &inside));
         w.router.fill(&w.ui, &snapshot);
-        assert_eq!((nav.get_page(), nav.get_view()), (View::AllApps, View::Panel));
+        assert_eq!(
+            (nav.get_page(), nav.get_view()),
+            (View::AllApps, View::Panel)
+        );
         assert_eq!(nav.get_id(), inside.as_str());
         assert_eq!(w.ui.panel().get_app_id(), inside.as_str());
         // Another row: its card takes the place of the first, and Back
@@ -477,7 +484,10 @@ mod tests {
         assert_eq!(nav.get_id(), outside.as_str());
         w.router.back();
         w.router.fill(&w.ui, &snapshot);
-        assert_eq!((nav.get_page(), nav.get_view()), (View::AllApps, View::AllApps));
+        assert_eq!(
+            (nav.get_page(), nav.get_view()),
+            (View::AllApps, View::AllApps)
+        );
         // From the hub: in the hub when the app has a row there.
         w.router.open_at(View::Hub, "");
         assert!(w.router.go(View::Panel, &inside));
@@ -485,7 +495,11 @@ mod tests {
         assert_eq!((nav.get_page(), nav.get_view()), (View::Hub, View::Panel));
         w.router.open_at(View::Panel, &outside);
         w.router.fill(&w.ui, &snapshot);
-        assert_eq!(nav.get_page(), View::AllApps, "no row in the hub to open under");
+        assert_eq!(
+            nav.get_page(),
+            View::AllApps,
+            "no row in the hub to open under"
+        );
         w.ui.hide().unwrap();
     }
 

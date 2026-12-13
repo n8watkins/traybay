@@ -195,9 +195,12 @@ impl Session {
         }
     }
 
-    /// The window's preferred height in logical pixels: as tall as the view
-    /// wants, up to the height limit (Settings, Window height); the view's
-    /// scroll area takes the rest.
+    /// The window's height in logical pixels, one for every view (D60): the
+    /// Window height setting, 85% of it with Compact rows
+    /// (`FlyoutWindow.content-height`). It does not follow the content, so
+    /// `Host::navigated` fits the window to the same height whatever view
+    /// or card shows, and its edges stay where they are; the view's scroll
+    /// area takes what does not fit.
     pub fn content_height(&self) -> Option<f32> {
         let ui = self.ui.as_ref()?;
         let limit = ui.global::<Theme>().get_height_limit();

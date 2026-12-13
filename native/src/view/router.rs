@@ -363,7 +363,8 @@ impl Router {
         let page = self.page(snapshot);
         ui.nav().set_page(page);
         ui.nav().set_view(self.view);
-        ui.nav().set_id(self.app.as_deref().unwrap_or_default().into());
+        ui.nav()
+            .set_id(self.app.as_deref().unwrap_or_default().into());
         ui.nav().set_title(self.title(snapshot).into());
         if self.page_shown != Some(page) {
             self.page_shown = Some(page);
@@ -636,7 +637,11 @@ mod tests {
                 // A refill changes nothing.
                 w.router.fill(&w.ui, &s);
                 assert_eq!(w.ui.get_content_height(), hub, "{what}: {view:?} refilled");
-                assert_eq!(w.draw().unwrap().height, expected as u32, "{what}: {view:?}");
+                assert_eq!(
+                    w.draw().unwrap().height,
+                    expected as u32,
+                    "{what}: {view:?}"
+                );
             }
             w.ui.hide().unwrap();
             // A window that opens on a card (the tray's status line opens
