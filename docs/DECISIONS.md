@@ -77,6 +77,7 @@ On Windows the host creates the job `Local\N8Tray.App.<id>` and starts the app s
 The job has no kill-on-close: apps keep running when N8 Tray exits, and after a restart the host opens the job by name again.
 `resources.hardCapMb` becomes the job's memory limit.
 A force stop ends the job, never a process outside it; an app the host did not start (found running) is only ever asked to stop.
+Note (2026-12-13): since the rename (D49) the job is `Local\Traybay.App.<id>`; the rule is unchanged.
 
 ## D13. The host watches only while the PowerShell tray runs (2026-11-09)
 
@@ -1074,17 +1075,29 @@ Job Web demo in CI runs the same packer on every pull request, so it is tested b
 - **Checked on every pull request:** job Web demo in CI runs the script with `--dry-run` on the real pack, which prints each key, content type and cache header and calls nothing, and runs `npm run test:publish` on the key list.
 - **For other apps:** the script takes `--app`, `--version`, `--dir` and `--bucket`, so Pulse copies it and the `publish` job and changes only the app name.
 
-## D64. What the native app and the releases need leaves the Tauri app's folder (2026-12-13)
+## D65. The tools folder stays trusted for ownership (2026-12-13)
+
+The 2026-12-13 audit noted that `host::location_ok` accepts any program under the host's `tools` folder, which nothing creates yet, and asked that the trust be removed or explained.
+It stays.
+
+- **It is contract 3.** Section 2 names the folder (`%LOCALAPPDATA%\Traybay\tools\`, "the host's private tools"), section 3.2 gives manifests the `%TRAYBAY_TOOLS%` placeholder, section 3.10's `owns` example uses it, and section 7.2, step 4 counts a program inside it as passing the location check.
+  Removing it would refuse processes and manifests that contract 3 allows, which the spec's versioning section makes a new major.
+- **It adds no trust.** The folder is inside the user's own data folder, next to `modules`: whoever can put a program there can already write a manifest whose `installDir` points anywhere (audit finding T1), and the location step is the same one a program in `installDir` passes.
+- **Where it is written down:** the comment on `Folders::tools`.
+  When Traybay installs tools itself (uv for script apps was the plan), this folder is where they go.
+
+## D67. What the native app and the releases need leaves the Tauri app's folder (2026-12-13)
 
 The 2026-12-13 audit found that the Tauri app (`app/`), which D46, D47 and D56 say is deleted, is still built and tested on every run.
 It cannot simply go: the shipped app and the release workflows still read four things from it.
 This is the first of two pull requests; the second deletes `app/`.
+(D66 is the settings fix's.)
 
 - **The icons.** `icon.ico` (the exe's, the installer's and the uninstaller's icon) and the 14 tray images (`tray/dark-<size>.png`, `tray/light-<size>.png`, embedded by `native/src/badge.rs`) move to `native/icons/` with `git mv`, byte for byte, so the exe and the tray are unchanged; `tools/icons/make-icons.py` writes them there.
   `128x128.png`, the window's own icon, stays in `app/src-tauri/icons/` until the window lanes that use it have merged, and moves with the second pull request.
-- **The updater's public key** is `native/updater-key.pub`: the base64 string of `plugins.updater.pubkey` in `tauri.conf.json`, byte for byte, with no line break.
+- **The updater's public key** is `native/updater-key.pub`: the base64 string of `plugins.updater.pubkey` in `tauri.conf.json`, byte for byte, then one line break (the text check requires a final newline; the reader trims it).
   App release and Release candidate verify every signature against it (`scripts/verify-updater-signature.mjs --pubkey`, which now reads a key file; a dry run passes the throwaway key's `.pub` file the same way).
-  A native test and a script test require it to equal `TRAYBAY_KEY`, the key the app builds in.
+  A native test and a script test require the file to be exactly `TRAYBAY_KEY`, the key the app builds in, and that line break.
 - **The signer** is `@tauri-apps/cli` as a root devDependency at exactly 2.12.4, the version and lockfile integrity `app/ui` had, so the signature format does not change.
   The release workflows install it with `npm ci --ignore-scripts` at the root and sign with `node_modules/.bin/tauri signer sign --app-version`; job Native update signs its test setups with the same CLI.
   Dependabot leaves it alone: a person moves it, after a dry run of both release workflows.

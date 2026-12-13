@@ -40,7 +40,7 @@ use traybay_core::settings::Channel;
 use traybay_core::update::{self as core_update, Install};
 
 /// Traybay's updater key: the public half of `TAURI_SIGNING_PRIVATE_KEY`,
-/// byte for byte the content of `native/updater-key.pub`, which App release
+/// byte for byte the line in `native/updater-key.pub`, which App release
 /// and Release candidate verify every signature against (a test keeps them
 /// equal). Key ID 9502A66874EE16A3. Every installed copy
 /// trusts only this key, so it must never change.
@@ -717,7 +717,11 @@ mod tests {
     fn the_key_is_the_one_releases_verify_against() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let file = std::fs::read(dir.join("updater-key.pub")).unwrap();
-        assert_eq!(file, TRAYBAY_KEY.as_bytes(), "native/updater-key.pub");
+        assert_eq!(
+            file,
+            format!("{TRAYBAY_KEY}\n").as_bytes(),
+            "native/updater-key.pub is the key and one line break"
+        );
         // The Tauri app's copy, which installs before 0.7 trust, until that
         // app leaves the repository.
         let conf: serde_json::Value = serde_json::from_str(

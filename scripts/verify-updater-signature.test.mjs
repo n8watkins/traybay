@@ -30,7 +30,7 @@ test("the app's key file is the key the app builds in, and a minisign key", () =
   const update = readFileSync(fileURLToPath(new URL("../native/src/update.rs", import.meta.url)), "utf8");
   const built = update.match(/^pub const TRAYBAY_KEY: &str = "([^"]+)";$/m);
   assert.ok(built, "native/src/update.rs has no TRAYBAY_KEY");
-  assert.equal(file, built[1], "native/updater-key.pub must be byte-identical to TRAYBAY_KEY");
+  assert.equal(file, `${built[1]}\n`, "native/updater-key.pub must be TRAYBAY_KEY, byte for byte, and one line break");
   assert.match(Buffer.from(file, "base64").toString("utf8"), /^untrusted comment: minisign public key: 9502A66874EE16A3\n/);
 });
 
