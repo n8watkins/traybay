@@ -469,12 +469,7 @@ impl Host {
             .map(|id| (id.clone(), true))
             .collect();
         let settings = settings::load(&options.folders.settings_file);
-        if let Some(error) = &settings.error {
-            warn!(
-                "Settings file {} has an error, defaults in use and nothing saved: {error}",
-                settings.path.display()
-            );
-        }
+        log_loaded(&settings, "read");
         let (done_tx, done_rx) = mpsc::channel();
         let history_dir = options.folders.history.clone();
         let keep_days = settings.settings.history.keep_days;
@@ -842,6 +837,12 @@ impl Host {
     /// a manifest changes what runs while the app is not running (D57). An
     /// app the user wanted running before that change stays wanted.
     fn auto_start(&mut self, now: DateTime<Utc>) {
+        // A settings file that cannot be read, with no last good copy: no
+        // app starts on its own until it reads (D64). Nothing is marked as
+        // applied, so a reload that reads applies the user's choices.
+        if self.settings.holds() {
+            return;
+        }
         let ids: Vec<String> = self
             .apps
             .iter()
@@ -1657,15 +1658,7 @@ impl Host {
             Command::SetCheckUpdates(on) => self.change(|s| s.updates.check = on),
             Command::SetCompact(on) => self.change(|s| s.compact = on),
             Command::SetWindowHeight(height) => self.change(|s| s.window_height = height),
-            Command::ReloadSettings => {
-                self.settings = settings::load(&self.options.folders.settings_file);
-                match &self.settings.error {
-                    Some(e) => warn!("Settings reloaded with an error, defaults in use: {e}"),
-                    None => info!("Settings reloaded"),
-                }
-                self.apply_sign_in();
-                self.rethreshold();
-            }
+            Command::ReloadSettings => self.reload_settings("reloaded"),
             Command::CheckUpdates => self.start_update_check(),
             Command::UpdateInstall(install) => {
                 match &install {
@@ -1683,8 +1676,21 @@ impl Host {
         }
     }
 
-    /// Changes and saves the settings, unless the file has an error.
+    /// Reads the settings file again and applies it (D64).
+    fn reload_settings(&mut self, how: &str) {
+        self.settings = settings::load(&self.options.folders.settings_file);
+        log_loaded(&self.settings, how);
+        self.apply_sign_in();
+        self.rethreshold();
+    }
+
+    /// Changes and saves the settings, unless the file has an error. A file
+    /// changed on disk since it was read (a hand edit) is read again first,
+    /// so the change goes on top of the edit instead of undoing it.
     fn change(&mut self, edit: impl FnOnce(&mut settings::Settings)) {
+        if self.settings.changed_on_disk() {
+            self.reload_settings("read again: the file changed since it was read");
+        }
         if let Some(error) = &self.settings.error {
             warn!("Setting not changed: the settings file has an error ({error})");
             return;
@@ -1722,15 +1728,24 @@ impl Host {
         }
     }
 
-    /// Makes the sign-in entry follow the setting (repaired at start).
+    /// Makes the sign-in entry follow the setting (repaired at start). While
+    /// the settings file cannot be read and there is no last good copy, the
+    /// entry is left as it is and only shown as it is (D64).
     fn apply_sign_in(&mut self) {
         let Some(command) = self.options.autostart_command.clone() else {
             return;
         };
         let location = self.options.autostart_location.clone();
         let wanted = self.settings.settings.startup.launch_at_sign_in;
+        let holds = self.settings.holds();
         let result = autostart::state(&location, &command).and_then(|state| {
             self.sign_in_foreign = matches!(state, Autostart::Foreign(_));
+            if holds {
+                self.settings.settings.startup.launch_at_sign_in =
+                    matches!(state, Autostart::Ours | Autostart::Stale(_));
+                info!("Start at sign-in: left as it is while the settings file cannot be read");
+                return Ok(());
+            }
             match (wanted, state) {
                 (true, Autostart::Off | Autostart::Stale(_)) => {
                     info!("Start at sign-in: entry written");
@@ -1912,12 +1927,30 @@ impl Host {
             text: format!("{} in all", crate::util::mb_text(n8_mb)),
         };
 
+        // A settings file that cannot be read is a problem row of its own,
+        // first, with the file and the error's line (D64).
+        let settings_file = self.settings.path.display().to_string();
+        let settings_message = self.settings.message();
+        let mut problems: Vec<ProblemView> = settings_message
+            .iter()
+            .map(|message| ProblemView {
+                file: settings_file.clone(),
+                id: None,
+                message: message.clone(),
+            })
+            .collect();
+        problems.extend(self.problems.iter().map(|p| ProblemView {
+            file: p.file.display().to_string(),
+            id: p.id.clone(),
+            message: p.message.clone(),
+        }));
+
         // The apps' level only: the PC's free memory never raises it (D34).
         let (mut level, mut reason) = crate::pins::level(
             &hosted,
-            self.problems
+            problems
                 .first()
-                .map(|p| format!("{}: {}", p.file.display(), p.message)),
+                .map(|p| format!("{}: {}", p.file, p.message)),
         );
         // A restart after a failure of the host itself stays visible for a while.
         let failed_at = self
@@ -1977,15 +2010,7 @@ impl Host {
             more: counts.more,
             pressure: self.push_pressure.level().unwrap_or(LevelName::Ok),
             memory,
-            problems: self
-                .problems
-                .iter()
-                .map(|p| ProblemView {
-                    file: p.file.display().to_string(),
-                    id: p.id.clone(),
-                    message: p.message.clone(),
-                })
-                .collect(),
+            problems,
             apps,
             tray,
             tooltip,
@@ -1998,10 +2023,27 @@ impl Host {
                 compact: settings.compact,
                 window_height: settings.window_height.name().into(),
                 window_height_px: settings.window_height.pixels(),
-                error: self.settings.error.clone(),
-                file: self.settings.path.display().to_string(),
+                error: settings_message,
+                file: settings_file,
             },
             update,
+        }
+    }
+}
+
+/// Logs how the settings file read, and after a good read keeps its last
+/// good copy (D64).
+fn log_loaded(loaded: &settings::Loaded, how: &str) {
+    match loaded.message() {
+        Some(message) => warn!(
+            "Settings file {} cannot be read: {message}",
+            loaded.path.display()
+        ),
+        None => {
+            info!("Settings {how}");
+            if let Err(e) = loaded.keep_last_good() {
+                warn!("The settings' last good copy could not be written: {e}");
+            }
         }
     }
 }

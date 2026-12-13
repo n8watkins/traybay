@@ -172,9 +172,10 @@ pub fn check_updates_hint(snapshot: &HostSnapshot, name: &str) -> String {
     }
 }
 
-/// What today's banner says of a settings file that did not read.
+/// What today's banner says of a settings file that did not read; the host's
+/// `error` already says what Traybay does about it (D64).
 pub fn error_line(error: &str) -> String {
-    format!("Settings file: {error}. Defaults are in use and nothing is saved until it is fixed.")
+    format!("Settings file: {error}.")
 }
 
 /// The files links: the settings file, Reload, Traybay's folder and its log.
