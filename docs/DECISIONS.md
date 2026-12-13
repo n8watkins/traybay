@@ -1022,3 +1022,16 @@ Slint's Royalty-free license 2.0 asks, in section 2, for either the `AboutSlint`
 - The n8builds.dev build page for Traybay carries the badge too.
 - `THIRD-PARTY-NOTICES.md` names Slint, the license and the badge files' source and license (CC-BY-ND-4.0, not modified).
 - The window itself shows no Slint widget, so nothing in the app changes.
+
+## D60. traybay-core's host runtime is a default feature, for the web demo (2026-12-13)
+
+The owner decided that the demo on the n8builds.dev build page is Traybay's real Slint window compiled to WebAssembly on sample data, built from this repository at release so it cannot go stale.
+A spike (pull request #114) proved it, but had to copy parts of traybay-core, because the crate did not build for `wasm32-unknown-unknown`: `ureq`'s TLS needs a C compiler there, and traybay-platform knew only Windows and Unix.
+
+- **`host` feature, on by default:** `host`, `supervisor`, `discovery`, `status_io`, `lease`, `verify`, `demand`, `resolve`, `migrate` and `logging`, with `traybay-platform`, `ureq`, `notify`, `globset` and `dunce`, build only with it.
+  Without it the crate is the data a window reads and sends (`model`, `settings`, `command`, `alerts`, `history`, `pins`, `update`, `folders`, `tooltip`, `pressure`, `placement`, `util`), which builds for wasm32.
+  The app and the Tauri app take the default and change nothing; the demo takes `default-features = false`.
+- **Moves that made the split possible:** `Command` lives in `command.rs` (`host::Command` re-exports it, so the host side reads as before); `round1` is in `util`, not `supervisor`; `Folders::old`, the folder the migration moves from, exists only with `host`, so `Folders::under` names nothing of the migration.
+- **traybay-platform gets a third arm** for targets that are neither Windows nor Unix (`spawn`, `signal`, `folders`): nothing can be started or stopped there, and the calls say so (`Unsupported`, `false`).
+  The alternative was to keep the demo off the crate and pass the clock format and High Contrast in through the window's host; that would have changed `view::format` and `view::theme` for the demo's sake, while the third arm is a few lines that leave every caller as it is, and `locale` and `contrast` already have non-Windows answers.
+- **CI:** job Lint runs clippy on traybay-core without `host`, and on it and traybay-platform for `wasm32-unknown-unknown`, so neither half stops building unnoticed.

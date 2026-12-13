@@ -35,6 +35,7 @@ use crate::model::{
 use crate::resolve;
 use crate::settings::AppSettings;
 use crate::status_io::Observation;
+use crate::util::round1;
 use crate::verify::{Attribution, ProcessTable, Verdict};
 
 /// How long an app the host started may run without a status before it
@@ -862,12 +863,6 @@ pub fn mib(bytes: u64) -> f64 {
     bytes as f64 / (1024.0 * 1024.0)
 }
 
-/// To one decimal, and never `-0.0` (the sum of no values, which would
-/// otherwise serialise as `-0.0`).
-pub fn round1(value: f64) -> f64 {
-    (value * 10.0).round() / 10.0 + 0.0
-}
-
 pub fn state_name(state: State) -> String {
     serde_json::to_value(state)
         .ok()
@@ -999,15 +994,6 @@ mod tests {
         app.crashed(now + Duration::seconds(300));
         assert_eq!(app.restart_at, None);
         assert!(app.gave_up.as_deref().unwrap().contains("4 times"));
-    }
-
-    #[test]
-    fn nothing_rounds_to_zero_not_negative_zero() {
-        // The tray's window memory with no window is the sum of no values.
-        let none: f64 = std::iter::empty::<f64>().sum();
-        assert_eq!(serde_json::to_string(&round1(none)).unwrap(), "0.0");
-        assert_eq!(serde_json::to_string(&round1(-0.04)).unwrap(), "0.0");
-        assert_eq!(round1(41.96), 42.0);
     }
 
     #[test]

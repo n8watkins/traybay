@@ -12,8 +12,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Duration, Utc};
 
 use crate::model::{AppView, LevelName, MoreView};
-use crate::supervisor::round1;
-use crate::util::mb_text;
+use crate::util::{mb_text, round1};
 
 /// How long an app pulled into the main view by trouble stays there after the
 /// trouble clears, so a flapping app does not jump in and out.

@@ -16,6 +16,12 @@ pub fn close_request(pid: u32) -> bool {
         let result = unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
         result == 0
     }
+    // Neither (the web demo's wasm32): there are no processes.
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = pid;
+        false
+    }
 }
 
 /// Collects the exit of `pid` if it is a child of this process that has
@@ -35,6 +41,11 @@ pub fn reap(pid: u32) -> bool {
         let reaped = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG) };
         reaped == pid as libc::pid_t
     }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = pid;
+        false
+    }
 }
 
 /// Ends a process at once. The caller must have verified that the process
@@ -52,5 +63,10 @@ pub fn force_stop(pid: u32) -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
         Ok(())
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = pid;
+        Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 }

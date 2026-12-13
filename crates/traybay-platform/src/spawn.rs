@@ -72,4 +72,10 @@ pub fn spawn(spec: &SpawnSpec, container: Option<&Container>) -> io::Result<Chil
         command.process_group(0);
         command.spawn()
     }
+    // Neither (the web demo's wasm32): nothing can be started.
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = (spec.hidden, container, command);
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
 }

@@ -21,6 +21,8 @@ pub fn ensure_private_dir(dir: &Path) -> io::Result<()> {
             restrict_windows(dir)?;
         }
     }
+    #[cfg(not(any(windows, unix)))]
+    let _ = existed;
     Ok(())
 }
 

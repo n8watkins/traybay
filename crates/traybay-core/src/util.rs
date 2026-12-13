@@ -41,7 +41,6 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
 }
 
-/// A timestamp as the contract writes them: UTC, milliseconds, `Z`.
 /// FNV-1a, 64 bits: a short, stable name from a path (single-instance names).
 pub fn fnv1a(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -52,6 +51,7 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
     hash
 }
 
+/// A timestamp as the contract writes them: UTC, milliseconds, `Z`.
 pub fn timestamp(t: DateTime<Utc>) -> String {
     t.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
@@ -72,9 +72,24 @@ pub fn mb_text(mb: f64) -> String {
     }
 }
 
+/// To one decimal, and never `-0.0` (the sum of no values, which would
+/// otherwise serialise as `-0.0`).
+pub fn round1(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0 + 0.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_rounds_to_zero_not_negative_zero() {
+        // The tray's window memory with no window is the sum of no values.
+        let none: f64 = std::iter::empty::<f64>().sum();
+        assert_eq!(serde_json::to_string(&round1(none)).unwrap(), "0.0");
+        assert_eq!(serde_json::to_string(&round1(-0.04)).unwrap(), "0.0");
+        assert_eq!(round1(41.96), 42.0);
+    }
 
     #[test]
     fn memory_reads_in_mb_then_gb() {

@@ -43,8 +43,9 @@ use crate::pressure::Hysteresis;
 use crate::resolve;
 use crate::settings::{self, Channel};
 use crate::status_io::{self, ActionError, Http, Observation};
-use crate::supervisor::{AppRuntime, Context, Root, Stopping, level_of, list_order, mib, round1};
+use crate::supervisor::{AppRuntime, Context, Root, Stopping, level_of, list_order, mib};
 use crate::update;
+use crate::util::round1;
 use crate::verify::{self, ProcessTable, Reported};
 
 /// How the host runs.
@@ -99,58 +100,9 @@ pub enum Event {
     },
 }
 
-/// What the tray and the window ask of the host.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Command {
-    /// `start`, `stop`, `restart` or an action the manifest declares.
-    Action {
-        app: String,
-        action: String,
-        component: Option<String>,
-    },
-    SetEnabled {
-        app: String,
-        enabled: bool,
-    },
-    SetAutoStart {
-        app: String,
-        on: bool,
-    },
-    SetOwnIcon {
-        app: String,
-        on: bool,
-    },
-    /// Pinned apps are in the main view; unpinned ones sit behind one "N more"
-    /// line. What is seen only: it never starts or stops the app (D32).
-    SetPinned {
-        app: String,
-        pinned: bool,
-    },
-    /// The app's memory warning in MiB, or `None` to turn it off (D38).
-    /// Outside `settings::MEMORY_WARNING_MB` it is refused.
-    SetMemoryWarning {
-        app: String,
-        mb: Option<u64>,
-    },
-    SetLaunchAtSignIn(bool),
-    SetNotifications(bool),
-    SetUpdateChannel(Channel),
-    SetCheckUpdates(bool),
-    /// One line per app instead of two, in the native window (D35).
-    SetCompact(bool),
-    /// The height the native window stops growing at (D35).
-    SetWindowHeight(settings::WindowHeight),
-    ReloadSettings,
-    CheckUpdates,
-    /// How installing an update goes (the app installs it).
-    UpdateInstall(update::Install),
-    /// The window opened or closed: sampling is faster while it is open.
-    WindowOpen(bool),
-    Shutdown,
-    /// Tests only: the host thread panics, as a bug in it would.
-    #[doc(hidden)]
-    FailForTest,
-}
+/// What the tray and the window ask of the host (its own module since the
+/// web demo speaks it without a host).
+pub use crate::command::Command;
 
 #[derive(Debug)]
 pub enum StartError {
