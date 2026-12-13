@@ -102,6 +102,19 @@ fn main() {
         single::send(&instance_name(&folders), request, wait);
         return;
     }
+    // `--stop-app <id>` and `--start-app <id>` (installers, D63) ask the
+    // running copy of this home and wait for its answer, from any exe and
+    // without the log, as `--exit` does; with none running nothing changes.
+    if let Some((op, app)) = app_request(&args) {
+        let run = folders.run.clone().unwrap_or_default();
+        let (code, message) = traybay_core::control::command(&run, op, Some(app));
+        if code == 0 {
+            println!("{message}");
+        } else {
+            eprintln!("{PRODUCT_NAME}: {message}");
+        }
+        std::process::exit(code);
+    }
     // The real home is the installed exe's alone (`real_home`): a copy from
     // anywhere else would take over the user's apps, sign-in entry and
     // folders. Checked before anything is written, the log included.
@@ -444,6 +457,16 @@ fn forwarded(args: &args::Args) -> Option<Request> {
     }
 }
 
+/// `--stop-app <id>` or `--start-app <id>`, stop first.
+fn app_request(args: &args::Args) -> Option<(traybay_core::control::Op, &str)> {
+    use traybay_core::control::Op;
+    match (&args.stop_app, &args.start_app) {
+        (Some(app), _) => Some((Op::StopApp, app)),
+        (None, Some(app)) => Some((Op::StartApp, app)),
+        (None, None) => None,
+    }
+}
+
 /// The single-instance name: one per Traybay home, so two test homes never
 /// meet. The names of before the rename are checked at start
 /// (`traybay_core::migrate::ask_old_copies_to_exit`).
@@ -551,6 +574,17 @@ mod tests {
         ] {
             assert_eq!(forwarded(&parse(line)), None, "{line}");
         }
+    }
+
+    #[test]
+    fn stop_app_and_start_app_are_requests() {
+        use traybay_core::control::Op;
+        let parse = |line: &str| args::parse(line.split_whitespace().map(String::from));
+        let stop = parse("--stop-app n8hotkeys");
+        assert_eq!(app_request(&stop), Some((Op::StopApp, "n8hotkeys")));
+        let start = parse("--start-app n8hotkeys");
+        assert_eq!(app_request(&start), Some((Op::StartApp, "n8hotkeys")));
+        assert_eq!(app_request(&parse("--show")), None);
     }
 
     #[test]

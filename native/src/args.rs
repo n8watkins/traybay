@@ -21,6 +21,11 @@ pub struct Args {
     /// installed one (`real_home::exe_may_use_real_home`): a developer's
     /// build, on purpose.
     pub real_home: bool,
+    /// Ask the running Traybay to stop this app and wait until it has
+    /// (`--stop-app <id>`, for installers); empty when no id followed.
+    pub stop_app: Option<String>,
+    /// Ask the running Traybay to start this app (`--start-app <id>`).
+    pub start_app: Option<String>,
 }
 
 /// Reads the arguments after the program's name. Unknown ones are ignored,
@@ -37,6 +42,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Args {
             "--restart-after" => out.restart_after = it.next().and_then(|p| p.parse().ok()),
             "--install-update" => out.install_update = true,
             "--real-home" => out.real_home = true,
+            "--stop-app" => out.stop_app = Some(it.next().unwrap_or_default()),
+            "--start-app" => out.start_app = Some(it.next().unwrap_or_default()),
             _ => {}
         }
     }
@@ -75,6 +82,15 @@ mod tests {
         assert_eq!(parse_str("--restart-after 4242").restart_after, Some(4242));
         assert_eq!(parse_str("--restart-after soon").restart_after, None);
         assert_eq!(parse_str("--restart-after").restart_after, None);
+        assert_eq!(
+            parse_str("--stop-app n8hotkeys").stop_app.as_deref(),
+            Some("n8hotkeys")
+        );
+        assert_eq!(
+            parse_str("--start-app n8hotkeys").start_app.as_deref(),
+            Some("n8hotkeys")
+        );
+        assert_eq!(parse_str("--stop-app").stop_app.as_deref(), Some(""));
     }
 
     #[test]

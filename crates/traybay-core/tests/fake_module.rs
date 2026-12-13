@@ -575,6 +575,45 @@ fn an_exit_without_the_signal_is_a_crash_even_with_code_0() {
     assert!((28..=30).contains(&delay), "{}", app.summary);
 }
 
+/// An installer asks the running Traybay to stop an app (`traybay
+/// --stop-app <id>`): the answer comes once the process has ended, the app
+/// stays stopped, and `--start-app` runs it again (D63).
+#[test]
+fn another_program_stops_an_app_and_it_stays_stopped_until_started() {
+    use traybay_core::control::{self, Op, exit};
+    let tray = tray_with_a_running_app("askedstop");
+    let run = tray.run_dir();
+    let root = ready_root(&tray, "askedstop", "the app to be ready", |_| true);
+
+    let (code, message) = control::command(&run, Op::StopApp, Some("askedstop"));
+    assert_eq!(code, exit::DONE, "{message}");
+    assert!(!alive(root), "answered before the process ended: {message}");
+    let app = tray.wait_app("askedstop", "the row to show it stopped", |a| !a.running);
+    assert!(!app.should_run);
+    // Not restarted, as a crash would be after 5 s.
+    std::thread::sleep(Duration::from_secs(7));
+    let app = tray.wait_app("askedstop", "the row", |_| true);
+    assert!(!app.running && app.state == "stopped", "{}", app.summary);
+
+    let (code, message) = control::command(&run, Op::StopApp, Some("askedstop"));
+    assert_eq!(code, exit::DONE, "already stopped: {message}");
+    let (code, message) = control::command(&run, Op::StopApp, Some("nosuchapp"));
+    assert_eq!(code, exit::UNKNOWN_APP, "{message}");
+
+    let (code, message) = control::command(&run, Op::StartApp, Some("askedstop"));
+    assert_eq!(code, exit::DONE, "{message}");
+    ready_root(&tray, "askedstop", "the app to run again", |p| p != root);
+    let (code, message) = control::command(&run, Op::StartApp, Some("askedstop"));
+    assert_eq!(code, exit::DONE, "already running: {message}");
+    assert!(message.contains("already"), "{message}");
+    // Nothing is left in the requests folder.
+    let left: Vec<_> = std::fs::read_dir(run.join(control::DIR))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
 /// The seconds in "Exited; restarting in N s".
 fn restart_delay(summary: &str) -> i64 {
     summary

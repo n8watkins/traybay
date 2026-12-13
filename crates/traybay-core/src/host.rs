@@ -30,6 +30,7 @@ use traybay_platform::{folders as pfolders, memory, signal};
 
 use crate::PRODUCT_NAME;
 use crate::alerts::Budget;
+use crate::control;
 use crate::demand::{self, DemandState};
 use crate::discovery::{self, Problem};
 use crate::folders::Folders;
@@ -440,6 +441,15 @@ struct Host {
     /// Whether the user wanted each app running, from the host before this
     /// one; used once per app instead of its auto-start setting.
     intent: HashMap<String, bool>,
+    /// Stops another program asked for (`control`), answered once done.
+    asked_stops: Vec<AskedStop>,
+}
+
+/// A stop another program asked for, until the app's process has ended.
+struct AskedStop {
+    nonce: String,
+    app: String,
+    deadline: DateTime<Utc>,
 }
 
 impl Host {
@@ -525,6 +535,7 @@ impl Host {
             push_pressure: Hysteresis::push(attention, problem),
             failed_at: restart.as_ref().map(|r| r.failed_at),
             intent,
+            asked_stops: Vec::new(),
         }
     }
 
@@ -606,6 +617,7 @@ impl Host {
         }
         self.auto_start(now);
         self.supervise(now);
+        self.serve_requests(now);
         let hosting = self.hosting();
         if let Err(e) = self.lease.tick(now, &hosting) {
             if self.limiter.due("lease", &e.to_string(), now) {
@@ -783,25 +795,33 @@ impl Host {
                 .run
                 .as_ref()
                 .and_then(|r| r.interpreter.zip(r.script.clone()).zip(install.clone()));
-            let crashed = app.follow_root(table, |pid| {
+            let exited = app.follow_root(table, |pid| {
                 in_container.contains(&pid)
                     || location_ok(pid, install.as_deref(), &tools, &owns)
                     || script
                         .as_ref()
                         .is_some_and(|((kind, script), dir)| runs_script(pid, *kind, dir, script))
             });
-            if crashed && app.wanted {
-                app.crashed(now);
-                match (&app.gave_up, app.restart_at) {
-                    (Some(why), _) => warn!("{id}: exited; not restarted again: {why}"),
-                    (None, Some(at)) => warn!(
-                        "{id}: exited unexpectedly; restarting in {} s",
-                        (at - now).num_seconds().max(0)
-                    ),
-                    _ => {}
+            match exited {
+                // Read before anything is decided: the app writes it before
+                // its process ends (spec 5.5).
+                Some(exit) if exit.on_purpose(&run, id, now) => {
+                    app.stopped_on_purpose(now);
+                    info!("{id}: stopped itself on purpose; not restarted");
                 }
-            } else if crashed {
-                info!("{id}: exited");
+                Some(_) if app.wanted => {
+                    app.crashed(now);
+                    match (&app.gave_up, app.restart_at) {
+                        (Some(why), _) => warn!("{id}: exited; not restarted again: {why}"),
+                        (None, Some(at)) => warn!(
+                            "{id}: exited unexpectedly; restarting in {} s",
+                            (at - now).num_seconds().max(0)
+                        ),
+                        _ => {}
+                    }
+                }
+                Some(_) => info!("{id}: exited"),
+                None => {}
             }
             // The copy from before an update is gone: its line in Details too.
             if app.outdated.is_some() && !app.running(table) {
@@ -1190,6 +1210,158 @@ impl Host {
                     }
                 }
             }
+        }
+    }
+
+    // ---- requests from other programs ------------------------------------
+
+    /// Requests from another program, such as an app's installer
+    /// (`traybay --stop-app <id>` and `--start-app <id>`, [`control`]):
+    /// taken from the runtime folder, carried out as the user's Stop and
+    /// Start are, and answered once done. A stop is answered once the app's
+    /// process has ended, and the app then stays stopped until it is started
+    /// again (D63).
+    fn serve_requests(&mut self, now: DateTime<Utc>) {
+        let run = self.run_dir();
+        for (nonce, request) in control::take(&run, now) {
+            let id = request.app;
+            let answer = match request.op {
+                control::Op::StopApp => self.asked_to_stop(&nonce, &id, now),
+                control::Op::StartApp => Some(self.asked_to_start(&id, now)),
+            };
+            if let Some(answer) = answer {
+                self.send_answer(&nonce, &id, &answer);
+            }
+        }
+        let mut i = 0;
+        while i < self.asked_stops.len() {
+            let asked = &self.asked_stops[i];
+            let id = asked.app.as_str();
+            let answer = match self.apps.get(id) {
+                None => Some(failed(format!("{id} is no longer installed"))),
+                Some(app) if app.stopping.is_some() => (now >= asked.deadline).then(|| {
+                    failed(format!(
+                        "{id} did not stop within {} s",
+                        control::HOST_LIMIT_SECONDS
+                    ))
+                }),
+                Some(app) if app.root.is_none() => Some(control::Answer {
+                    outcome: control::Outcome::Done,
+                    message: format!("{id} stopped; it stays stopped until it is started again"),
+                }),
+                Some(app) => Some(failed(
+                    app.last_outcome
+                        .as_ref()
+                        .and_then(|(o, _)| o.message.clone())
+                        .map(|why| format!("{id} did not stop: {why}"))
+                        .unwrap_or_else(|| format!("{id} did not stop")),
+                )),
+            };
+            match answer {
+                Some(answer) => {
+                    let asked = self.asked_stops.remove(i);
+                    self.send_answer(&asked.nonce, &asked.app, &answer);
+                }
+                None => i += 1,
+            }
+        }
+    }
+
+    /// `--stop-app`: the user's Stop, then an answer once the process ended.
+    /// A stop or restart already in progress ends as a stop.
+    fn asked_to_stop(
+        &mut self,
+        nonce: &str,
+        id: &str,
+        now: DateTime<Utc>,
+    ) -> Option<control::Answer> {
+        let Some(running) = self.apps.get(id).map(|a| a.running(&self.table)) else {
+            return Some(control::Answer {
+                outcome: control::Outcome::Unknown,
+                message: format!("{PRODUCT_NAME} has no app {id}"),
+            });
+        };
+        let app = self.apps.get_mut(id).expect("checked above");
+        info!("{id}: another program asks {PRODUCT_NAME} to stop it");
+        if app.manifest().run.is_none() {
+            return Some(failed(format!("{PRODUCT_NAME} does not stop {id}")));
+        }
+        if let Some(stopping) = app.stopping.as_mut() {
+            stopping.then_start = false;
+            app.wanted = false;
+            app.restart_at = None;
+            app.demand = None;
+        } else if app.root.is_none() {
+            if running {
+                return Some(failed(format!(
+                    "{id} runs, but {PRODUCT_NAME} does not follow its process, so it cannot stop it"
+                )));
+            }
+            // Not running: it stays so, a planned restart included.
+            app.wanted = false;
+            app.restart_at = None;
+            app.demand = None;
+            return Some(control::Answer {
+                outcome: control::Outcome::Already,
+                message: format!("{id} is not running; it stays stopped"),
+            });
+        } else {
+            self.action(id, "stop", None, now);
+            let app = &self.apps[id];
+            if app.stopping.is_none() {
+                let why = app
+                    .last_outcome
+                    .as_ref()
+                    .and_then(|(o, _)| o.message.clone())
+                    .unwrap_or_else(|| "the stop could not begin".into());
+                return Some(failed(format!("{id} did not stop: {why}")));
+            }
+        }
+        self.asked_stops.push(AskedStop {
+            nonce: nonce.to_string(),
+            app: id.to_string(),
+            deadline: now + Duration::seconds(control::HOST_LIMIT_SECONDS),
+        });
+        None
+    }
+
+    /// `--start-app`: the user's Start, answered at once (the process runs,
+    /// or it could not start).
+    fn asked_to_start(&mut self, id: &str, now: DateTime<Utc>) -> control::Answer {
+        if !self.apps.contains_key(id) {
+            return control::Answer {
+                outcome: control::Outcome::Unknown,
+                message: format!("{PRODUCT_NAME} has no app {id}"),
+            };
+        }
+        info!("{id}: another program asks {PRODUCT_NAME} to start it");
+        self.action(id, "start", None, now);
+        let outcome = self.apps[id]
+            .last_outcome
+            .as_ref()
+            .filter(|(o, _)| o.action == "start")
+            .map(|(o, _)| o.clone());
+        match outcome {
+            Some(o) if o.outcome == "ok" => control::Answer {
+                outcome: control::Outcome::Done,
+                message: format!("{id} started"),
+            },
+            Some(o) if o.outcome == "already" => control::Answer {
+                outcome: control::Outcome::Already,
+                message: format!("{id} is already running"),
+            },
+            Some(o) => failed(format!(
+                "{id} did not start: {}",
+                o.message.unwrap_or_else(|| o.outcome.clone())
+            )),
+            None => failed(format!("{id} did not start")),
+        }
+    }
+
+    fn send_answer(&self, nonce: &str, id: &str, answer: &control::Answer) {
+        info!("{id}: answered another program: {}", answer.message);
+        if let Err(e) = control::answer(&self.run_dir(), nonce, answer) {
+            warn!("{id}: the answer to another program could not be written: {e}");
         }
     }
 
@@ -2003,6 +2175,14 @@ impl Host {
             },
             update,
         }
+    }
+}
+
+/// A failed answer to another program's request.
+fn failed(message: String) -> control::Answer {
+    control::Answer {
+        outcome: control::Outcome::Failed,
+        message,
     }
 }
 
