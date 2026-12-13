@@ -223,6 +223,26 @@ function Scroll-To-Button($win, [string]$pattern) {
   }
   throw "no button named /$pattern/ after scrolling"
 }
+# The same for anything named /pattern/, a button or not.
+function Scroll-To($win, [string]$pattern) {
+  for ($i = 0; $i -lt 12; $i++) {
+    $e = Find-Els $win $pattern | Select-Object -First 1
+    if ($e) { return $e }
+    [W]::Wheel((Window-Handle), 190, 200, 3)
+    Start-Sleep -Milliseconds 300
+  }
+  throw "nothing named /$pattern/ after scrolling"
+}
+# Scrolls the view back up until a button named /pattern/ is in its tree.
+function Scroll-Up-To-Button($win, [string]$pattern) {
+  for ($i = 0; $i -lt 12; $i++) {
+    $b = Find-Button $win $pattern
+    if ($b) { return $b }
+    [W]::Wheel((Window-Handle), 190, 200, -3)
+    Start-Sleep -Milliseconds 300
+  }
+  throw "no button named /$pattern/ after scrolling up"
+}
 function Press($e) {
   $p = $null; $label = try { $e.Current.Name } catch { "?" }
   if ($e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) {
@@ -267,8 +287,7 @@ function Blank($bmp) {
 }
 function Shot($h, $name) {
   # What is on the screen where the window is (it is topmost), the first
-  # frame after a change may not be drawn yet: look again, and at the
-  # window's size again, which follows its content.
+  # frame after a change may not be drawn yet: look again.
   for ($try = 0; $try -lt 10; $try++) {
     $r = Bounds $h; $w = $r.R - $r.L; $hh = $r.B - $r.T
     $bmp = New-Object Drawing.Bitmap $w, $hh
@@ -330,17 +349,47 @@ function Close-Window {
 }
 
 # ---- the views -----------------------------------------------------------
-# The titles are the only place the words are written: a view is told apart
+# The titles are the only place the words are written: a page is told apart
 # by its title (a text, not a button: the hub has a Settings button) and by
 # something only it has. The hub has no Back button and has the Settings one;
-# no other view has the Settings button.
+# no other page has the Settings button.
 $Titles = @{
-  hub = "Traybay"; panel = "Test app one"; settings = "Settings"
-  about = "About Traybay"; details = "Status details"; history = "Resource history"; allApps = "All apps"
+  hub = "Traybay"; settings = "Settings"; about = "About Traybay"; allApps = "All apps"
 }
 $Unique = @{
-  hub = "^Test app one, "; panel = "^State$"; settings = "^Notifications$"
-  about = "^Traybay \d"; details = "^Copy status$"; history = "^Range$"; allApps = "^In the main view$"
+  hub = "^Test app one, "; settings = "^Notifications$"
+  about = "^Traybay \d"; allApps = "^In the main view$"
+}
+# An app's details, the status details and the resource history are cards
+# that open in place on the hub, under what opened them: a group with the
+# card's name, and something only it has. The hub stays the page.
+$Group = [Windows.Automation.ControlType]::Group
+$Cards = @{
+  panel = @{ group = "Test app one"; unique = "^More$" }
+  details = @{ group = "Status details"; unique = "^Copy status$" }
+  history = @{ group = "Resource history"; unique = "^Range$" }
+}
+function Card-Group($win, $key) {
+  Find-Els $win "^$([regex]::Escape($Cards[$key].group))$" -NotButtons | Where-Object { try { $_.Current.ControlType -eq $Group } catch { $false } } | Select-Object -First 1
+}
+# The window keeps one height while pages and cards open inside it: the
+# height the hub had when the window opened.
+$script:windowHeight = $null
+function Check-Height($what) {
+  $r = Bounds (Window-Handle); $hh = $r.B - $r.T
+  if ($null -eq $script:windowHeight) { $script:windowHeight = $hh; return }
+  if ([Math]::Abs($hh - $script:windowHeight) -gt 1) { throw "the window is $hh px tall with $what, it was $($script:windowHeight) px on the hub" }
+}
+function Expect-Card($win, $key, $name) {
+  Wait-Until "the $key card" { try { (Card-Group $win $key) -and (Is-Hub $win) } catch { $null } } 10 | Out-Null
+  Scroll-To $win $Cards[$key].unique | Out-Null
+  Check-Height "the $key card"
+  Dump-Tree $win $name
+  Shot (Window-Handle) $name
+}
+function Expect-No-Card($win, $key) {
+  Wait-Until "the $key card to close" { try { -not (Card-Group $win $key) -and (Is-Hub $win) } catch { $null } } 10 | Out-Null
+  Check-Height "the $key card closed"
 }
 function Is-Hub($win) {
   (Find-Button $win "^Settings$") -and -not (Find-Button $win "^Back$") -and (Find-Button $win "^Test app one, ") -and (Find-Els $win "^Traybay$" -NotButtons)
@@ -355,6 +404,7 @@ function Expect-View($win, $key, $name) {
         ($isHub -eq [bool](Find-Button $win "^Settings$")) -and ($isHub -ne [bool](Find-Button $win "^Back$"))
     } catch { $null }
   } 10 | Out-Null
+  Check-Height "the $key page"
   Dump-Tree $win $name
   Shot (Window-Handle) $name
 }
@@ -415,11 +465,18 @@ try {
     $report.startStop = "fakeone started and stopped from its row, status.json agreed"
   }
 
-  Step "an app's panel opens and goes back" {
+  Step "an app's card opens under its row, unfolds and closes" {
     $win = Win-El (Window-Handle)
     Press (Wait-Button $win "^Test app one, ")
-    Expect-View $win "panel" "panel"
-    Back-To-Hub $win
+    Expect-Card $win "panel" "panel"
+    # More unfolds the rest of the card, with the app's switches.
+    Press (Scroll-To-Button $win "^More$")
+    Scroll-To $win "^In Traybay$" | Out-Null
+    Check-Height "the card unfolded"
+    Shot (Window-Handle) "panel-more"
+    # The row closes its card again.
+    Press (Scroll-Up-To-Button $win "^Test app one, ")
+    Expect-No-Card $win "panel"
   }
 
   Step "Settings opens, a setting toggles and it goes back" {
@@ -449,18 +506,22 @@ try {
     Back-To-Hub $win
   }
 
-  Step "Details and History open and go back" {
+  Step "the tiles open Status details and Resource history in place" {
     $win = Win-El (Window-Handle)
-    # The hub's summary button ("1 of 2 running ..."), not a row.
+    # Traybay's own tile ("Traybay itself, 13 MB ...") opens the status details.
+    Press (Wait-Button $win "^Traybay itself, ")
+    Expect-Card $win "details" "details"
+    # The all-apps tile ("1 of 2 running ...") opens the history, in the
+    # place of the card that showed: one card at a time.
     Press (Wait-Button $win "^\d+ of \d+ running")
-    Expect-View $win "details" "details"
-    Back-To-Hub $win
-    Press (Wait-Button $win "^History$")
-    Expect-View $win "history" "history"
+    Expect-Card $win "history" "history"
+    if (Card-Group $win "details") { throw "the status details still show under the resource history" }
     Press (Wait-Button $win "^7 days$")
     Wait-Until "the 7 days range to be on" { (Toggle-State $win "7 days") -eq [Windows.Automation.ToggleState]::On } 10 | Out-Null
     Shot (Window-Handle) "history-week"
-    Back-To-Hub $win
+    # History in the bottom bar closes the card that its tile opened.
+    Press (Wait-Button $win "^History$")
+    Expect-No-Card $win "history"
   }
 
   Step "All apps opens from the more line, pins an app and goes back" {
