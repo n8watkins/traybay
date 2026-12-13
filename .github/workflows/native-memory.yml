@@ -6,6 +6,9 @@
 name: Native memory
 
 on:
+  # Temporary, while the workflow is not on main yet: removed before merge.
+  pull_request:
+    paths: [".github/workflows/native-memory.yml"]
   workflow_dispatch:
     inputs:
       branch:
@@ -17,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-memory-${{ inputs.branch }}
+  group: native-memory-${{ inputs.branch || github.head_ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.branch }}
+          ref: ${{ inputs.branch || github.head_ref }}
           fetch-depth: 0
           persist-credentials: false
       - run: rustup toolchain install # the version in rust-toolchain.toml
