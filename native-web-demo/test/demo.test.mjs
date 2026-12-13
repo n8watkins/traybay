@@ -195,23 +195,23 @@ describe("the demo in a browser", () => {
     await until({ view: "hub" }, "hub");
     const tall = async (what) => assert.equal((await state()).height, 400, `${what}: the window's height`);
     // VoiceDock's row opens its card under it; the row closes it again.
-    await click(160, 197);
+    await click(160, 215);
     await until({ view: "panel" }, "a row opens the app's card");
     await tall("a card");
     await picture("click-card");
-    await click(160, 197);
+    await click(160, 215);
     await until({ view: "hub" }, "the row closes its card");
     // Lead Scraper's row: over its memory warning.
-    await click(160, 99);
+    await click(160, 117);
     await until({ view: "panel" }, "Lead Scraper's row");
     await picture("click-warning");
     await page.keyboard.press("Escape");
     await until({ view: "hub" }, "Escape closes the card");
-    // The summary line and Traybay's own row open nothing.
+    // The summary line and Traybay's own figures under it open nothing.
     await click(100, 57);
-    await click(100, 295);
+    await click(100, 75);
     await page.waitForTimeout(300);
-    assert.equal((await state()).view, "hub", "the summary line and Traybay's row are not buttons");
+    assert.equal((await state()).view, "hub", "the summary and Traybay's own figures are not buttons");
     // The pill opens the status layer, and closes it.
     await click(175, 26);
     await until({ view: "details" }, "the pill");
@@ -271,12 +271,12 @@ describe("the demo in a browser", () => {
     await scene("hub");
     await until({ view: "hub" }, "hub");
     // N8 Commentary is stopped: Start.
-    await click(336, 246);
+    await click(336, 264);
     await picture("click-starting");
     await page.waitForTimeout(2000);
     await picture("click-started");
     // Lead Scraper runs: Stop.
-    await click(335, 99);
+    await click(335, 117);
     await picture("click-stopping");
     await page.waitForTimeout(1500);
     await picture("click-stopped");
@@ -313,20 +313,20 @@ describe("the demo in a browser", () => {
     await scene("panel");
     await until({ view: "panel" }, "panel");
     await wheel(2000);
-    await click(190, 226);
+    await click(190, 275);
     await wheel(250);
-    await click(64, 249);
+    await click(64, 298);
     await saysWindows("an app's own action", 'asks VoiceDock to run "Start Piper"');
     await wheel(300);
-    await click(60, 257);
+    await click(60, 305);
     await saysWindows("an app's Settings link", "opens http://127.0.0.1:7477/settings in your browser");
-    await click(229, 257);
+    await click(229, 305);
     await saysWindows("an app's Log link", "opens C:\\apps\\voicedock\\logs");
     await picture("tip-app-log");
 
     await scene("update");
     await until({ view: "hub" }, "update");
-    await click(330, 117);
+    await click(330, 135);
     const { tip } = await state();
     assert.match(tip, /^On Windows, this downloads Traybay \d+\.\d+\.0 and installs it\.$/);
     await picture("tip-install");
