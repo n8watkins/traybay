@@ -614,7 +614,7 @@ mod uia {
                 // the window, not what is scrolled out of it.
                 ui.window().set_size(slint::LogicalSize::new(380.0, 3000.0));
                 router.fill(&ui, &snapshot);
-                crate::window::arrived(&ui);
+                crate::view::session::arrived(&ui);
                 ui.details().set_copied(c.copied.into());
                 reply.send(Said::default()).ok();
             },

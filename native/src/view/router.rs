@@ -5,10 +5,9 @@
 //! the window calls once when it is created.
 #![forbid(unsafe_code)]
 
-use std::time::Instant;
-
 use traybay_core::model::{HostSnapshot, WarningView};
 
+use super::Instant;
 use super::confirm::Confirms;
 use super::icons::Icons;
 use super::{about, all_apps, details, history, hub, panel, settings};
@@ -96,8 +95,9 @@ pub struct Ctx<'a> {
     /// window was made. Today's views mount then: read a history, forget a
     /// "Copied" from before. False on the refills of every new snapshot.
     pub arrived: bool,
-    /// The recent warnings, newest first (Recent warnings): the log's
-    /// (`intent::warnings`) in the window, the shot's in a golden picture.
+    /// The recent warnings, newest first (Recent warnings): the session's
+    /// source's in the window (the log's in the app), the shot's in a
+    /// golden picture.
     pub warnings: &'a [WarningView],
 }
 
@@ -167,7 +167,8 @@ pub struct Router {
     /// The view (and app) the last fill filled, so the next fill knows
     /// whether the view just arrived (`Ctx::arrived`); `None` after an open.
     shown: Option<(View, Option<String>)>,
-    /// Fixed recent warnings (a golden picture's); `None`: the log's.
+    /// Fixed recent warnings (a golden picture's); `None`: the source's
+    /// (`session::Source::warnings`, the log's in the app).
     pub warnings: Option<Vec<WarningView>>,
 }
 
@@ -186,6 +187,15 @@ impl Default for Router {
 }
 
 impl Router {
+    /// A router whose windows read app icons and recent warnings from
+    /// `source` (`Router::default` reads the app's files and log).
+    pub fn new(source: &'static dyn super::session::Source) -> Router {
+        Router {
+            icons: Icons::new(source),
+            ..Router::default()
+        }
+    }
+
     pub fn view(&self) -> View {
         self.view
     }
@@ -246,7 +256,7 @@ impl Router {
     /// nothing is armed. The view stays the one `open_at` chose, and arrives
     /// again in the new window's models.
     pub fn new_window(&mut self) {
-        self.icons = Icons::default();
+        self.icons = Icons::new(self.icons.source());
         self.confirms.clear();
         self.shown = None;
     }
@@ -312,7 +322,7 @@ impl Router {
         let warnings: &[WarningView] = match &self.warnings {
             Some(fixed) => fixed,
             None => {
-                live = super::intent::warnings();
+                live = self.icons.source().warnings();
                 &live
             }
         };

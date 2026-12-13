@@ -13,7 +13,6 @@ use tracing::{info, warn};
 use tray_icon::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{TrayIcon, TrayIconBuilder};
 use traybay_core::PRODUCT_NAME;
-use traybay_core::host::Command;
 use traybay_core::model::{ActionKindView, AppView, HostSnapshot, LevelName};
 use traybay_platform::theme::Taskbar;
 
@@ -150,14 +149,6 @@ fn app_lines(app: &AppView) -> Line {
         text,
         children,
     }
-}
-
-/// What clicking "Start at sign-in" sends to the host: the setting turned
-/// the other way. The host writes the sign-in entry from it, except in a
-/// home of its own (D47). Nothing before the first snapshot, which alone
-/// says what the setting is now.
-pub fn sign_in_command(snapshot: Option<&HostSnapshot>) -> Option<Command> {
-    snapshot.map(|s| Command::SetLaunchAtSignIn(!s.settings.launch_at_sign_in))
 }
 
 /// The menu for a snapshot.
@@ -742,6 +733,8 @@ mod tests {
     /// Tauri app did (D47): a click turns the setting the other way.
     #[test]
     fn start_at_sign_in_turns_the_setting_the_other_way() {
+        use crate::commands::sign_in_command;
+        use traybay_core::command::Command;
         let mut s = fixture("healthy");
         s.settings.launch_at_sign_in = false;
         assert_eq!(

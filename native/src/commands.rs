@@ -5,7 +5,7 @@
 //! target the snapshot or Traybay's own folders name (D18).
 #![forbid(unsafe_code)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use traybay_core::command::Command;
 use traybay_core::folders::Folders;
@@ -127,12 +127,35 @@ pub fn host_command(name: &str) -> Result<Command, String> {
 /// One of Traybay's own files: `log`, `folder` or `settings`.
 pub fn open_host(folders: &Folders, target: &str) -> Result<PathBuf, String> {
     Ok(match target {
-        "log" => crate::logs::latest(&folders.logs).unwrap_or(folders.logs.clone()),
+        "log" => latest_log(&folders.logs).unwrap_or(folders.logs.clone()),
         "folder" => folders.base().to_path_buf(),
         "settings" if folders.settings_file.exists() => folders.settings_file.clone(),
         "settings" => folders.base().to_path_buf(),
         _ => return Err(format!("unknown target {target}")),
     })
+}
+
+/// Today's log file in `dir`, or the newest one (`crate::logs` writes them).
+fn latest_log(dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("traybay") && n.ends_with(".log"))
+        })
+        .max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok())
+}
+
+/// What clicking "Start at sign-in" sends to the host: the setting turned
+/// the other way. The host writes the sign-in entry from it, except in a
+/// home of its own (D47). Nothing before the first snapshot, which alone
+/// says what the setting is now. The tray menu's item and the window's
+/// switch both send it.
+pub fn sign_in_command(snapshot: Option<&HostSnapshot>) -> Option<Command> {
+    snapshot.map(|s| Command::SetLaunchAtSignIn(!s.settings.launch_at_sign_in))
 }
 
 /// The release page of an available update (what changed in it).
