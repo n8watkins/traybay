@@ -1,6 +1,5 @@
-//! The tray log: one file per day in the logs folder, the last 7 kept
-//! (`traybay_core::logging::DayLog`). The same file names and folder as the
-//! Tauri app's (a copy of its `logs.rs`; one of the two goes at the switch).
+//! The tray log: one file per UTC day in the logs folder, the last 7 kept by
+//! the date in the file name (`traybay_core::logging::DayLog`, D50).
 #![forbid(unsafe_code)]
 
 use std::path::Path;

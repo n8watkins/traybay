@@ -77,6 +77,7 @@ On Windows the host creates the job `Local\N8Tray.App.<id>` and starts the app s
 The job has no kill-on-close: apps keep running when N8 Tray exits, and after a restart the host opens the job by name again.
 `resources.hardCapMb` becomes the job's memory limit.
 A force stop ends the job, never a process outside it; an app the host did not start (found running) is only ever asked to stop.
+Note (2026-12-13): since the rename (D49) the job is `Local\Traybay.App.<id>`; the rule is unchanged.
 
 ## D13. The host watches only while the PowerShell tray runs (2026-11-09)
 
@@ -1124,3 +1125,14 @@ This is the window's one look; there is no setting for it and no code of the loo
 - **Words:** Traybay's own tile says "its window 88 MB" (it said "window 88 MB"); an app whose memory is inside WSL says "1.2 GB inside WSL · 3% CPU" in its card, and its row shows its CPU where every other row does (it said "in WSL" there); states in the Status details table start with a capital ("Ready"); the star after a figure in that table has its legend under the table.
 - **What it costs:** the software renderer and Segoe UI stay (D41), no font or image was added besides one small glyph, and two glyphs left with the sign-in box.
   The memory of the hidden app and of the open window is measured against main on a Windows runner by the manually started workflow `Native memory` (`native/scripts/measure.ps1`), never on a PC someone is using.
+
+## D65. The tools folder stays trusted for ownership (2026-12-13)
+
+The 2026-12-13 audit noted that `host::location_ok` accepts any program under the host's `tools` folder, which nothing creates yet, and asked that the trust be removed or explained.
+It stays.
+
+- **It is contract 3.** Section 2 names the folder (`%LOCALAPPDATA%\Traybay\tools\`, "the host's private tools"), section 3.2 gives manifests the `%TRAYBAY_TOOLS%` placeholder, section 3.10's `owns` example uses it, and section 7.2, step 4 counts a program inside it as passing the location check.
+  Removing it would refuse processes and manifests that contract 3 allows, which the spec's versioning section makes a new major.
+- **It adds no trust.** The folder is inside the user's own data folder, next to `modules`: whoever can put a program there can already write a manifest whose `installDir` points anywhere (audit finding T1), and the location step is the same one a program in `installDir` passes.
+- **Where it is written down:** the comment on `Folders::tools`.
+  When Traybay installs tools itself (uv for script apps was the plan), this folder is where they go.
