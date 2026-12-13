@@ -3,15 +3,16 @@
 // candidate is never published with a signature they would refuse:
 //
 //   node scripts/verify-updater-signature.mjs --file setup.exe --sig setup.exe.sig \
-//     --pubkey-conf app/src-tauri/tauri.conf.json --version 0.7.0-rc.1
+//     --pubkey native/updater-key.pub --version 0.7.0-rc.1
 //
-// It reads the public key from tauri.conf.json (plugins.updater.pubkey, the
-// base64 of a minisign public key file), checks the minisign signature of the
-// file (Ed25519 over the BLAKE2b-512 of the file, "ED"; or over the file, "Ed")
-// and the global signature that covers the trusted comment, and requires the
-// trusted comment to carry `version:<version>` as a whole tab-separated field
-// (what the n8-update crate and `tauri signer sign --app-version` use). No
-// dependencies.
+// It reads the public key from a file holding the base64 of a minisign public
+// key file (native/updater-key.pub, the key built into the app; or the
+// `.pub` file `tauri signer generate` writes for a throwaway key), checks the
+// minisign signature of the file (Ed25519 over the BLAKE2b-512 of the file,
+// "ED"; or over the file, "Ed") and the global signature that covers the
+// trusted comment, and requires the trusted comment to carry
+// `version:<version>` as a whole tab-separated field (what the n8-update crate
+// and `tauri signer sign --app-version` use). No dependencies.
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -32,10 +33,10 @@ const fail = (message) => {
 const unwrap = (text) => Buffer.from(text.trim(), "base64").toString("utf8");
 const file = one("file") ?? fail("--file is required");
 const sigPath = one("sig") ?? fail("--sig is required");
-const conf = one("pubkey-conf") ?? fail("--pubkey-conf is required");
+const pubkeyPath = one("pubkey") ?? fail("--pubkey is required");
 const version = (one("version") ?? fail("--version is required")).replace(/^v/, "");
 
-const pubkeyText = unwrap(JSON.parse(readFileSync(conf, "utf8")).plugins?.updater?.pubkey ?? fail(`${conf} has no plugins.updater.pubkey`));
+const pubkeyText = unwrap(readFileSync(pubkeyPath, "utf8"));
 const pubLines = pubkeyText.split("\n");
 const pub = Buffer.from(pubLines[1] ?? "", "base64");
 if (pub.length !== 42 || pub.toString("latin1", 0, 2) !== "Ed") fail("the public key is not a minisign key");

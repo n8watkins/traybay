@@ -6,7 +6,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../spec/examples/icons");
     println!("cargo:rerun-if-changed=../app/src-tauri/icons/128x128.png");
     // The tray's art, embedded by `src/badge.rs`.
-    println!("cargo:rerun-if-changed=../app/src-tauri/icons/tray");
+    println!("cargo:rerun-if-changed=icons/tray");
     // The widget gallery only in builds with debug assertions (debug and
     // test builds): `debug.slint` is `main.slint` plus the gallery, one
     // compilation, so both share the same Rust types. Release builds compile
@@ -68,10 +68,10 @@ fn embed_windows_resources() {
         numbers.next().unwrap_or(0),
     );
     let path = |p: PathBuf| p.to_string_lossy().replace('\\', "/");
-    // The app icon is the Tauri app's (D30) until the native shell replaces it.
-    let icon = path(manifest_dir.join("../app/src-tauri/icons/icon.ico"));
+    // The app icon (D51), made by tools/icons/make-icons.py.
+    let icon = path(manifest_dir.join("icons/icon.ico"));
     let manifest = path(manifest_dir.join("assets/traybay-native.manifest"));
-    println!("cargo:rerun-if-changed=../app/src-tauri/icons/icon.ico");
+    println!("cargo:rerun-if-changed=icons/icon.ico");
     // The exe is `traybay.exe`, the name the sign-in entry, the shortcut and
     // an update's restart use (D47). InternalName stays `traybay-native`:
     // it is how CI and App release tell a release build of this shell from

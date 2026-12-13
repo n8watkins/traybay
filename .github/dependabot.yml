@@ -48,6 +48,10 @@ updates:
       interval: weekly
     ignore:
       - dependency-name: release-kit
+      # The signer App release and Release candidate use, pinned to the exact
+      # version installed copies were signed with; a person moves it, after a
+      # dry run of both, never an auto-merged group update.
+      - dependency-name: "@tauri-apps/cli"
     cooldown:
       default-days: 3
       semver-major-days: 7

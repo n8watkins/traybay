@@ -287,9 +287,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      # The Tauri CLI at the version the lockfile pins, without install scripts.
+      # The Tauri CLI at the exact version the root's package.json and lockfile
+      # pin (only its signer is used), without install scripts.
       # (No npm cache: nothing restored here may reach a step that holds the key.)
-      - run: npm ci --prefix app/ui --ignore-scripts
+      - run: npm ci --ignore-scripts
       # The scripts that write and check the feed, tested before the key is used
       # (these steps never see it).
       - run: node --test scripts/updater-feed.test.mjs scripts/verify-updater-signature.test.mjs scripts/semver-compare.test.mjs
@@ -308,14 +309,14 @@ jobs:
           fi
           # The key and its password reach the CLI through the environment only
           # (never the command line); nothing here prints either.
-          app/ui/node_modules/.bin/tauri signer sign --app-version "$VERSION" "rc-unsigned/Traybay_${VERSION}_x64-setup.exe" > /dev/null
+          node_modules/.bin/tauri signer sign --app-version "$VERSION" "rc-unsigned/Traybay_${VERSION}_x64-setup.exe" > /dev/null
       # The key is out of the picture from here on; this is what the apps do,
-      # against the key built into the app (this checkout's tauri.conf.json).
+      # against the key built into the app (this checkout's native/updater-key.pub).
       - name: The signature verifies against the app's key
         run: |
           setup="rc-unsigned/Traybay_${VERSION}_x64-setup.exe"
           node scripts/verify-updater-signature.mjs --file "$setup" --sig "$setup.sig" \
-            --pubkey-conf app/src-tauri/tauri.conf.json --version "$VERSION"
+            --pubkey native/updater-key.pub --version "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rc-signature
@@ -339,7 +340,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm ci --prefix app/ui --ignore-scripts
+      - run: npm ci --ignore-scripts
       - run: node --test scripts/updater-feed.test.mjs scripts/verify-updater-signature.test.mjs scripts/semver-compare.test.mjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -347,21 +348,21 @@ jobs:
           path: rc-unsigned
       - name: Sign
         run: |
-          app/ui/node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/throwaway.key" > /dev/null
-          jq -n --arg pubkey "$(cat "$RUNNER_TEMP/throwaway.key.pub")" '{plugins: {updater: {pubkey: $pubkey}}}' > rc-unsigned/pubkey-conf.json
+          node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/throwaway.key" > /dev/null
+          cp "$RUNNER_TEMP/throwaway.key.pub" rc-unsigned/throwaway.pub
           TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
-            app/ui/node_modules/.bin/tauri signer sign --app-version "$VERSION" "rc-unsigned/Traybay_${VERSION}_x64-setup.exe" > /dev/null
+            node_modules/.bin/tauri signer sign --app-version "$VERSION" "rc-unsigned/Traybay_${VERSION}_x64-setup.exe" > /dev/null
       - name: The signature verifies against the throwaway public key
         run: |
           setup="rc-unsigned/Traybay_${VERSION}_x64-setup.exe"
           node scripts/verify-updater-signature.mjs --file "$setup" --sig "$setup.sig" \
-            --pubkey-conf rc-unsigned/pubkey-conf.json --version "$VERSION"
+            --pubkey rc-unsigned/throwaway.pub --version "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rc-signature
           path: |
             rc-unsigned/*.sig
-            rc-unsigned/pubkey-conf.json
+            rc-unsigned/throwaway.pub
           if-no-files-found: error
           retention-days: 30 # GitHub holds an approval up to 30 days
 
@@ -389,15 +390,16 @@ jobs:
           REAL: ${{ needs.check.outputs.real }}
         run: |
           setup="Traybay_${VERSION}_x64-setup.exe"
-          # A real run checks against the key in this checkout's tauri.conf.json;
-          # a dry run against the throwaway key's public half.
-          conf=rc-in/pubkey-conf.json
-          if [ "$REAL" = "true" ]; then conf=app/src-tauri/tauri.conf.json; fi
+          # A real run checks against the key the app builds in
+          # (native/updater-key.pub); a dry run against the throwaway key's
+          # public half.
+          pubkey=rc-in/throwaway.pub
+          if [ "$REAL" = "true" ]; then pubkey=native/updater-key.pub; fi
           mkdir rc-files rc-feed
           cp "rc-in/$setup" "rc-in/$setup.sig" rc-files/
           (cd rc-files && sha256sum -- "$setup" > "Traybay_${VERSION}_SHA256SUMS.txt" && cat "Traybay_${VERSION}_SHA256SUMS.txt")
           node scripts/verify-updater-signature.mjs --file "rc-files/$setup" --sig "rc-files/$setup.sig" \
-            --pubkey-conf "$conf" --version "$VERSION"
+            --pubkey "$pubkey" --version "$VERSION"
           printf 'Release candidate %s of the native shell, built from commit %s.\n' "$VERSION" "$SHA" > notes.md
           node scripts/updater-feed.mjs --version "$VERSION" --notes-file notes.md \
             --out rc-feed --feed-name "beta-$VERSION.json" \

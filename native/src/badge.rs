@@ -16,23 +16,23 @@ const SIZES: [u32; 7] = [16, 20, 24, 32, 40, 48, 64];
 
 /// The mark for a dark taskbar, one image per size.
 const DARK: [&[u8]; SIZES.len()] = [
-    include_bytes!("../../app/src-tauri/icons/tray/dark-16.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/dark-20.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/dark-24.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/dark-32.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/dark-40.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/dark-48.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/dark-64.png"),
+    include_bytes!("../icons/tray/dark-16.png"),
+    include_bytes!("../icons/tray/dark-20.png"),
+    include_bytes!("../icons/tray/dark-24.png"),
+    include_bytes!("../icons/tray/dark-32.png"),
+    include_bytes!("../icons/tray/dark-40.png"),
+    include_bytes!("../icons/tray/dark-48.png"),
+    include_bytes!("../icons/tray/dark-64.png"),
 ];
 /// The same mark for a light taskbar (its pale square made dark navy).
 const LIGHT: [&[u8]; SIZES.len()] = [
-    include_bytes!("../../app/src-tauri/icons/tray/light-16.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/light-20.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/light-24.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/light-32.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/light-40.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/light-48.png"),
-    include_bytes!("../../app/src-tauri/icons/tray/light-64.png"),
+    include_bytes!("../icons/tray/light-16.png"),
+    include_bytes!("../icons/tray/light-20.png"),
+    include_bytes!("../icons/tray/light-24.png"),
+    include_bytes!("../icons/tray/light-32.png"),
+    include_bytes!("../icons/tray/light-40.png"),
+    include_bytes!("../icons/tray/light-48.png"),
+    include_bytes!("../icons/tray/light-64.png"),
 ];
 
 /// Every level and every taskbar; `slot` places each pair in the cache.

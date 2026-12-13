@@ -19,6 +19,7 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "2.12.4",
     "release-kit": "github:n8watkins/release-kit#v2.12.1"
   }
 }
