@@ -15,13 +15,27 @@ export component CardFrame {
     in property <length> lead;
     in property <bool> round-top-left;
     in property <bool> round-top-right;
+    // False while it closes: it folds back up, and its owner takes it away
+    // `Theme.motion` later.
+    in property <bool> open: true;
+    // It unfolds downward from what opened it and fades in, and folds back
+    // the same way: 0 folded away, 1 open. Without motion it is open at
+    // once.
+    property <bool> entered: Theme.reduce-motion;
+    property <float> t: root.entered && root.open ? 1 : 0;
+    animate t {
+        duration: Theme.motion;
+        easing: ease-out;
+    }
 
     accessible-role: groupbox;
     accessible-label: root.label;
-    min-height: l.min-height;
-    preferred-height: l.preferred-height;
+    min-height: l.min-height * root.t;
+    preferred-height: l.preferred-height * root.t;
+    max-height: l.preferred-height * root.t;
 
     Rectangle {
+        opacity: root.t;
         background: Theme.card;
         border-width: 1px;
         border-color: Theme.card-line;
@@ -31,20 +45,30 @@ export component CardFrame {
         border-bottom-right-radius: Theme.radius-card;
     }
 
-    l := VerticalLayout {
-        padding-top: 2px;
-        padding-bottom: 6px;
-        @children
+    Rectangle {
+        clip: true;
+        opacity: root.t;
+        l := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: self.preferred-height;
+            padding-top: 2px;
+            padding-bottom: 6px;
+            @children
+        }
     }
 
-    // Once it is laid out, it asks the list to show it.
+    // Once it is laid out, it unfolds and asks the list to show all of it
+    // (its whole height, which it does not have yet).
     Timer {
         interval: 1ms;
         running: true;
         triggered => {
             self.running = false;
+            root.entered = true;
             Reveal.top = root.absolute-position.y - root.lead;
-            Reveal.bottom = root.absolute-position.y + root.height;
+            Reveal.bottom = root.absolute-position.y + l.preferred-height;
             Reveal.serial += 1;
         }
     }

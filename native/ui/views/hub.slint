@@ -36,8 +36,32 @@ export component HubView inherits Rectangle {
         if root.open-app == "" && root.last-app != "" && Nav.view == View.hub && Nav.visit == root.card-visit {
             RowFocus.to-id(root.last-app, 0);
         }
+        if root.open-app == "" && root.last-app != "" && Nav.view == View.hub && !Theme.reduce-motion {
+            root.closing-app = root.last-app;
+            closer.stop();
+            closer.start();
+        } else {
+            root.closing-app = "";
+        }
         root.last-app = root.open-app;
         root.card-visit = Nav.visit;
+    }
+    // What is closing: its card (or the layer) stays while it folds away,
+    // `Theme.motion` long. Another card that opens takes its place at once.
+    property <string> closing-app;
+    property <bool> history-closing;
+    property <bool> details-closing;
+    property <bool> layer-closing;
+    closer := Timer {
+        interval: Theme.motion + 20ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.closing-app = "";
+            root.history-closing = false;
+            root.details-closing = false;
+            root.layer-closing = false;
+        }
     }
     // The window opened again on this page: the list is at its top, as in a
     // new window. (A card that opens with it asks to be shown afterwards.)
@@ -54,15 +78,44 @@ export component HubView inherits Rectangle {
         if !root.history-open && Nav.view == View.hub && Nav.visit == root.card-visit {
             root.summary-focus += 1;
         }
+        root.history-closing = !root.history-open && Nav.view == View.hub && !Theme.reduce-motion;
+        if root.history-closing {
+            closer.stop();
+            closer.start();
+        }
         root.card-visit = Nav.visit;
     }
     changed details-open => {
         if !root.details-open && Nav.view == View.hub && Nav.visit == root.card-visit {
             root.own-focus += 1;
         }
+        root.details-closing = !root.details-open && Nav.view == View.hub && !Theme.reduce-motion;
+        if root.details-closing {
+            closer.stop();
+            closer.start();
+        }
         root.card-visit = Nav.visit;
     }
     property <bool> layer-shown: HubModel.layer-open && HubModel.alert != "";
+    // The layer drops from the pill and fades in, and leaves the way it
+    // came: 0 away, 1 shown.
+    property <float> layer-t: root.layer-shown ? 1 : 0;
+    animate layer-t {
+        duration: Theme.motion;
+        easing: ease-out;
+    }
+    changed layer-shown => {
+        // Closed (by its Close, a click outside or Escape): the focus is on
+        // the pill again.
+        if !root.layer-shown {
+            root.pill-focus += 1;
+        }
+        root.layer-closing = !root.layer-shown && !Theme.reduce-motion;
+        if root.layer-closing {
+            closer.stop();
+            closer.start();
+        }
+    }
     property <int> pill-focus;
 
     function toggle(view: View) {
@@ -75,7 +128,6 @@ export component HubView inherits Rectangle {
 
     function close-layer() {
         HubModel.layer-open = false;
-        root.pill-focus += 1;
     }
 
     l := VerticalLayout {
@@ -151,22 +203,24 @@ export component HubView inherits Rectangle {
         }
         list := ScrollArea {
             VerticalLayout {
-                if root.history-open: VerticalLayout {
+                if root.history-open || root.history-closing: VerticalLayout {
                     padding-left: Theme.gutter;
                     padding-right: Theme.gutter;
                     padding-bottom: Theme.section-gap;
                     CardFrame {
                         label: "Resource history";
+                        open: root.history-open;
                         round-top-right: true;
                         HistoryCard { }
                     }
                 }
-                if root.details-open: VerticalLayout {
+                if root.details-open || root.details-closing: VerticalLayout {
                     padding-left: Theme.gutter;
                     padding-right: Theme.gutter;
                     padding-bottom: Theme.section-gap;
                     CardFrame {
                         label: "Status details";
+                        open: root.details-open;
                         round-top-left: true;
                         DetailsCard { }
                     }
@@ -228,6 +282,8 @@ export component HubView inherits Rectangle {
                             tone: row.tone;
                             memory: row.memory;
                             sub: row.sub;
+                            spark-line: row.spark-line;
+                            spark-fill: row.spark-fill;
                             worded: true;
                             expandable: true;
                             open: entry.open;
@@ -253,8 +309,9 @@ export component HubView inherits Rectangle {
                                 HubModel.act(row.id, row.action-id);
                             }
                         }
-                        if entry.open && PanelModel.app-id == row.id: CardFrame {
+                        if (entry.open || root.closing-app == row.id) && PanelModel.app-id == row.id: CardFrame {
                             label: row.name;
+                            open: entry.open;
                             lead: r.height;
                             PanelCard { }
                         }
@@ -295,28 +352,8 @@ export component HubView inherits Rectangle {
         clicked => {
             root.close-layer();
         }
-        Rectangle {
-            background: Theme.scrim;
-        }
-    }
-    if root.layer-shown: Rectangle {
-        x: Theme.gutter;
-        y: head.height - 2px;
-        width: root.width - 2 * Theme.gutter;
-        height: cl.preferred-height;
-        background: Theme.bg;
-        border-width: 1px;
-        border-color: Theme.contrast ? Theme.system.canvas-text : Theme.line;
-        border-radius: Theme.radius-card;
-        drop-shadow-blur: Theme.contrast ? 0px : 12px;
-        drop-shadow-offset-y: 3px;
-        drop-shadow-color: #00000026;
-        accessible-role: groupbox;
-        accessible-label: HubModel.level-text;
-
-        // Swallows clicks on the card itself.
-        TouchArea { }
-
+        // The keyboard focus comes here when the layer opens (not into the
+        // card, which is still fading in), and Escape closes it.
         init => {
             keys.focus();
         }
@@ -331,6 +368,34 @@ export component HubView inherits Rectangle {
                 reject
             }
         }
+    }
+    // The dim behind it; it takes no click, so nothing waits for it to go.
+    if root.layer-shown || root.layer-closing: Rectangle {
+        x: 0;
+        y: head.height;
+        width: root.width;
+        height: root.height - head.height;
+        opacity: root.layer-t;
+        background: Theme.scrim;
+    }
+    if root.layer-shown || root.layer-closing: Rectangle {
+        x: Theme.gutter;
+        y: head.height - 2px - (1 - root.layer-t) * 10px;
+        opacity: root.layer-t;
+        width: root.width - 2 * Theme.gutter;
+        height: cl.preferred-height;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: Theme.contrast ? Theme.system.canvas-text : Theme.line;
+        border-radius: Theme.radius-card;
+        drop-shadow-blur: Theme.contrast ? 0px : 12px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: #00000026;
+        accessible-role: groupbox;
+        accessible-label: HubModel.level-text;
+
+        // Swallows clicks on the card itself.
+        TouchArea { }
 
         cl := VerticalLayout {
             padding-left: 12px;

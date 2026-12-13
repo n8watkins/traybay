@@ -126,6 +126,11 @@ pub fn apply(theme: &Theme<'_>, choice: &Choice) {
     theme.set_dark(choice.dark);
     theme.set_contrast(choice.contrast.is_some());
     theme.set_font_family(choice.font.into());
+    if cfg!(test) {
+        // The tests and the golden pictures look at what shows once a
+        // transition is over.
+        theme.set_reduce_motion(true);
+    }
     theme.on_tabular_digits(|text| tabular_digits(&text).into());
     theme.on_misuse(|what| misuse(&what));
     if let Some(c) = choice.contrast {

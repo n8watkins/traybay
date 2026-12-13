@@ -68,13 +68,61 @@ export component FlyoutWindow inherits Window {
         border-color: Theme.frame;
     }
 
-    frame := VerticalLayout {
-        padding: Theme.contrast ? 1px : 0px;
-        if Nav.page == View.hub: HubView { }
-        if Nav.page == View.all-apps: AllAppsView { }
-        if Nav.page == View.settings: SettingsView { }
-        if Nav.page == View.about: AboutView { }
+    stage := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        opacity: 1;
+        frame := VerticalLayout {
+            padding: Theme.contrast ? 1px : 0px;
+            if Nav.page == View.hub: HubView { }
+            if Nav.page == View.all-apps: AllAppsView { }
+            if Nav.page == View.settings: SettingsView { }
+            if Nav.page == View.about: AboutView { }
+        }
     }
+
+    // A page slides in from the side it is entered from and fades in:
+    // Settings, All apps and About from the right, and the page Back goes
+    // to from the left. The page is put aside at once (`shifted`), and comes
+    // to its place when the state ends, a frame later.
+    property <bool> shifting;
+    property <int> side: 1;
+    property <View> page-now: Nav.page;
+    property <View> page-was: Nav.page;
+    changed page-now => {
+        if !Theme.reduce-motion {
+            root.side = root.page-now == View.hub || (root.page-now == View.settings && root.page-was == View.about) ? -1 : 1;
+            root.shifting = true;
+            unshift.stop();
+            unshift.start();
+        }
+        root.page-was = root.page-now;
+    }
+    unshift := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.shifting = false;
+        }
+    }
+    states [
+        shifted when root.shifting: {
+            stage.x: root.side * 28px;
+            stage.opacity: 0;
+            in {
+                animate stage.x, stage.opacity { duration: 0ms; }
+            }
+            out {
+                animate stage.x, stage.opacity {
+                    duration: Theme.motion;
+                    easing: ease-out;
+                }
+            }
+        }
+    ]
 
     RowFocusExpiry { }
 

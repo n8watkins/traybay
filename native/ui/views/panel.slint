@@ -13,40 +13,36 @@ import { Nav, View } from "../nav.slint";
 import { PanelModel } from "panel-model.slint";
 
 export component PanelCard inherits VerticalLayout {
-    // The figures ("644 MB · 12% CPU", "1.2 GB inside WSL · 3% CPU") while
-    // the app runs, on a line of their own, so the longest stay on one
-    // line; they wrap before they are cut.
-    VerticalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        padding-top: 4px;
-        for line in PanelModel.lines: VerticalLayout {
-            if line.id == "figures": WrapLabel {
-                text: line.text;
-                font-size: 16px;
-                font-weight: Theme.weight-heavy;
-                line-height: 1.3;
-                accessible-role: AccessibleRole.text;
-                accessible-label: self.text;
-            }
-        }
-    }
-    // What it is doing, with the app's main actions beside it.
+    // The first state is short, so the row, its card and the rows after it
+    // show together: the figures ("644 MB · 12% CPU", "1.2 GB inside WSL ·
+    // 3% CPU") over what the app is doing, with Stop or Start and Restart
+    // beside them; anything wrong; the last 15 minutes as a low chart; and
+    // More, which unfolds the rest.
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 10px;
-        padding-top: 4px;
-        padding-bottom: 8px;
+        padding-top: 2px;
+        padding-bottom: 6px;
         spacing: 8px;
 
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
             for line in PanelModel.lines: VerticalLayout {
+                if line.id == "figures": WrapLabel {
+                    text: line.text;
+                    font-size: 14px;
+                    font-weight: Theme.weight-heavy;
+                    line-height: 1.3;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
+                }
+            }
+            for line in PanelModel.lines: VerticalLayout {
                 if line.id == "line": WrapLabel {
                     text: line.text;
-                    font-size: Theme.text-link;
-                    color: line.tone == Tone.normal ? Theme.fg : Theme.tone-color(line.tone);
+                    font-size: Theme.text-small;
+                    color: line.tone == Tone.normal ? Theme.muted : Theme.tone-color(line.tone);
                     accessible-role: AccessibleRole.text;
                     accessible-label: self.text;
                 }
@@ -57,7 +53,7 @@ export component PanelCard inherits VerticalLayout {
             spacing: 6px;
             horizontal-stretch: 0;
             for action in PanelModel.actions: VerticalLayout {
-                alignment: start;
+                alignment: center;
                 ActionButton {
                     glyph: action.glyph;
                     text: action.text;
@@ -74,12 +70,12 @@ export component PanelCard inherits VerticalLayout {
         }
     }
 
-    // What else the app says (its detail, description and notes).
+    // What is wrong or needs attention, in the app's words.
     VerticalLayout {
         padding-left: 12px;
         padding-right: 12px;
         for line in PanelModel.lines: VerticalLayout {
-            if line.id != "figures" && line.id != "line": VerticalLayout {
+            if line.id != "figures" && line.id != "line" && line.tone != Tone.normal: VerticalLayout {
                 padding-bottom: 5px;
                 SayLine {
                     text: line.text;
@@ -89,60 +85,18 @@ export component PanelCard inherits VerticalLayout {
         }
     }
 
-    // The last 15 minutes, and the way to the longer history.
+    // The last 15 minutes, low; its legend and the longer history are
+    // under More.
     if PanelModel.has-history: VerticalLayout {
         padding-left: 12px;
         padding-right: 12px;
-        padding-top: 2px;
+        padding-bottom: 2px;
         Chart {
+            tall: 30px;
             memory-line: PanelModel.memory-line;
             memory-fill: PanelModel.memory-fill;
             cpu-line: PanelModel.cpu-line;
             label: PanelModel.chart-label;
-        }
-        HorizontalLayout {
-            ChartLegend {
-                horizontal-stretch: 1;
-                memory: PanelModel.legend-memory;
-                cpu: PanelModel.legend-cpu;
-            }
-        }
-    }
-    if PanelModel.has-history: HorizontalLayout {
-        padding-left: 5px;
-        alignment: start;
-        QuietLink {
-            text: "24 hours and 7 days";
-            label: "History for 24 hours and 7 days";
-            hint: "Opens this app's resource history";
-            clicked => {
-                Nav.go(View.history, PanelModel.app-id);
-            }
-        }
-    }
-
-    if PanelModel.components.length > 0: Section {
-        flat: true;
-        label: "Components";
-        SectionHeading {
-            text: "Components";
-        }
-        for component[i] in PanelModel.components: ComponentRow {
-            first: i == 0;
-            name: component.name;
-            line: component.line;
-            tone: component.tone;
-            memory: component.memory;
-            for button in component.buttons: SmallButton {
-                text: button.text;
-                label: button.label;
-                tooltip: button.tooltip;
-                enabled: button.enabled;
-                armed: button.armed;
-                clicked => {
-                    PanelModel.action(PanelModel.app-id, button.id, component.id);
-                }
-            }
         }
     }
 
@@ -155,6 +109,72 @@ export component PanelCard inherits VerticalLayout {
     }
 
     if PanelModel.more-open: VerticalLayout {
+        // What the chart's lines are, and the way to the longer history.
+        if PanelModel.has-history: VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            HorizontalLayout {
+                ChartLegend {
+                    horizontal-stretch: 1;
+                    memory: PanelModel.legend-memory;
+                    cpu: PanelModel.legend-cpu;
+                }
+            }
+        }
+        if PanelModel.has-history: HorizontalLayout {
+            padding-left: 5px;
+            alignment: start;
+            QuietLink {
+                text: "24 hours and 7 days";
+                label: "History for 24 hours and 7 days";
+                hint: "Opens this app's resource history";
+                clicked => {
+                    Nav.go(View.history, PanelModel.app-id);
+                }
+            }
+        }
+
+        // What else the app says (its detail, description and notes).
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 4px;
+            for line in PanelModel.lines: VerticalLayout {
+                if line.id != "figures" && line.id != "line" && line.tone == Tone.normal: VerticalLayout {
+                    padding-bottom: 5px;
+                    SayLine {
+                        text: line.text;
+                        tone: line.tone;
+                    }
+                }
+            }
+        }
+
+        if PanelModel.components.length > 0: Section {
+            flat: true;
+            label: "Components";
+            SectionHeading {
+                text: "Components";
+            }
+            for component[i] in PanelModel.components: ComponentRow {
+                first: i == 0;
+                name: component.name;
+                line: component.line;
+                tone: component.tone;
+                memory: component.memory;
+                for button in component.buttons: SmallButton {
+                    text: button.text;
+                    label: button.label;
+                    tooltip: button.tooltip;
+                    enabled: button.enabled;
+                    armed: button.armed;
+                    clicked => {
+                        PanelModel.action(PanelModel.app-id, button.id, component.id);
+                    }
+                }
+            }
+        }
+
         if PanelModel.buttons.length > 0: ActionsRow {
             for button in PanelModel.buttons: SmallButton {
                 text: button.text;

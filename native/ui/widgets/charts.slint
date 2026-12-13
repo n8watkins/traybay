@@ -46,7 +46,10 @@ export component Chart {
     in property <string> memory-fill;
     in property <string> cpu-line;
     in property <string> label;
-    height: 64px;
+    // Its height: 64 px, less where room is short (the lines are stretched
+    // to it).
+    in property <length> tall: 64px;
+    height: root.tall;
     accessible-role: image;
     accessible-label: root.label;
 

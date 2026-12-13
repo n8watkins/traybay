@@ -391,8 +391,10 @@ function Expect-No-Card($win, $key) {
   Wait-Until "the $key card to close" { try { -not (Card-Group $win $key) -and (Is-Hub $win) } catch { $null } } 10 | Out-Null
   Check-Height "the $key card closed"
 }
+# The hub: its gear and its tiles, which stay in view (a row may be scrolled
+# out of it under a card, and the tree holds what is in view only).
 function Is-Hub($win) {
-  (Find-Button $win "^Settings$") -and -not (Find-Button $win "^Back$") -and (Find-Button $win "^Test app one, ") -and (Find-Els $win "^Traybay$" -NotButtons)
+  (Find-Button $win "^Settings$") -and -not (Find-Button $win "^Back$") -and (Find-Button $win "^Traybay itself, ") -and (Find-Els $win "^Traybay$" -NotButtons)
 }
 function Wait-Hub($win) { Wait-Until "the hub" { try { Is-Hub $win } catch { $null } } 10 | Out-Null }
 function Expect-View($win, $key, $name) {

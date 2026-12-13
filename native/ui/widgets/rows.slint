@@ -5,6 +5,7 @@ import { Theme, Level, Tone } from "../theme.slint";
 import { Glyph, GlyphName, Label, Pressable, WrapLabel } from "base.slint";
 import { ActionButton, SmallButton } from "buttons.slint";
 import { AppIcon, AppMark } from "status.slint";
+import { Spark } from "charts.slint";
 
 // The row's one action: Stop while running, Start while not (model.ts).
 export enum RowAction { none, start, stop, restart }
@@ -18,6 +19,10 @@ export struct RowData {
     tone: Tone,
     memory: string,
     sub: string,
+    // The memory of the latest run as a small chart (`format::spark`), ""
+    // with under a minute of it; shown in the normal view only.
+    spark-line: string,
+    spark-fill: string,
     level: Level,
     icon: AppMark,
     tooltip: string,
@@ -124,6 +129,8 @@ component RowMain {
     in property <Tone> tone;
     in property <string> memory;
     in property <string> sub;
+    in property <string> spark-line;
+    in property <string> spark-fill;
     in property <Level> level;
     in property <AppMark> icon;
     in property <bool> show-dot;
@@ -225,6 +232,15 @@ component RowMain {
                     font-size: Theme.text-small;
                     color: Theme.tone-color(root.tone);
                     max-lines: 2;
+                }
+            }
+            // The app's memory over its latest run, beside its figures.
+            if !root.compact && root.spark-line != "" && !root.expanded: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Spark {
+                    line: root.spark-line;
+                    fill: root.spark-fill;
                 }
             }
             if !root.compact && root.memory != "" && !root.expanded: HorizontalLayout {
@@ -347,6 +363,9 @@ export component AppRow {
     in property <string> app-id;
     in property <int> index: -1;
     in property <int> total;
+    // The app's small chart, in the normal view (`RowData.spark-line`).
+    in property <string> spark-line;
+    in property <string> spark-fill;
     in property <string> name;
     in property <string> line;
     in property <Tone> tone: Tone.normal;
@@ -478,6 +497,8 @@ export component AppRow {
                 tone: root.tone;
                 memory: root.memory;
                 sub: root.sub;
+                spark-line: root.spark-line;
+                spark-fill: root.spark-fill;
                 expandable: root.expandable;
                 expanded: root.open;
                 level: root.level;
@@ -620,6 +641,8 @@ export component RowList inherits VerticalLayout {
         tone: row.tone;
         memory: row.memory;
         sub: row.sub;
+        spark-line: row.spark-line;
+        spark-fill: row.spark-fill;
         worded: root.worded;
         level: row.level;
         icon: row.icon;

@@ -198,14 +198,69 @@ export component SettingsView inherits VerticalLayout {
                 SectionHeading {
                     text: "Window";
                 }
-                ToggleRow {
-                    first: true;
-                    text: "Compact";
-                    hint: "One line for each app";
-                    checked: SettingsModel.compact;
-                    enabled: SettingsModel.window-enabled;
-                    toggled => {
-                        SettingsModel.setting("compact", !SettingsModel.compact);
+                // The view: Normal (two lines for each app, with its small
+                // chart) or Compact (one line, no chart). One group for a
+                // screen reader, the chosen one its Tab stop; the arrow
+                // keys move between the two.
+                VerticalLayout {
+                    accessible-role: groupbox;
+                    accessible-label: "View";
+                    accessible-description: "Normal shows each app's chart; Compact is one line for each app";
+
+                    VerticalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-top: 7px;
+                        Label {
+                            text: "View";
+                        }
+                        WrapLabel {
+                            text: "Normal shows each app's chart; Compact is one line for each app";
+                            font-size: Theme.text-small;
+                            color: Theme.muted;
+                        }
+                    }
+                    ActionsRow {
+                        v0 := SmallButton {
+                            text: "Normal";
+                            tooltip: "Two lines for each app, with its chart";
+                            checkable: true;
+                            checked: !SettingsModel.compact;
+                            tab-stop: !SettingsModel.compact;
+                            enabled: SettingsModel.window-enabled;
+                            clicked => {
+                                if SettingsModel.compact {
+                                    SettingsModel.setting("compact", false);
+                                }
+                            }
+                            navigate(event) => {
+                                if event.text == Key.RightArrow || event.text == Key.DownArrow || event.text == Key.End {
+                                    v1.focus-me();
+                                    return accept;
+                                }
+                                reject
+                            }
+                        }
+                        v1 := SmallButton {
+                            text: "Compact";
+                            tooltip: "One line for each app, no chart";
+                            checkable: true;
+                            checked: SettingsModel.compact;
+                            tab-stop: SettingsModel.compact;
+                            enabled: SettingsModel.window-enabled;
+                            clicked => {
+                                if !SettingsModel.compact {
+                                    SettingsModel.setting("compact", true);
+                                }
+                            }
+                            navigate(event) => {
+                                if event.text == Key.LeftArrow || event.text == Key.UpArrow || event.text == Key.Home {
+                                    v0.focus-me();
+                                    return accept;
+                                }
+                                reject
+                            }
+                        }
                     }
                 }
                 // A row like a switch's, with its three choices under the

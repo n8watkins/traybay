@@ -55,10 +55,13 @@ export global Theme {
     in-out property <bool> compact: false;
     // The font; the golden image tests set a font they bundle.
     in-out property <string> font-family: "Segoe UI Variable Text";
-    // No motion: the switch's knob and the scroll bar change at once. The
-    // web demo sets it from the browser's reduced-motion preference; the
-    // app on Windows leaves it off.
+    // No motion: the switch's knob and the scroll bar change at once, and
+    // cards, the problems layer and pages show and go without a transition.
+    // The web demo sets it from the browser's reduced-motion preference;
+    // the tests and the golden pictures set it (`view::theme::apply`).
     in-out property <bool> reduce-motion: false;
+    // How long a card, the problems layer or a page takes to come or go.
+    out property <duration> motion: root.reduce-motion ? 0ms : 180ms;
 
     // Colors. The neutrals, the accent and the chart colors are Pulse's
     // (its `Theme` in apps/native/ui/panel.slint), so the two tray apps read
