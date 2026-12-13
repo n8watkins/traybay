@@ -465,11 +465,6 @@ export component AppRow {
             border-width: Theme.contrast ? 1px : 0px;
             border-color: root.open ? Theme.card-line : root.hovered ? Theme.hover-border : transparent;
         }
-        if root.open && root.hovered && !Theme.contrast: Rectangle {
-            border-top-left-radius: Theme.radius-card;
-            border-top-right-radius: Theme.radius-card;
-            background: Theme.hover;
-        }
 
         l := HorizontalLayout {
             spacing: 4px;

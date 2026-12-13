@@ -46,7 +46,9 @@ export component SummaryTile {
         p.focus-me();
     }
     horizontal-stretch: 1;
+    vertical-stretch: 0;
     min-height: root.compact ? 30px : 54px;
+    max-height: self.min-height;
     preferred-height: self.min-height;
 
     p := Pressable {

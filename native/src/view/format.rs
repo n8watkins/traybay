@@ -551,6 +551,20 @@ pub fn chart_words(
 /// The panel's figures line: "643 MB · 12% CPU", and what the app reports
 /// inside WSL.
 pub fn panel_figures(app: &AppView) -> String {
+    // An app that lives inside WSL: Traybay measures nothing of it on
+    // Windows, so its memory is what it reports, said first, never "0 MB".
+    let reported = app.namespaced_mb.filter(|m| *m != 0.0);
+    if app.memory_mb.unwrap_or(0.0) == 0.0
+        && let Some(reported) = reported
+    {
+        let cpu = cpu(app.cpu_percent);
+        let memory = format!("{} inside WSL", memory(Some(reported)));
+        return if cpu.is_empty() {
+            memory
+        } else {
+            format!("{memory} · {cpu}")
+        };
+    }
     let parts: Vec<String> = [memory(app.memory_mb), cpu(app.cpu_percent)]
         .into_iter()
         .filter(|s| !s.is_empty())
@@ -565,6 +579,16 @@ pub fn panel_figures(app: &AppView) -> String {
         ));
     }
     line
+}
+
+/// A state in the contract's vocabulary ("ready", "starting") as the window
+/// writes it: its first letter a capital ("Ready").
+pub fn sentence_case(text: &str) -> String {
+    let mut letters = text.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
+    }
 }
 
 /// The details table's memory cell: what the app reports inside WSL with a

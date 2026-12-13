@@ -11,7 +11,7 @@
 // while one shows, on this page (`Nav.page`). Words and numbers come from
 // Rust (`view::hub`); the product name is the title bar's own default.
 import {
-    Theme, TitleBar, ScrollArea, Banner, BannerKind, AlertLine, GlyphName, AppRow, RowFocus, ProblemRow, MoreLine,
+    Theme, TitleBar, ScrollArea, Banner, BannerKind, AlertLine, GlyphName, AppRow, RowAction, RowFocus, ProblemRow, MoreLine,
     BottomBar, WrapLabel, Label, SummaryTile, CardFrame, IconButton, QuietLink, Product
 } from "../widgets.slint";
 import { Nav, View } from "../nav.slint";
@@ -30,7 +30,7 @@ export component HubView inherits Rectangle {
     property <string> open-app: Nav.view == View.panel ? Nav.id : "";
     property <string> last-app;
     changed open-app => {
-        if root.open-app == "" && root.last-app != "" {
+        if root.open-app == "" && root.last-app != "" && Nav.view == View.hub {
             RowFocus.to-id(root.last-app, 0);
         }
         root.last-app = root.open-app;
@@ -41,12 +41,12 @@ export component HubView inherits Rectangle {
     property <int> summary-focus;
     property <int> own-focus;
     changed history-open => {
-        if !root.history-open {
+        if !root.history-open && Nav.view == View.hub {
             root.summary-focus += 1;
         }
     }
     changed details-open => {
-        if !root.details-open {
+        if !root.details-open && Nav.view == View.hub {
             root.own-focus += 1;
         }
     }
@@ -180,12 +180,13 @@ export component HubView inherits Rectangle {
                     }
                 }
 
-                // `.list { padding: 2px 6px 4px }` and `.flyout-inner`'s own
-                // 6 px at the bottom, inside the scroll area, so the last
-                // row scrolls up to its own room above the bottom bar.
+                // The list, as wide as the tiles (a row and its card line
+                // up with them), with `.flyout-inner`'s own 6 px at the
+                // bottom, inside the scroll area, so the last row scrolls
+                // up to its own room above the bottom bar.
                 VerticalLayout {
-                    padding-left: 6px;
-                    padding-right: 6px;
+                    padding-left: Theme.gutter;
+                    padding-right: Theme.gutter;
                     padding-top: 2px;
                     padding-bottom: 4px + 6px;
 
@@ -222,7 +223,9 @@ export component HubView inherits Rectangle {
                             icon: row.icon;
                             tooltip: row.tooltip;
                             label: row.label;
-                            action: row.action;
+                            // Open, the card has the app's actions with
+                            // their words; the row keeps only their room.
+                            action: entry.open ? RowAction.none : row.action;
                             action-label: row.action-label;
                             action-tooltip: row.action-tooltip;
                             action-enabled: row.action-enabled;

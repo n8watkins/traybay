@@ -181,7 +181,7 @@ pub fn app_row(app: &AppView) -> TableRow {
     };
     let cells = [
         app.name.clone(),
-        app.state.clone(),
+        format::sentence_case(&app.state),
         format::details_memory(app),
         format::percent(app.cpu_percent),
         since,
