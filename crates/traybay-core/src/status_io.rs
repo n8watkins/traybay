@@ -98,6 +98,49 @@ pub fn read_status_file(
     }
 }
 
+/// The process that just ended, as the host knew it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ended {
+    pub pid: u32,
+    /// Its creation time, when a process snapshot saw it.
+    pub started_at: Option<DateTime<Utc>>,
+    /// When the host started it or adopted it.
+    pub launched_at: DateTime<Utc>,
+}
+
+/// Whether `status` says that the process that ended was exiting on
+/// purpose (spec 5.5): `exiting`, that process's `pid` and creation time
+/// (within 1 s; without a known creation time, a document from after the
+/// launch), and `updatedAt` under 30 s old.
+pub fn says_exiting(status: &Status, ended: &Ended, now: DateTime<Utc>) -> bool {
+    let same_process = match ended.started_at {
+        Some(started) => (status.pid_started_at - started).num_milliseconds().abs() <= 1000,
+        None => status.pid_started_at >= ended.launched_at - chrono::Duration::seconds(1),
+    };
+    let age = (now - status.updated_at).num_seconds();
+    status.exiting
+        && status.pid == ended.pid
+        && same_process
+        && age < FILE_FRESH_SECONDS
+        && age > -FILE_FRESH_SECONDS
+}
+
+/// Whether the app's status file holds the last status of the process that
+/// just ended, saying it exited on purpose (spec 5.5). Read once, when the
+/// exit is seen and before it is classified: the app writes the file before
+/// its process ends, so it is there by then. Every status transport uses the
+/// file for this.
+pub fn exited_on_purpose(run_dir: &Path, id: &str, ended: &Ended, now: DateTime<Utc>) -> bool {
+    let path = run_dir.join(format!("{id}.status.json"));
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    match parse(&text, id) {
+        Observation::Live(status) => says_exiting(&status, ended, now),
+        _ => false,
+    }
+}
+
 /// A loopback HTTP client for the control plane: no proxy, short timeouts,
 /// statuses as values rather than errors.
 pub struct Http {
@@ -283,6 +326,59 @@ mod tests {
                  "pid": 42, "pidStartedAt": "{t}", "state": "ready", "summary": "Ready",
                  "resources": {{ "sampledAt": "{t}", "intervalSeconds": 5, "processes": [] }} }}"#
         )
+    }
+
+    /// The last status of an app exiting on purpose counts only for the
+    /// process that ended, only while fresh, and only with `exiting: true`.
+    #[test]
+    fn an_exit_on_purpose_is_the_ended_process_s_own_fresh_word() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Utc::now();
+        let started = now - chrono::Duration::minutes(5);
+        let ended = Ended {
+            pid: 42,
+            started_at: Some(started),
+            launched_at: started,
+        };
+        let write =
+            |exiting: bool, pid: u32, pid_started: DateTime<Utc>, updated: DateTime<Utc>| {
+                let mut v: serde_json::Value =
+                    serde_json::from_str(&status_text("a", updated)).unwrap();
+                v["pid"] = serde_json::json!(pid);
+                v["pidStartedAt"] = serde_json::json!(crate::util::timestamp(pid_started));
+                v["state"] = serde_json::json!("busy");
+                if exiting {
+                    v["exiting"] = serde_json::json!(true);
+                }
+                std::fs::write(dir.path().join("a.status.json"), v.to_string()).unwrap();
+            };
+        let on_purpose = |ended: &Ended| exited_on_purpose(dir.path(), "a", ended, now);
+
+        assert!(!on_purpose(&ended), "no file");
+        write(true, 42, started, now);
+        assert!(on_purpose(&ended));
+        // Within 1 s of the creation time, as everywhere in the contract.
+        write(true, 42, started + chrono::Duration::milliseconds(900), now);
+        assert!(on_purpose(&ended));
+        write(false, 42, started, now);
+        assert!(!on_purpose(&ended), "a status without the word");
+        write(true, 43, started, now);
+        assert!(!on_purpose(&ended), "another process's word");
+        write(true, 42, started + chrono::Duration::seconds(2), now);
+        assert!(!on_purpose(&ended), "an earlier process with the same pid");
+        write(true, 42, started, now - chrono::Duration::seconds(31));
+        assert!(!on_purpose(&ended), "stale");
+        // A process no snapshot saw: a document from after its launch counts.
+        let unseen = Ended {
+            started_at: None,
+            ..ended
+        };
+        write(true, 42, started, now);
+        assert!(on_purpose(&unseen));
+        write(true, 42, started - chrono::Duration::minutes(1), now);
+        assert!(!on_purpose(&unseen), "from before the launch");
+        std::fs::write(dir.path().join("a.status.json"), "{ half").unwrap();
+        assert!(!on_purpose(&ended), "unreadable");
     }
 
     #[test]
