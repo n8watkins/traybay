@@ -55,8 +55,11 @@ export global PanelModel {
     in-out property <AppMark> icon;
     in-out property <Level> level: Level.off;
     in-out property <string> words;
-    // The title bar's Stop or Start, and Restart.
+    // Stop or Start, and Restart, beside the figures.
     in-out property <[BarAction]> actions;
+    // The More row is open: the rest of the card shows. Rust closes it
+    // when the card opens for another app.
+    in-out property <bool> more-open;
     in-out property <[PanelSay]> lines;
     in-out property <[PanelButton]> buttons;
     in-out property <[PanelComponent]> components;

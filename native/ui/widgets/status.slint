@@ -1,39 +1,138 @@
 // What shows a state: the level pill, an app's icon with its level dot, a
 // process verdict's tag and a progress bar.
 import { Theme, Level } from "../theme.slint";
-import { Label } from "base.slint";
+import { Glyph, GlyphName, Label, Pressable } from "base.slint";
 
-// The level pill (`.pill`): "Healthy", "Needs attention", "Problem", "Idle",
-// or an app's own words in its panel.
-export component Pill inherits Rectangle {
+// What a level pill shows: a line around a dot in the level's color and the
+// words in it ("Healthy", "Needs attention", "Problem", "Idle", or an app's
+// own words in its panel), and a chevron when it opens something. The pill
+// Pulse has, so the two tray apps say a state the same way.
+component PillFace inherits Rectangle {
+    in property <Level> level;
+    in property <string> text;
+    in property <bool> opens;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    out property <length> wanted-width: l.preferred-width;
+    out property <length> wanted-height: l.preferred-height;
+
+    border-radius: self.height / 2;
+    border-width: 1px;
+    // Under High Contrast a button's border, or a label's plain frame.
+    border-color: !Theme.contrast ? Theme.line
+        : root.opens ? Theme.contrast-border(true, root.hovered)
+        : Theme.frame;
+    background: root.pressed ? Theme.press : root.hovered ? Theme.hover : transparent;
+
+    l := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: root.opens ? 7px : 9px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        spacing: 5px;
+
+        VerticalLayout {
+            alignment: center;
+            // The dot keeps its color under High Contrast, as an icon's.
+            Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: Theme.dot-color(root.level);
+            }
+        }
+        Label {
+            text: root.text;
+            font-size: Theme.text-pill;
+            font-weight: Theme.weight-bold;
+            color: Theme.contrast && root.opens ? Theme.button-text : Theme.level-color(root.level);
+            // The title bar's 16 px line box.
+            height: 16px;
+        }
+        if root.opens: VerticalLayout {
+            alignment: center;
+            Glyph {
+                name: GlyphName.chevron;
+                size: 9px;
+                colorize: Theme.contrast ? Theme.button-text : Theme.level-color(root.level);
+            }
+        }
+    }
+}
+
+// The level pill (`.pill`), as words only: an app's state in its panel.
+export component Pill {
     in property <Level> level;
     in property <string> text;
 
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
-    background: Theme.level-bg(root.level);
-    border-radius: self.height / 2;
-    // Under High Contrast the pill gets a border, as the window's does.
-    border-width: Theme.contrast ? 1px : 0px;
-    border-color: Theme.frame;
     horizontal-stretch: 0;
-    min-width: l.preferred-width;
-    max-width: l.preferred-width;
-    height: l.preferred-height;
+    min-width: face.wanted-width;
+    max-width: face.wanted-width;
+    height: face.wanted-height;
 
-    l := HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        padding-top: 2px;
-        padding-bottom: 2px;
+    face := PillFace {
+        level: root.level;
+        text: root.text;
+    }
+}
 
-        Label {
+// The hub's level pill, a button: it opens what is wrong (the hub's layer),
+// or the status details when nothing is. `focus-serial` going up puts the
+// keyboard focus on it (the hub does, when its layer closes).
+export component PillButton {
+    in property <Level> level;
+    in property <string> text;
+    in property <string> tooltip;
+    // What a press does, for a screen reader.
+    in property <string> hint;
+    in property <bool> expanded;
+    in property <bool> expandable;
+    in property <int> focus-serial;
+    in property <bool> demo-hover;
+    in property <bool> demo-focus;
+    callback clicked();
+
+    forward-focus: p;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-description: root.hint;
+    accessible-expandable: root.expandable;
+    accessible-expanded: root.expanded;
+    accessible-action-default => {
+        root.clicked();
+    }
+    accessible-action-expand => {
+        root.clicked();
+    }
+    horizontal-stretch: 0;
+    min-width: face.wanted-width;
+    max-width: face.wanted-width;
+    height: face.wanted-height;
+
+    changed focus-serial => {
+        p.focus-me();
+    }
+
+    p := Pressable {
+        width: 100%;
+        height: 100%;
+        tooltip: root.tooltip;
+        in-bar: true;
+        ring-radius: self.height / 2;
+        demo-hover: root.demo-hover;
+        demo-focus: root.demo-focus;
+        clicked => {
+            root.clicked();
+        }
+
+        face := PillFace {
+            level: root.level;
             text: root.text;
-            font-size: Theme.text-pill;
-            font-weight: Theme.weight-bold;
-            color: Theme.level-color(root.level);
-            // The approved title bar's 16 px line box.
-            height: 16px;
+            opens: true;
+            hovered: p.hovered;
+            pressed: p.pressed;
         }
     }
 }

@@ -45,12 +45,6 @@ fn row_action(kind: ActionKindView) -> RowAction {
 pub fn row_data(app: &AppView, icon: AppMark, confirms: &Confirms, now: Instant) -> RowData {
     let (line, line_tone) = format::row_line(app);
     let figures = format::row_figures(app);
-    let spark = match &app.history {
-        Some(h) if app.running && format::has_history(Some(&h.memory_mb)) => {
-            format::spark(&h.memory_mb)
-        }
-        _ => format::Drawing::default(),
-    };
     let action = format::row_action(app);
     let (memory, sub) = figures.map(|f| (f.memory, f.sub)).unwrap_or_default();
     let mut data = RowData {
@@ -60,8 +54,6 @@ pub fn row_data(app: &AppView, icon: AppMark, confirms: &Confirms, now: Instant)
         tone: tone(line_tone),
         memory: memory.as_str().into(),
         sub: sub.as_str().into(),
-        spark_line: spark.line.into(),
-        spark_fill: spark.fill.into(),
         level: level(app.level),
         icon,
         tooltip: app.detail.clone().unwrap_or(line.clone()).into(),

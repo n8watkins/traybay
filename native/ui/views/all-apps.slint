@@ -4,9 +4,11 @@
 // Pin or Unpin as the row's extra button (the row's third part, so the arrow
 // keys, the hover and a refocus after a reorder include it). A row opens the
 // app's panel. Words come from Rust (`view::all_apps`).
-import { Theme, TitleBar, ScrollArea, AppRow, GroupHeading, WrapLabel } from "../widgets.slint";
+import { Theme, TitleBar, ScrollArea, AppRow, GroupHeading, WrapLabel, CardFrame } from "../widgets.slint";
 import { Nav, View } from "../nav.slint";
 import { AllAppsModel } from "all-apps-model.slint";
+import { PanelModel } from "panel-model.slint";
+import { PanelCard } from "panel.slint";
 
 export component AllAppsView inherits VerticalLayout {
     TitleBar {
@@ -40,11 +42,15 @@ export component AllAppsView inherits VerticalLayout {
                     accessible-label: self.text;
                 }
             }
-            for item[i] in AllAppsModel.items: VerticalLayout {
+            for item[i] in AllAppsModel.items: entry := VerticalLayout {
+                property <bool> open: Nav.view == View.panel && Nav.id == item.row.id;
+                padding-bottom: self.open ? 4px : 0px;
                 if item.heading != "": GroupHeading {
                     text: item.heading;
                 }
-                AppRow {
+                r := AppRow {
+                    expandable: true;
+                    open: entry.open;
                     app-id: item.row.id;
                     index: i;
                     total: AllAppsModel.items.length;
@@ -53,11 +59,6 @@ export component AllAppsView inherits VerticalLayout {
                     tone: item.row.tone;
                     memory: item.row.memory;
                     sub: item.row.sub;
-                    spark-line: item.row.spark-line;
-                    spark-fill: item.row.spark-fill;
-                    // Pin or Unpin takes the sparkline's slot while the row
-                    // is hovered or has the focus (the owner, 2026-11-29).
-                    extra-on-hover: true;
                     level: item.row.level;
                     icon: item.row.icon;
                     tooltip: item.row.tooltip;
@@ -72,7 +73,11 @@ export component AllAppsView inherits VerticalLayout {
                     extra-tooltip: item.pin-tooltip;
                     extra-widest: AllAppsModel.pin-widest;
                     clicked => {
-                        Nav.go(View.panel, item.row.id);
+                        if entry.open {
+                            Nav.back();
+                        } else {
+                            Nav.go(View.panel, item.row.id);
+                        }
                     }
                     action-clicked => {
                         AllAppsModel.act(item.row.id, item.row.action-id);
@@ -80,6 +85,12 @@ export component AllAppsView inherits VerticalLayout {
                     extra-clicked => {
                         AllAppsModel.pin(item.row.id, !item.pinned);
                     }
+                }
+                // The app's card, under its row while it is open.
+                if entry.open && PanelModel.app-id == item.row.id: CardFrame {
+                    label: item.row.name;
+                    lead: r.height;
+                    PanelCard { }
                 }
             }
         }

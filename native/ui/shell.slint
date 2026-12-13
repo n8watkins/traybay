@@ -1,22 +1,29 @@
 // The window (kit, owned by the shell; views never edit it): one window
-// showing one view at a time, as Nav says, with the tooltip layer over it.
+// showing one page at a time, as Nav says, with the tooltip layer over it.
 // Rust (`window.rs`, `view::router`) sizes it to `content-height` up to the
-// height-limit setting (the view's scroll area then scrolls), places it,
+// height-limit setting (the page's scroll area then scrolls), places it,
 // applies the theme, Compact and the height limit on every fill and reveal,
 // and drops it 10 s after it hides.
 import { Theme, Product, TooltipLayer, RowFocusExpiry } from "widgets.slint";
 import { Nav, View } from "nav.slint";
 import { HubView } from "views/hub.slint";
 import { AllAppsView } from "views/all-apps.slint";
-import { PanelView } from "views/panel.slint";
-import { DetailsView } from "views/details.slint";
 import { SettingsView } from "views/settings.slint";
 import { AboutView } from "views/about.slint";
-import { HistoryView } from "views/history.slint";
 
 export component FlyoutWindow inherits Window {
-    // The height the view wants, in logical pixels.
-    out property <length> content-height: frame.preferred-height;
+    // The window's height, in logical pixels, before the height limit. One
+    // rule for every view (D60): the window is as tall as the hub with no
+    // card open, and at least `floor`; it keeps that height while a card
+    // opens in the list and on every other page, whose content scrolls
+    // inside it. Rust (`view::router`) holds the hub's height in `held`
+    // from the moment anything but the plain hub shows.
+    out property <length> content-height: max(root.floor, root.held > 0px ? root.held : frame.preferred-height);
+    // What the view that shows would take by itself.
+    out property <length> natural-height: frame.preferred-height;
+    in-out property <length> held;
+    // Room for the title bar, the tiles, a row and most of its card.
+    property <length> floor: Theme.compact ? 340px : 440px;
     // The view's top has the keyboard focus (tests read it).
     out property <bool> top-focused: top.has-focus;
 
@@ -30,8 +37,17 @@ export component FlyoutWindow inherits Window {
     // A new view puts the keyboard focus here, at its top, as today's window
     // focuses the flyout itself (`main.tsx`): a screen reader says the
     // view's title, and Tab goes on to the view's first control.
+    // A card that opens or closes on the page that shows is not a new view:
+    // the focus stays where it is (on the row or the tile that was
+    // pressed).
+    property <View> focused-page: View.hub;
+    property <bool> was-card;
     public function focus-top() {
-        top.focus();
+        if !(Nav.page == root.focused-page && (Nav.view != Nav.page || root.was-card)) {
+            top.focus();
+        }
+        root.focused-page = Nav.page;
+        root.was-card = Nav.view != Nav.page;
     }
 
     top := FocusScope {
@@ -52,13 +68,10 @@ export component FlyoutWindow inherits Window {
 
     frame := VerticalLayout {
         padding: Theme.contrast ? 1px : 0px;
-        if Nav.view == View.hub: HubView { }
-        if Nav.view == View.all-apps: AllAppsView { }
-        if Nav.view == View.panel: PanelView { }
-        if Nav.view == View.details: DetailsView { }
-        if Nav.view == View.settings: SettingsView { }
-        if Nav.view == View.about: AboutView { }
-        if Nav.view == View.history: HistoryView { }
+        if Nav.page == View.hub: HubView { }
+        if Nav.page == View.all-apps: AllAppsView { }
+        if Nav.page == View.settings: SettingsView { }
+        if Nav.page == View.about: AboutView { }
     }
 
     RowFocusExpiry { }

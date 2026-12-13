@@ -293,11 +293,7 @@ pub fn row_figures(app: &AppView) -> Option<Figures> {
     }
     Some(Figures {
         memory: memory(Some(measured + reported)),
-        sub: if reported > measured {
-            "in WSL".into()
-        } else {
-            cpu(app.cpu_percent)
-        },
+        sub: cpu(app.cpu_percent),
     })
 }
 

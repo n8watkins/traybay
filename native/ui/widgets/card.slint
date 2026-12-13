@@ -1,0 +1,116 @@
+// A detail card that opens in place (Pulse's card): under the row or the
+// tile that was clicked, joined to it (the same fill, square corners where
+// they meet, no gap), and the row inside it that unfolds the rest.
+import { Theme } from "../theme.slint";
+import { Glyph, GlyphName, Label, Pressable } from "base.slint";
+import { Reveal } from "scroll.slint";
+
+// The card. What opened it sits right above it with the card's fill and
+// square bottom corners; `lead` is that part's height when it scrolls with
+// the card (a row), so the list shows both when the card opens. A corner
+// stays round where nothing is joined above it (`round-top-left`,
+// `round-top-right`: a tile is half as wide as its card).
+export component CardFrame {
+    in property <string> label;
+    in property <length> lead;
+    in property <bool> round-top-left;
+    in property <bool> round-top-right;
+
+    accessible-role: groupbox;
+    accessible-label: root.label;
+    min-height: l.min-height;
+    preferred-height: l.preferred-height;
+
+    Rectangle {
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.card-line;
+        border-top-left-radius: root.round-top-left ? Theme.radius-card : 0px;
+        border-top-right-radius: root.round-top-right ? Theme.radius-card : 0px;
+        border-bottom-left-radius: Theme.radius-card;
+        border-bottom-right-radius: Theme.radius-card;
+    }
+
+    l := VerticalLayout {
+        padding-top: 2px;
+        padding-bottom: 6px;
+        @children
+    }
+
+    // Once it is laid out, it asks the list to show it.
+    Timer {
+        interval: 1ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            Reveal.top = root.absolute-position.y - root.lead;
+            Reveal.bottom = root.absolute-position.y + root.height;
+            Reveal.serial += 1;
+        }
+    }
+}
+
+// The row in a card that unfolds the rest of it ("More"), a button that
+// says whether it is open.
+export component MoreRow {
+    in property <string> text: "More";
+    in property <bool> open;
+    in property <string> hint;
+    in property <bool> demo-hover;
+    in property <bool> demo-focus;
+    callback clicked();
+
+    forward-focus: p;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-description: root.hint;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-default => {
+        root.clicked();
+    }
+    accessible-action-expand => {
+        root.clicked();
+    }
+    height: 30px;
+
+    p := Pressable {
+        x: 6px;
+        width: root.width - 12px;
+        height: 100%;
+        demo-hover: root.demo-hover;
+        demo-focus: root.demo-focus;
+        clicked => {
+            root.clicked();
+        }
+
+        Rectangle {
+            border-radius: Theme.radius-button;
+            background: p.pressed ? Theme.press : p.hovered ? Theme.hover : transparent;
+            border-width: Theme.contrast ? 1px : 0px;
+            border-color: Theme.contrast-border(true, p.hovered);
+        }
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 8px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Label {
+                    text: root.text;
+                    font-size: Theme.text-small;
+                    font-weight: Theme.weight-bold;
+                    color: Theme.contrast ? Theme.button-text : Theme.fg;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Glyph {
+                    name: root.open ? GlyphName.chevron-down : GlyphName.chevron;
+                    size: 10px;
+                    colorize: Theme.contrast ? Theme.button-text : Theme.muted;
+                }
+            }
+        }
+    }
+}

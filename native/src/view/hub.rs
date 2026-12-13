@@ -12,15 +12,14 @@
 use std::rc::Rc;
 
 use slint::{Model, ModelRc, SharedString, VecModel};
-use traybay_core::model::{HostSnapshot, TrayUsage};
+use traybay_core::model::{HostSnapshot, LevelName, TrayUsage};
 
 use super::format;
-use super::icons;
 use super::intent::{self, HostTarget, Intent};
 use super::list;
 use super::router::{Ctx, Models};
 use super::rows;
-use crate::ui::{AppMark, BarLink, GlyphName, HubProblem, Level, RowData, Tone};
+use crate::ui::{BarLink, GlyphName, HubProblem, RowData};
 
 /// The view's golden images (`router::Shot`): add a state here.
 #[cfg(debug_assertions)]
@@ -114,25 +113,24 @@ fn stage_sign_in_foreign(stage: &mut super::router::Stage) {
     stage.snapshot.settings.sign_in_foreign = true;
 }
 
-/// Traybay's own row id, so it stays in the arrow-key order.
-pub const TRAY_ID: &str = "traybay";
-
-/// What the sign-in box says when another program made the entry; `name`
-/// is the product's name as the shell shows it.
-fn sign_in_foreign(name: &str) -> String {
-    format!("Another program made the sign-in entry; {name} leaves it alone")
-}
-
 /// Shown while the hub has no app at all.
 const EMPTY: &str = "No apps yet. An app appears here once it installs its manifest.";
 
-/// Traybay's own row: "This app", its private memory and its window's, as
-/// today's `TrayRow`. `name` is the product's name as the shell shows it.
-pub fn tray_row(t: &TrayUsage, name: &str) -> RowData {
-    let memory = format::memory(Some(t.private_mb.unwrap_or(t.rss_mb)));
-    let sub = if t.window_mb > 0.0 {
+/// The tray app's own tile: its private memory as the figure ("13 MB"),
+/// the words in full for the tooltip and a screen reader ("Traybay itself,
+/// 13 MB, its window 88 MB"), and its last 15 minutes. `name` is the
+/// product's name as the shell shows it.
+pub struct OwnTile {
+    pub value: String,
+    pub label: String,
+    pub spark: format::Drawing,
+}
+
+pub fn own_tile(t: &TrayUsage, name: &str) -> OwnTile {
+    let value = format::memory(Some(t.private_mb.unwrap_or(t.rss_mb)));
+    let window = if t.window_mb > 0.0 {
         format!(
-            "window {}",
+            ", its window {}",
             format::memory(Some(t.window_private_mb.unwrap_or(t.window_mb)))
         )
     } else {
@@ -142,24 +140,48 @@ pub fn tray_row(t: &TrayUsage, name: &str) -> RowData {
         Some(h) if format::has_history(Some(&h.memory_mb)) => format::spark(&h.memory_mb),
         _ => format::Drawing::default(),
     };
-    let line = "This app";
-    RowData {
-        id: TRAY_ID.into(),
-        name: name.into(),
-        line: line.into(),
-        tone: Tone::Normal,
-        memory: memory.as_str().into(),
-        sub: sub.as_str().into(),
-        spark_line: spark.line.into(),
-        spark_fill: spark.fill.into(),
-        level: Level::Ok,
-        icon: AppMark {
-            image: icons::traybay(),
-            ..AppMark::default()
-        },
-        label: SharedString::from(rows::row_label(name, "", line, &memory, &sub)),
-        ..RowData::default()
+    OwnTile {
+        label: format!("{name} itself, {value}{window}"),
+        value,
+        spark,
     }
+}
+
+/// The last 15 minutes of all the apps together, for the tile "Memory, all
+/// apps": each step is the sum of the apps' memory at that step, the
+/// histories lined up at their newest end (an app that started later has
+/// fewer steps). The rows carry no sparkline of their own (D60): one app's
+/// last 15 minutes are in its card, with its CPU.
+pub fn summed_history(s: &HostSnapshot) -> Vec<f64> {
+    let histories: Vec<&[f64]> = s
+        .apps
+        .iter()
+        .filter_map(|a| a.history.as_ref())
+        .map(|h| h.memory_mb.as_slice())
+        .collect();
+    let steps = histories.iter().map(|h| h.len()).max().unwrap_or(0);
+    let mut sum = vec![0.0; steps];
+    for history in histories {
+        let offset = steps - history.len();
+        for (i, value) in history.iter().enumerate() {
+            sum[offset + i] += value;
+        }
+    }
+    sum
+}
+
+/// Whether a row of the main view already says what is wrong: an app there
+/// at the attention or problem level that the reason names, or a manifest
+/// problem (it has a row of its own). The line under the title bar is then
+/// left out; the pill still opens the reason.
+pub fn alert_carried(s: &HostSnapshot) -> bool {
+    let Some(reason) = s.reason.as_deref() else {
+        return false;
+    };
+    let named = format::main_view_apps(&s.apps).into_iter().any(|a| {
+        matches!(a.level, LevelName::Attention | LevelName::Problem) && reason.contains(&a.name)
+    });
+    named || s.problems.iter().any(|p| reason.contains(&p.message))
 }
 
 /// The main view's rows: the apps `format::main_view_apps` keeps, each as
@@ -241,8 +263,25 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     model.set_level_text(format::level_words(s.level).into());
     model.set_summary(format::title_summary(s.memory.n8_mb).into());
     model.set_summary_label(format::title_summary_label(s).into());
-    // The reason only: the summary stays in the title bar.
+    let all = summed_history(s);
+    let all_spark = if format::has_history(Some(&all)) {
+        format::spark(&all)
+    } else {
+        format::Drawing::default()
+    };
+    model.set_summary_spark_line(all_spark.line.into());
+    model.set_summary_spark_fill(all_spark.fill.into());
+    let own = own_tile(&s.tray, super::PRODUCT);
+    model.set_own(own.value.into());
+    model.set_own_label(own.label.into());
+    model.set_own_spark_line(own.spark.line.into());
+    model.set_own_spark_fill(own.spark.fill.into());
     model.set_alert(s.reason.as_deref().unwrap_or_default().into());
+    model.set_alert_carried(alert_carried(s));
+    if s.reason.is_none() || ctx.arrived {
+        // Nothing is wrong any more, or the hub shows anew: no layer.
+        model.set_layer_open(false);
+    }
 
     match format::update_line(&s.update) {
         Some(line) => {
@@ -277,18 +316,6 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     );
     let none_at_all = s.more.is_none() && format::main_view_apps(&s.apps).is_empty();
     model.set_empty(if none_at_all { EMPTY } else { "" }.into());
-    let name = super::PRODUCT;
-    model.set_tray(tray_row(&s.tray, name));
-
-    let settings = &s.settings;
-    model.set_sign_in_text("Start at sign-in".into());
-    model.set_sign_in_checked(settings.launch_at_sign_in);
-    model.set_sign_in_enabled(!(settings.sign_in_foreign || settings.error.is_some()));
-    model.set_sign_in_tooltip(if settings.sign_in_foreign {
-        sign_in_foreign(name).into()
-    } else {
-        SharedString::default()
-    });
 }
 
 pub fn wire(ui: &dyn Models) {
@@ -303,7 +330,6 @@ pub fn wire(ui: &dyn Models) {
     model.set_links(ModelRc::from(Rc::new(VecModel::from(links()))));
     model.on_update_secondary_clicked(|| intent::send(Intent::OpenHost(HostTarget::ReleasePage)));
     model.on_update_primary_clicked(|| intent::send(Intent::InstallUpdate));
-    model.on_toggle_sign_in(|| intent::send(Intent::ToggleSignIn));
     model.on_open_log(|| intent::send(Intent::OpenHost(HostTarget::Log)));
 }
 

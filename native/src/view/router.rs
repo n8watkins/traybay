@@ -34,11 +34,27 @@ pub trait Models {
     fn theme(&self) -> Theme<'_>;
     fn nav(&self) -> Nav<'_>;
     fn product(&self) -> Product<'_>;
+    /// The height the view that shows would take by itself, in logical
+    /// pixels; `None` where there is no window to size (the gallery).
+    fn natural_height(&self) -> Option<f32> {
+        None
+    }
+    /// Holds the window at `height` (the hub's, while a card or another
+    /// page shows); 0 lets the hub size it again.
+    fn hold_height(&self, _height: f32) {}
+    /// The height the window is held at, 0 when it is not.
+    fn held_height(&self) -> f32 {
+        0.0
+    }
 }
 
 macro_rules! models {
     ($t:ty) => {
+        models!($t, {});
+    };
+    ($t:ty, { $($more:tt)* }) => {
         impl Models for $t {
+            $($more)*
             fn hub(&self) -> HubModel<'_> {
                 self.global()
             }
@@ -78,7 +94,17 @@ macro_rules! models {
         }
     };
 }
-models!(FlyoutWindow);
+models!(FlyoutWindow, {
+    fn natural_height(&self) -> Option<f32> {
+        Some(self.get_natural_height())
+    }
+    fn hold_height(&self, height: f32) {
+        self.set_held(height);
+    }
+    fn held_height(&self) -> f32 {
+        self.get_held()
+    }
+});
 #[cfg(debug_assertions)]
 models!(Gallery);
 
@@ -151,6 +177,11 @@ pub struct Stage<'a> {
     pub confirms: &'a mut Confirms,
 }
 
+/// The views that are cards, opened in place on a page (`Router::page`).
+pub fn is_card(view: View) -> bool {
+    matches!(view, View::Panel | View::Details | View::History)
+}
+
 /// What Escape does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Escape {
@@ -211,7 +242,13 @@ impl Router {
         if view == self.view && app == self.app {
             return false;
         }
-        self.back.push((self.view, self.app.take()));
+        // One card at a time: another card takes the place of the one that
+        // shows, so Back and Escape close it and never walk through cards.
+        if is_card(self.view) && is_card(view) {
+            self.app = None;
+        } else {
+            self.back.push((self.view, self.app.take()));
+        }
         if view == View::Hub {
             self.back.clear();
         }
@@ -280,6 +317,34 @@ impl Router {
         true
     }
 
+    /// The page that shows: the view, or for a card the page it is on. An
+    /// app's card is in All apps when it was opened there or the app is not
+    /// in the main view, else in the hub; the tiles' cards are the hub's.
+    pub fn page(&self, snapshot: &HostSnapshot) -> View {
+        match self.view {
+            View::Panel => {
+                let from_all_apps = self
+                    .back
+                    .iter()
+                    .rev()
+                    .find(|(view, _)| !is_card(*view))
+                    .is_some_and(|(view, _)| *view == View::AllApps);
+                let in_main_view = self.app.as_deref().is_some_and(|id| {
+                    super::format::main_view_apps(&snapshot.apps)
+                        .iter()
+                        .any(|a| a.id == id)
+                });
+                if from_all_apps || !in_main_view {
+                    View::AllApps
+                } else {
+                    View::Hub
+                }
+            }
+            View::Details | View::History => View::Hub,
+            page => page,
+        }
+    }
+
     /// Whether the view that shows arrives with this fill (`Ctx::arrived`):
     /// it is not the one the last fill filled, or the window opened since.
     fn arrives(&mut self) -> bool {
@@ -314,9 +379,40 @@ impl Router {
     /// new view's top.
     pub fn fill(&mut self, ui: &dyn Models, snapshot: &HostSnapshot) -> bool {
         let fell_back = self.forget_gone(snapshot);
+        let page = self.page(snapshot);
+        let plain_hub = self.view == View::Hub;
+        // One height for the window (D60): the hub's with no card open. It
+        // is held from the moment anything else shows, and the hub sizes
+        // the window again when it shows plain.
+        if plain_hub {
+            ui.hold_height(0.0);
+        } else if ui.held_height() <= 0.0 {
+            if self.shown.as_ref().map(|(view, _)| *view) != Some(View::Hub) {
+                // Nothing to measure yet (a new window that opens on a card
+                // or a page): the plain hub first.
+                ui.nav().set_page(View::Hub);
+                ui.nav().set_view(View::Hub);
+                self.fill_page(View::Hub, ui, snapshot, false);
+            }
+            if let Some(height) = ui.natural_height() {
+                ui.hold_height(height);
+            }
+        }
+        ui.nav().set_page(page);
         ui.nav().set_view(self.view);
+        ui.nav().set_id(self.app.as_deref().unwrap_or_default().into());
         ui.nav().set_title(self.title(snapshot).into());
         let arrived = self.arrives();
+        if page != self.view {
+            // A card: the page it is on is filled too.
+            self.fill_page(page, ui, snapshot, arrived);
+        }
+        self.fill_page(self.view, ui, snapshot, arrived);
+        fell_back
+    }
+
+    /// Fills `view`'s model from the snapshot.
+    fn fill_page(&mut self, view: View, ui: &dyn Models, snapshot: &HostSnapshot, arrived: bool) {
         let app = self.app.clone();
         let live;
         let warnings: &[WarningView] = match &self.warnings {
@@ -335,8 +431,7 @@ impl Router {
             arrived,
             warnings,
         };
-        fill_view(self.view, ui, &mut ctx);
-        fell_back
+        fill_view(view, ui, &mut ctx);
     }
 }
 

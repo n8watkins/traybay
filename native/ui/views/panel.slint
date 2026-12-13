@@ -1,231 +1,274 @@
-// One app's panel (`Panel.tsx` with `PanelHead`): its state, components,
-// the last 15 minutes, its processes, what it lets you open, and its
-// settings. Lane: app panel; owns this file, `panel-model.slint` and
-// `src/view/panel.rs`.
+// One app's card (`Panel.tsx`), which opens under the app's row: first
+// what answers "how is it and what can I do" (its figures large, what it is
+// doing, Stop, Start and Restart with their words, the last 15 minutes and
+// its components), then, behind the More row, the rest (the app's own
+// actions, its processes, what it lets you open, and its settings). Lane:
+// app panel; owns this file, `panel-model.slint` and `src/view/panel.rs`.
 import {
-    Theme, TitleBar, ScrollArea, Section, SectionHeading, Say, SayLine, ActionsRow,
-    SmallButton, ComponentRow, Chart, ChartLegend, HeadLink, Table, OpenLinks,
-    ToggleRow, Level, Product, Label
+    Theme, Section, SectionHeading, SayLine, ActionsRow, ActionButton, QuietLink, MoreRow,
+    SmallButton, ComponentRow, Chart, ChartLegend, Table, OpenLinks,
+    ToggleRow, Tone, Product, Label, WrapLabel
 } from "../widgets.slint";
 import { Nav, View } from "../nav.slint";
 import { PanelModel } from "panel-model.slint";
 
-export component PanelView inherits VerticalLayout {
-    TitleBar {
-        title: PanelModel.name;
-        back: true;
-        show-icon: true;
-        icon: PanelModel.icon;
-        icon-level: PanelModel.level;
-        show-pill: true;
-        level: PanelModel.level;
-        level-text: PanelModel.words;
-        actions: PanelModel.actions;
-        back-clicked => {
-            Nav.back();
+export component PanelCard inherits VerticalLayout {
+    // The figures and the state, with the app's main actions beside them.
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 8px;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            // The figures ("644 MB · 12% CPU") while the app runs. Long
+            // ones wrap; they are never cut.
+            for line in PanelModel.lines: VerticalLayout {
+                if line.id == "figures": WrapLabel {
+                    text: line.text;
+                    font-size: 16px;
+                    font-weight: Theme.weight-heavy;
+                    line-height: 1.3;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
+                }
+            }
+            for line in PanelModel.lines: VerticalLayout {
+                if line.id == "line": WrapLabel {
+                    text: line.text;
+                    font-size: Theme.text-link;
+                    color: line.tone == Tone.normal ? Theme.fg : Theme.tone-color(line.tone);
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
+                }
+            }
         }
-        action-clicked(id) => {
-            PanelModel.action(PanelModel.app-id, id, "");
-        }
-        close-clicked => {
-            Nav.close();
+        // Stop or Start, and Restart.
+        HorizontalLayout {
+            spacing: 6px;
+            horizontal-stretch: 0;
+            for action in PanelModel.actions: VerticalLayout {
+                alignment: start;
+                ActionButton {
+                    glyph: action.glyph;
+                    text: action.text;
+                    label: action.label;
+                    tooltip: action.tooltip;
+                    enabled: action.enabled;
+                    armed: action.armed;
+                    compact: false;
+                    clicked => {
+                        PanelModel.action(PanelModel.app-id, action.id, "");
+                    }
+                }
+            }
         }
     }
-    ScrollArea {
-        // `.flyout-inner`: sections 6 px apart with 10 px at the sides, the
-        // version line after them, 6 px at the bottom.
-        VerticalLayout {
-            padding-left: Theme.gutter;
-            padding-right: Theme.gutter;
-            padding-top: Theme.section-gap;
-            padding-bottom: Theme.section-gap;
-            spacing: Theme.section-gap;
 
-            Section {
-                label: "State";
-                SectionHeading {
-                    text: "State";
-                }
-                Say {
-                    for line in PanelModel.lines: SayLine {
-                        text: line.text;
-                        tone: line.tone;
-                    }
-                }
-                if PanelModel.buttons.length > 0: ActionsRow {
-                    for button in PanelModel.buttons: SmallButton {
-                        text: button.text;
-                        label: button.label;
-                        tooltip: button.tooltip;
-                        enabled: button.enabled;
-                        armed: button.armed;
-                        clicked => {
-                            PanelModel.action(PanelModel.app-id, button.id, "");
-                        }
-                    }
+    // What else the app says (its detail, description and notes).
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        for line in PanelModel.lines: VerticalLayout {
+            if line.id != "figures" && line.id != "line": VerticalLayout {
+                padding-bottom: 5px;
+                SayLine {
+                    text: line.text;
+                    tone: line.tone;
                 }
             }
+        }
+    }
 
-            if PanelModel.components.length > 0: Section {
-                label: "Components";
-                SectionHeading {
-                    text: "Components";
-                }
-                for component[i] in PanelModel.components: ComponentRow {
-                    first: i == 0;
-                    name: component.name;
-                    line: component.line;
-                    tone: component.tone;
-                    memory: component.memory;
-                    for button in component.buttons: SmallButton {
-                        text: button.text;
-                        label: button.label;
-                        tooltip: button.tooltip;
-                        enabled: button.enabled;
-                        armed: button.armed;
-                        clicked => {
-                            PanelModel.action(PanelModel.app-id, button.id, component.id);
-                        }
-                    }
+    // The last 15 minutes, and the way to the longer history.
+    if PanelModel.has-history: VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 2px;
+        Chart {
+            memory-line: PanelModel.memory-line;
+            memory-fill: PanelModel.memory-fill;
+            cpu-line: PanelModel.cpu-line;
+            label: PanelModel.chart-label;
+        }
+        HorizontalLayout {
+            ChartLegend {
+                horizontal-stretch: 1;
+                memory: PanelModel.legend-memory;
+                cpu: PanelModel.legend-cpu;
+            }
+        }
+    }
+    if PanelModel.has-history: HorizontalLayout {
+        padding-left: 5px;
+        alignment: start;
+        QuietLink {
+            text: "24 hours and 7 days";
+            label: "History for 24 hours and 7 days";
+            hint: "Opens this app's resource history";
+            clicked => {
+                Nav.go(View.history, PanelModel.app-id);
+            }
+        }
+    }
+
+    if PanelModel.components.length > 0: Section {
+        label: "Components";
+        SectionHeading {
+            text: "Components";
+        }
+        for component[i] in PanelModel.components: ComponentRow {
+            first: i == 0;
+            name: component.name;
+            line: component.line;
+            tone: component.tone;
+            memory: component.memory;
+            for button in component.buttons: SmallButton {
+                text: button.text;
+                label: button.label;
+                tooltip: button.tooltip;
+                enabled: button.enabled;
+                armed: button.armed;
+                clicked => {
+                    PanelModel.action(PanelModel.app-id, button.id, component.id);
                 }
             }
+        }
+    }
 
-            if PanelModel.has-history: Section {
-                label: "Last 15 minutes";
-                SectionHeading {
-                    text: "Last 15 minutes";
-                    has-links: true;
-                    HeadLink {
-                        text: "24 hours, 7 days";
-                        clicked => {
-                            Nav.go(View.history, PanelModel.app-id);
-                        }
-                    }
-                }
-                VerticalLayout {
-                    padding-left: 12px;
-                    padding-right: 12px;
-                    padding-top: 4px;
-                    padding-bottom: 10px;
-                    Chart {
-                        memory-line: PanelModel.memory-line;
-                        memory-fill: PanelModel.memory-fill;
-                        cpu-line: PanelModel.cpu-line;
-                        label: PanelModel.chart-label;
-                    }
-                    ChartLegend {
-                        memory: PanelModel.legend-memory;
-                        cpu: PanelModel.legend-cpu;
-                    }
+    MoreRow {
+        open: PanelModel.more-open;
+        hint: "The app's own actions, its processes, what it opens and its settings";
+        clicked => {
+            PanelModel.more-open = !PanelModel.more-open;
+        }
+    }
+
+    if PanelModel.more-open: VerticalLayout {
+        if PanelModel.buttons.length > 0: ActionsRow {
+            for button in PanelModel.buttons: SmallButton {
+                text: button.text;
+                label: button.label;
+                tooltip: button.tooltip;
+                enabled: button.enabled;
+                armed: button.armed;
+                clicked => {
+                    PanelModel.action(PanelModel.app-id, button.id, "");
                 }
             }
+        }
 
-            if PanelModel.processes.length > 0: Section {
+        if PanelModel.processes.length > 0: Section {
+            label: "Processes";
+            SectionHeading {
+                text: "Processes";
+            }
+            Table {
                 label: "Processes";
-                SectionHeading {
-                    text: "Processes";
-                }
-                Table {
-                    label: "Processes";
-                    columns: [
-                        { title: "Process", numeric: false },
-                        { title: "Memory", numeric: true },
-                        { title: "Private", numeric: true },
-                        { title: "CPU", numeric: true },
-                        { title: "", numeric: false },
-                    ];
-                    rows: PanelModel.processes;
+                columns: [
+                    { title: "Process", numeric: false },
+                    { title: "Memory", numeric: true },
+                    { title: "Private", numeric: true },
+                    { title: "CPU", numeric: true },
+                    { title: "", numeric: false },
+                ];
+                rows: PanelModel.processes;
+            }
+        }
+
+        if PanelModel.opens.length > 0: Section {
+            label: "Open";
+            OpenLinks {
+                items: PanelModel.opens;
+                open(key) => {
+                    PanelModel.open(PanelModel.app-id, key);
                 }
             }
+        }
 
-            if PanelModel.opens.length > 0: Section {
-                label: "Open";
-                OpenLinks {
-                    items: PanelModel.opens;
-                    open(key) => {
-                        PanelModel.open(PanelModel.app-id, key);
-                    }
+        Section {
+            label: "In " + Product.name;
+            SectionHeading {
+                text: "In " + Product.name;
+            }
+            ToggleRow {
+                first: true;
+                text: "Start with " + Product.name;
+                hint: "When " + Product.name + " starts, or when the app is installed";
+                checked: PanelModel.auto-start;
+                toggled => {
+                    PanelModel.setting(PanelModel.app-id, "autoStart", !PanelModel.auto-start);
                 }
             }
-
-            Section {
-                label: "In " + Product.name;
-                SectionHeading {
-                    text: "In " + Product.name;
+            ToggleRow {
+                text: "Show in " + Product.name;
+                hint: "Off: the app uses its own tray icon";
+                checked: PanelModel.hosted;
+                toggled => {
+                    PanelModel.setting(PanelModel.app-id, "hosted", !PanelModel.hosted);
                 }
-                ToggleRow {
-                    first: true;
-                    text: "Start with " + Product.name;
-                    hint: "When " + Product.name + " starts, or when the app is installed";
-                    checked: PanelModel.auto-start;
-                    toggled => {
-                        PanelModel.setting(PanelModel.app-id, "autoStart", !PanelModel.auto-start);
-                    }
+            }
+            // The same switch as All apps' Pin and Unpin (D43).
+            ToggleRow {
+                text: "Pinned";
+                hint: "In the main view. Off: it leaves the main view; the app keeps running.";
+                checked: PanelModel.pinned;
+                toggled => {
+                    PanelModel.setting(PanelModel.app-id, "pinned", !PanelModel.pinned);
                 }
-                ToggleRow {
-                    text: "Show in " + Product.name;
-                    hint: "Off: the app uses its own tray icon";
-                    checked: PanelModel.hosted;
-                    toggled => {
-                        PanelModel.setting(PanelModel.app-id, "hosted", !PanelModel.hosted);
-                    }
+            }
+            ToggleRow {
+                text: "Turned on";
+                hint: "Off: " + Product.name + " never starts it";
+                checked: PanelModel.enabled;
+                toggled => {
+                    PanelModel.setting(PanelModel.app-id, "enabled", !PanelModel.enabled);
                 }
-                // The same switch as All apps' Pin and Unpin (D43).
-                ToggleRow {
-                    text: "Pinned";
-                    hint: "In the main view. Off: it leaves the main view; the app keeps running.";
-                    checked: PanelModel.pinned;
-                    toggled => {
-                        PanelModel.setting(PanelModel.app-id, "pinned", !PanelModel.pinned);
-                    }
+            }
+            // The user's memory warning (D38): off by default; on, the
+            // values to choose from, the app's suggestion marked.
+            ToggleRow {
+                text: "Memory warning";
+                hint: PanelModel.memory-hint;
+                checked: PanelModel.memory-warning;
+                toggled => {
+                    PanelModel.set-memory-warning(PanelModel.app-id, PanelModel.memory-warning ? 0 : PanelModel.memory-default);
                 }
-                ToggleRow {
-                    text: "Turned on";
-                    hint: "Off: " + Product.name + " never starts it";
-                    checked: PanelModel.enabled;
-                    toggled => {
-                        PanelModel.setting(PanelModel.app-id, "enabled", !PanelModel.enabled);
-                    }
-                }
-                // The user's memory warning (D38): off by default; on, the
-                // values to choose from, the app's suggestion marked.
-                ToggleRow {
-                    text: "Memory warning";
-                    hint: PanelModel.memory-hint;
-                    checked: PanelModel.memory-warning;
-                    toggled => {
-                        PanelModel.set-memory-warning(PanelModel.app-id, PanelModel.memory-warning ? 0 : PanelModel.memory-default);
-                    }
-                }
-                if PanelModel.memory-warning: ActionsRow {
-                    top-padding: 0px;
-                    // A button, and under it "suggested" when one is.
-                    item-height: Theme.button-height + (PanelModel.memory-noted ? Theme.text-tag * Theme.line-height-fig : 0px);
-                    for choice in PanelModel.memory-choices: VerticalLayout {
-                        alignment: start;
-                        SmallButton {
-                            text: choice.text;
-                            label: choice.label;
-                            tooltip: choice.note == "" ? "" : "Suggested by the app";
-                            checkable: true;
-                            checked: choice.checked;
-                            clicked => {
-                                PanelModel.set-memory-warning(PanelModel.app-id, choice.mb);
-                            }
-                        }
-                        if PanelModel.memory-noted: Label {
-                            text: choice.note;
-                            font-size: Theme.text-tag;
-                            color: Theme.muted;
-                            horizontal-alignment: center;
-                            line-height: Theme.line-height-fig;
+            }
+            if PanelModel.memory-warning: ActionsRow {
+                top-padding: 0px;
+                // A button, and under it "suggested" when one is.
+                item-height: Theme.button-height + (PanelModel.memory-noted ? Theme.text-tag * Theme.line-height-fig : 0px);
+                for choice in PanelModel.memory-choices: VerticalLayout {
+                    alignment: start;
+                    SmallButton {
+                        text: choice.text;
+                        label: choice.label;
+                        tooltip: choice.note == "" ? "" : "Suggested by the app";
+                        checkable: true;
+                        checked: choice.checked;
+                        clicked => {
+                            PanelModel.set-memory-warning(PanelModel.app-id, choice.mb);
                         }
                     }
+                    if PanelModel.memory-noted: Label {
+                        text: choice.note;
+                        font-size: Theme.text-tag;
+                        color: Theme.muted;
+                        horizontal-alignment: center;
+                        line-height: Theme.line-height-fig;
+                    }
                 }
             }
+        }
 
-            // `<p class="say" style="margin: 4px 10px 0; padding: 0">`: it
-            // sits at the section's left edge.
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 4px;
             SayLine {
                 text: PanelModel.version-line;
             }

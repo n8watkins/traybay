@@ -279,15 +279,15 @@ pub fn bar_actions(app: &AppView, confirms: &Confirms, now: Instant) -> Vec<BarA
         .map(|action| {
             let armed = confirms.is_armed(&confirm::key(&app.id, &action.id, None), now);
             let ui = action_ui(app, action, None, None, armed);
-            let (glyph, size) = match action.kind {
-                ActionKindView::Stop => (GlyphName::Stop, 13.0),
-                ActionKindView::Restart => (GlyphName::Restart, 14.0),
-                _ => (GlyphName::Play, 14.0),
+            let (glyph, text) = match action.kind {
+                ActionKindView::Stop => (GlyphName::Stop, "Stop"),
+                ActionKindView::Restart => (GlyphName::Restart, "Restart"),
+                _ => (GlyphName::Play, "Start"),
             };
             BarAction {
                 id: action.id.as_str().into(),
                 glyph,
-                glyph_size: size,
+                text: text.into(),
                 label: ui.label.into(),
                 tooltip: ui.tooltip.into(),
                 enabled: ui.enabled,
@@ -541,6 +541,11 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
         m.set_opens(ModelRc::default());
         m.set_lines(ModelRc::default());
         m.set_memory_choices(ModelRc::default());
+        // Another app's card opens with its More row closed.
+        m.set_more_open(false);
+    }
+    if ctx.arrived {
+        m.set_more_open(false);
     }
     m.set_app_id(app.id.as_str().into());
     m.set_name(app.name.as_str().into());

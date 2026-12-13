@@ -15,7 +15,29 @@
 import { Theme } from "../theme.slint";
 import { FocusProbe } from "base.slint";
 
+// A request to the view's ScrollArea to show a part of its content: its top
+// and bottom edges in the window, and a count that goes up with each
+// request. A card that opens in place asks (`CardFrame`).
+export global Reveal {
+    in-out property <length> top;
+    in-out property <length> bottom;
+    in-out property <int> serial;
+}
+
 export component ScrollArea {
+    // A part asked to be shown: the least scrolling that shows all of it,
+    // or its top at the top when it is taller than the visible part.
+    property <int> reveal: Reveal.serial;
+    changed reveal => {
+        let now = -fl.content-y;
+        let top = Reveal.top - fl.absolute-position.y + now;
+        let bottom = Reveal.bottom - fl.absolute-position.y + now;
+        let wanted = bottom - top >= root.height || top < now ? top
+            : bottom > now + root.height ? bottom - root.height
+            : now;
+        fl.content-y = -max(0px, min(root.maximum, wanted));
+    }
+
     // The height the children want; the window is sized from it.
     out property <length> content-height: inner.preferred-height;
     // How far it is scrolled, from 0 down.
