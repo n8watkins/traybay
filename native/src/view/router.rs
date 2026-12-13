@@ -5,10 +5,9 @@
 //! the window calls once when it is created.
 #![forbid(unsafe_code)]
 
-use std::time::Instant;
-
 use traybay_core::model::{HostSnapshot, WarningView};
 
+use super::Instant;
 use super::confirm::Confirms;
 use super::icons::Icons;
 use super::{about, all_apps, details, history, hub, panel, settings};

@@ -1,0 +1,20 @@
+# Spike: the part of traybay-core the window's code uses, for wasm32.
+# traybay-core itself does not build there (ureq's TLS needs a C compiler for
+# wasm, and it links traybay-platform's process code), so this crate
+# compiles the same files by path and stands in for the few lines it cannot
+# take (src/lib.rs says which). The full job splits traybay-core instead.
+[package]
+name = "traybay-web-core"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+traybay-contract = { path = "../../../crates/traybay-contract" }
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tracing = "0.1.44"
+ts-rs = "12.0.1"
+semver = "1.0.28"

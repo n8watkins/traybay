@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traybay web demo (spike)</title>
+<style>
+  html, body { margin: 0; background: #e9ecef; font: 14px system-ui, sans-serif; }
+  body.dark { background: #0d1117; color: #e6edf3; }
+  /* The window at its real logical width (380 px); the Rust side sets the
+     canvas height to what the view asks, up to the height limit, as the
+     Windows shell sizes its window. On a narrow screen the frame scales
+     down with CSS. */
+  #frame { width: 380px; margin: 16px auto; transform-origin: top center; }
+  #canvas { display: block; outline: none; border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.18); }
+  /* Slint hands winit the window's layout limits, and the shell's window has
+     none it can state (its size comes from the view's preferred height, set
+     from Rust as the Windows shell does), so winit writes a 1 px maximum
+     into the canvas's inline style. On Windows that limit only binds when a
+     person drags the frame; in the page it collapses the canvas. */
+  #canvas { min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; }
+  #looks { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
+  #looks button { font: inherit; padding: 4px 10px; }
+</style>
+</head>
+<body>
+<div id="looks">
+  <button data-look="light">Light</button>
+  <button data-look="dark">Dark</button>
+  <button data-look="contrast">High contrast</button>
+</div>
+<div id="frame"><canvas id="canvas" width="380" height="400"></canvas></div>
+<script type="module">
+  import init, * as traybay from "./pkg/traybay_web_demo.js";
+  const t0 = performance.now();
+  window.traybayReady = (async () => {
+    try {
+      await init();
+    } catch (e) {
+      // winit on the web leaves its event loop with an exception on purpose.
+      if (!String(e).includes("Using exceptions for control flow")) throw e;
+    }
+    window.traybay = traybay;
+    const pick = (look) => {
+      traybay.set_look(look);
+      document.body.classList.toggle("dark", look !== "light");
+    };
+    for (const b of document.querySelectorAll("#looks button")) {
+      b.addEventListener("click", () => pick(b.dataset.look));
+    }
+    pick(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    // Escape goes back, as in the window (the Windows shell hears it from
+    // winit; here the page does).
+    addEventListener("keydown", (e) => { if (e.key === "Escape") traybay.back(); });
+    const frame = document.getElementById("frame");
+    const fit = () => {
+      const s = Math.min(1, (window.innerWidth - 16) / 380);
+      frame.style.transform = s < 1 ? `scale(${s})` : "";
+    };
+    fit();
+    addEventListener("resize", fit);
+    window.traybayInitMs = performance.now() - t0;
+  })();
+</script>
+</body>
+</html>

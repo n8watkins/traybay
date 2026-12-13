@@ -85,7 +85,7 @@ fn stage_armed(stage: &mut super::router::Stage) {
     stage.confirms.press(
         super::confirm::key("voicedock", "stop", None),
         true,
-        std::time::Instant::now(),
+        super::Instant::now(),
     );
 }
 

@@ -203,6 +203,14 @@ fn load(path: &Path) -> Image {
 }
 
 fn read_icon(path: &Path) -> Result<Image, &'static str> {
+    // The web demo (`native-web-demo/`) has no files: its sample apps'
+    // icons are compiled in.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let bytes = crate::sample::icon(path).ok_or("the demo has no such icon")?;
+        return Image::load_from_svg_data(bytes).map_err(|_| "the SVG cannot be read");
+    }
+    #[allow(unreachable_code)]
     let ext = path
         .extension()
         .and_then(|e| e.to_str())

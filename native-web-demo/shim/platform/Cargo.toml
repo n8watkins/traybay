@@ -1,0 +1,11 @@
+# Spike: the two traybay-platform files the window's code reads (the clock
+# format and High Contrast), for wasm32, where the crate itself does not
+# build (its process code knows only Windows and Unix).
+[package]
+name = "traybay-web-platform"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]

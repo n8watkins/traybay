@@ -4,11 +4,10 @@
 //! its list was reordered.
 #![forbid(unsafe_code)]
 
-use std::time::Instant;
-
 use slint::{Model, SharedString};
 use traybay_core::model::{ActionKindView, AppView, LevelName};
 
+use super::Instant;
 use super::action::action_ui;
 use super::confirm::{self, Confirms};
 use super::format::{self, Tone};

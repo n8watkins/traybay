@@ -6,11 +6,11 @@
 #![forbid(unsafe_code)]
 
 use std::rc::Rc;
-use std::time::Instant;
 
 use slint::{Model, ModelRc, VecModel};
 use traybay_core::model::{ActionKindView, ActionView, AppView, LevelName};
 
+use super::Instant;
 use super::action::action_ui;
 use super::confirm::{self, Confirms};
 use super::format::{self, Tone};

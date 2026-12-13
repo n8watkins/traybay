@@ -19,6 +19,14 @@
 /// tray ("Your PowerShell Traybay ...") are not the product and keep theirs.
 pub const PRODUCT: &str = "Traybay";
 
+/// The views' clock: std's in the app. The web demo (`native-web-demo/`)
+/// compiles these modules for wasm32, where `std::time::Instant::now`
+/// panics, so there it is the browser's (`web_time`, the demo's dependency).
+#[cfg(not(target_arch = "wasm32"))]
+pub use std::time::Instant;
+#[cfg(target_arch = "wasm32")]
+pub use web_time::Instant;
+
 // The kit is written ahead of the views that use it: until each view lane
 // lands, parts of it have no caller outside the tests.
 #[allow(dead_code, reason = "the kit for the view lanes")]
