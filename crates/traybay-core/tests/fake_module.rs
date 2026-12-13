@@ -60,19 +60,85 @@ struct Tray {
     host: Option<HostHandle>,
     latest: Arc<Mutex<Option<Arc<HostSnapshot>>>>,
     notices: Arc<Mutex<Vec<String>>>,
+    /// A sign-in entry of the test's own, when the test follows it.
+    sign_in: Option<SignIn>,
+}
+
+/// A start-at-sign-in entry in a place of the test's own: a folder elsewhere,
+/// a registry key under HKCU on Windows; never the user's real entry.
+struct SignIn {
+    location: traybay_platform::autostart::Location,
+    command: String,
+    _dir: Option<TempDir>,
+}
+
+impl SignIn {
+    fn new(name: &str) -> SignIn {
+        use traybay_platform::autostart::Location;
+        let command = traybay_platform::autostart::command_for(
+            Path::new("/apps/Traybay/traybay.exe"),
+            &["--autostart"],
+        );
+        #[cfg(windows)]
+        let (location, dir) = (
+            Location::RegistryKey(format!(
+                "Software\\TraybayTests\\Run{}{name}",
+                std::process::id()
+            )),
+            None,
+        );
+        #[cfg(not(windows))]
+        let (location, dir) = {
+            let _ = name;
+            let dir = tempfile::tempdir().unwrap();
+            (Location::Folder(dir.path().to_path_buf()), Some(dir))
+        };
+        SignIn {
+            location,
+            command,
+            _dir: dir,
+        }
+    }
+
+    fn state(&self) -> traybay_platform::autostart::Autostart {
+        traybay_platform::autostart::state(&self.location, &self.command).unwrap()
+    }
+}
+
+impl Drop for SignIn {
+    fn drop(&mut self) {
+        let _ = traybay_platform::autostart::disable(&self.location, &self.command);
+        #[cfg(windows)]
+        if let traybay_platform::autostart::Location::RegistryKey(path) = &self.location {
+            let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+            let _ = hkcu.delete_subkey_all(path);
+            // The shared parent; fails harmlessly while another test uses it.
+            let _ = hkcu.delete_subkey("Software\\TraybayTests");
+        }
+    }
 }
 
 impl Tray {
     fn start() -> Tray {
+        Tray::with(None, None)
+    }
+
+    /// A tray whose settings file holds `settings` (when given) before the
+    /// host starts, following the sign-in entry `sign_in` (when given).
+    fn with(settings: Option<&str>, sign_in: Option<SignIn>) -> Tray {
         let dir = tempfile::tempdir().unwrap();
         let folders = Folders::under(dir.path());
         std::fs::create_dir_all(&folders.modules).unwrap();
+        if let Some(settings) = settings {
+            std::fs::write(&folders.settings_file, settings).unwrap();
+        }
         let mut tray = Tray {
             _dir: dir,
             folders,
             host: None,
             latest: Arc::new(Mutex::new(None)),
             notices: Arc::new(Mutex::new(Vec::new())),
+            sign_in,
         };
         tray.start_host();
         tray
@@ -80,6 +146,10 @@ impl Tray {
 
     fn start_host(&mut self) {
         let mut options = Options::new(self.folders.clone());
+        if let Some(sign_in) = &self.sign_in {
+            options.autostart_command = Some(sign_in.command.clone());
+            options.autostart_location = sign_in.location.clone();
+        }
         options.tick = Duration::from_millis(200);
         options.sample_open = Duration::from_millis(500);
         options.sample_closed = Duration::from_millis(500);
@@ -1057,19 +1127,7 @@ fn one_host_at_a_time() {
 
 /// Starts a tray whose settings are written first.
 fn tray_with_settings(settings: serde_json::Value) -> Tray {
-    let dir = tempfile::tempdir().unwrap();
-    let folders = Folders::under(dir.path());
-    std::fs::create_dir_all(&folders.modules).unwrap();
-    std::fs::write(&folders.settings_file, settings.to_string()).unwrap();
-    let mut tray = Tray {
-        _dir: dir,
-        folders,
-        host: None,
-        latest: Arc::new(Mutex::new(None)),
-        notices: Arc::new(Mutex::new(Vec::new())),
-    };
-    tray.start_host();
-    tray
+    Tray::with(Some(&settings.to_string()), None)
 }
 
 /// A 0.6.0 settings file with the low-memory notification on and settings
@@ -1680,4 +1738,219 @@ fn an_app_with_a_demand_rule_sleeps_until_its_process_runs() {
     assert!(app.running);
     let _ = child.kill();
     let _ = child.wait();
+}
+
+// ---- a settings file that cannot be read (D64) -----------------------------
+
+/// What the user chose: start at sign-in on, and an app whose manifest says
+/// "start with Traybay" turned off for it.
+const CHOSEN: &str = r#"{
+  "schemaVersion": 1,
+  "startup": { "launchAtSignIn": true },
+  "apps": { "turnedoff": { "autoStart": false } }
+}
+"#;
+
+/// The same file after a hand edit with a typo: the comma at the end of
+/// line 3 is gone.
+const TYPO: &str = r#"{
+  "schemaVersion": 1,
+  "startup": { "launchAtSignIn": true }
+  "apps": { "turnedoff": { "autoStart": false } }
+}
+"#;
+
+/// An app whose manifest asks to start with Traybay.
+fn write_turned_off_app(tray: &Tray) {
+    tray.write_manifest(
+        "turnedoff",
+        fake_manifest(
+            "turnedoff",
+            json!({ "type": "file", "intervalSeconds": 1 }),
+            &["--status", "file", "--interval-seconds", "1"],
+            json!({ "autoStartDefault": true }),
+        ),
+    );
+}
+
+/// The four things a settings file that cannot be read must not break,
+/// checked together so a failure names every one that broke: (a) the sign-in
+/// entry is as it was, (b) the app turned off in the last good settings has
+/// not started, (c) nothing was written over the file, not even after clicks
+/// in the window, and (d) the user is told, with the file and `says`.
+fn broken_file_failures(tray: &Tray, text: &str, says: &str) -> Vec<String> {
+    use traybay_platform::autostart::Autostart;
+
+    tray.wait("the app found", |s| {
+        s.apps.iter().any(|a| a.id == "turnedoff")
+    });
+    // Ten ticks: time enough for a start that should not happen.
+    std::thread::sleep(Duration::from_secs(2));
+    tray.send(HostCommand::SetNotifications(false));
+    tray.send(HostCommand::SetAutoStart {
+        app: "turnedoff".into(),
+        on: true,
+    });
+    tray.send(HostCommand::SetLaunchAtSignIn(false));
+    std::thread::sleep(Duration::from_secs(1));
+    let s = tray.latest.lock().unwrap().clone().unwrap();
+    let mut failures = Vec::new();
+
+    let entry = tray.sign_in.as_ref().unwrap().state();
+    if entry != Autostart::Ours {
+        failures.push(format!("(a) the sign-in entry was changed: {entry:?}"));
+    }
+    let app = s.apps.iter().find(|a| a.id == "turnedoff").unwrap();
+    if app.running || app.should_run {
+        failures.push(format!(
+            "(b) the app was started: running {}, should run {}, state {}",
+            app.running, app.should_run, app.state
+        ));
+    }
+    let now = std::fs::read_to_string(&tray.folders.settings_file).unwrap_or_default();
+    if now != text {
+        failures.push(format!("(c) the file was written over: {now}"));
+    }
+    let file = tray.folders.settings_file.display().to_string();
+    let told = s.level >= LevelName::Attention
+        && s.reason.as_deref().is_some_and(|r| r.contains(says))
+        && s.problems
+            .iter()
+            .any(|p| p.file == file && p.message.contains(says))
+        && s.settings
+            .error
+            .as_deref()
+            .is_some_and(|e| e.contains(says));
+    if !told {
+        failures.push(format!(
+            "(d) the user is not told (wanted {says:?} for {file}): level {:?}, reason {:?}, problems {:?}, settings error {:?}",
+            s.level, s.reason, s.problems, s.settings.error
+        ));
+    }
+    failures
+}
+
+/// A typo in a file that read before: Traybay runs on the last good copy, so
+/// start at sign-in stays on and the app turned off stays off, the file is
+/// left as it is, and the user sees the error with its line. Fixed by hand
+/// and reloaded, the file applies again without a restart.
+#[test]
+fn a_typo_in_the_settings_changes_nothing_and_runs_on_the_last_good_copy() {
+    use traybay_platform::autostart::Autostart;
+
+    let mut tray = Tray::with(Some(CHOSEN), Some(SignIn::new("lastgood")));
+    write_turned_off_app(&tray);
+    tray.wait_app("turnedoff", "the app found, not started", |a| !a.should_run);
+    assert_eq!(tray.sign_in.as_ref().unwrap().state(), Autostart::Ours);
+
+    tray.stop_host();
+    std::fs::write(&tray.folders.settings_file, TYPO).unwrap();
+    *tray.latest.lock().unwrap() = None;
+    tray.start_host();
+    let failures = broken_file_failures(&tray, TYPO, "line 4");
+    assert!(failures.is_empty(), "{failures:#?}");
+    let s = tray.latest.lock().unwrap().clone().unwrap();
+    assert!(
+        s.settings.launch_at_sign_in,
+        "the last good choice is shown"
+    );
+    assert!(
+        s.settings
+            .error
+            .as_deref()
+            .is_some_and(|e| e.contains("last good copy")),
+        "{:?}",
+        s.settings.error
+    );
+
+    // Fixed by hand, then "Reload settings": no restart needed.
+    let fixed = CHOSEN.replace(
+        "\"schemaVersion\": 1,",
+        "\"schemaVersion\": 1, \"notifications\": false,",
+    );
+    std::fs::write(&tray.folders.settings_file, &fixed).unwrap();
+    tray.send(HostCommand::ReloadSettings);
+    let s = tray.wait("the fixed file read", |s| {
+        s.settings.error.is_none() && s.problems.is_empty() && !s.settings.notifications
+    });
+    assert!(s.settings.launch_at_sign_in);
+    assert_eq!(tray.sign_in.as_ref().unwrap().state(), Autostart::Ours);
+    // Saving works again, on top of the fixed file.
+    tray.send(HostCommand::SetCheckUpdates(false));
+    tray.wait("the change", |s| !s.settings.check_updates);
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&tray.folders.settings_file).unwrap())
+            .unwrap();
+    assert_eq!(saved["notifications"], false);
+    assert_eq!(saved["updates"]["check"], false);
+    assert_eq!(saved["apps"]["turnedoff"]["autoStart"], false);
+}
+
+/// A settings file that cannot be read and no last good copy (the first
+/// start after an update, or the copy deleted): Traybay changes no sign-in
+/// entry and starts no app on its own until the file reads. Fixed and
+/// reloaded, the file's choices apply at once.
+#[test]
+fn a_broken_settings_file_with_no_last_good_copy_starts_nothing_and_keeps_the_sign_in_entry() {
+    use traybay_platform::autostart::{self, Autostart};
+
+    let sign_in = SignIn::new("nolastgood");
+    autostart::enable(&sign_in.location, &sign_in.command).unwrap();
+    let tray = Tray::with(Some(TYPO), Some(sign_in));
+    write_turned_off_app(&tray);
+    let failures = broken_file_failures(&tray, TYPO, "line 4");
+    assert!(failures.is_empty(), "{failures:#?}");
+
+    // Fixed by hand, then "Reload settings": the file's choices apply, so
+    // the entry goes and the app starts with Traybay, as its manifest asks.
+    std::fs::write(
+        &tray.folders.settings_file,
+        r#"{ "schemaVersion": 1, "startup": { "launchAtSignIn": false } }"#,
+    )
+    .unwrap();
+    tray.send(HostCommand::ReloadSettings);
+    tray.wait("the fixed file read", |s| {
+        s.settings.error.is_none() && s.problems.is_empty()
+    });
+    tray.wait_app("turnedoff", "the app started with Traybay", |a| {
+        a.should_run && a.running
+    });
+    assert_eq!(tray.sign_in.as_ref().unwrap().state(), Autostart::Off);
+}
+
+/// A file a later Traybay wrote (a newer `schemaVersion`), after going back
+/// a version: the same as a broken file, with its own message.
+#[test]
+fn a_newer_settings_file_changes_nothing() {
+    use traybay_platform::autostart;
+
+    let newer = CHOSEN.replace("\"schemaVersion\": 1", "\"schemaVersion\": 2");
+    let sign_in = SignIn::new("newer");
+    autostart::enable(&sign_in.location, &sign_in.command).unwrap();
+    let tray = Tray::with(Some(&newer), Some(sign_in));
+    write_turned_off_app(&tray);
+    let failures = broken_file_failures(&tray, &newer, "newer");
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// A hand edit made while Traybay runs is not undone by the next click in
+/// the window: the file is read again before a save when it changed.
+#[test]
+fn a_hand_edit_survives_the_next_click() {
+    let tray = tray_with_settings(json!({ "schemaVersion": 1 }));
+    tray.wait("a snapshot", |s| s.settings.notifications);
+    std::fs::write(
+        &tray.folders.settings_file,
+        r#"{ "schemaVersion": 1, "notifications": false, "history": { "keepDays": 3 } }"#,
+    )
+    .unwrap();
+    tray.send(HostCommand::SetCheckUpdates(false));
+    let s = tray.wait("the change", |s| !s.settings.check_updates);
+    assert!(!s.settings.notifications, "the hand edit is in use");
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&tray.folders.settings_file).unwrap())
+            .unwrap();
+    assert_eq!(saved["notifications"], false, "{saved}");
+    assert_eq!(saved["history"]["keepDays"], 3, "{saved}");
+    assert_eq!(saved["updates"]["check"], false, "{saved}");
 }
