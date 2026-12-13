@@ -335,8 +335,11 @@ export component SmallButton {
     in property <bool> demo-hover;
     in property <bool> demo-pressed;
     in property <bool> demo-focus;
-    property <bool> filled: root.primary || (root.checkable && root.checked && !root.segment);
-    property <bool> raised: root.segment && root.checked;
+    // Under High Contrast a tile raised on a track cannot be told from the
+    // track, so the chosen segment is filled with Highlight, as any chosen
+    // toggle is.
+    property <bool> filled: root.primary || (root.checkable && root.checked && (!root.segment || Theme.contrast));
+    property <bool> raised: root.segment && root.checked && !Theme.contrast;
     callback clicked();
     callback navigate(event: KeyEvent) -> EventResult;
     callback focus-changed(has-focus: bool);
@@ -396,8 +399,7 @@ export component SmallButton {
         Rectangle {
             border-radius: root.segment ? Theme.radius-button - 2px : Theme.radius-button;
             border-width: 1px;
-            // Under High Contrast the chosen segment's line is Highlight.
-            border-color: Theme.contrast ? (root.raised ? Theme.system.highlight : Theme.contrast-border(root.enabled, p.hovered))
+            border-color: Theme.contrast ? Theme.contrast-border(root.enabled, p.hovered)
                 : root.armed ? Theme.problem
                 : root.filled ? transparent
                 : root.segment && !root.checked ? transparent

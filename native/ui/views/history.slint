@@ -62,6 +62,7 @@ export component HistoryCard inherits VerticalLayout {
     }
 
     for section in HistoryModel.sections: Section {
+        flat: true;
         // A section reads again while the range it holds is not the range chosen.
         property <bool> current: section.week == HistoryModel.week;
         property <HistoryState> state: current ? section.state : HistoryState.reading;

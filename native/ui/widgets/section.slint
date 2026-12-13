@@ -10,13 +10,17 @@ import { AppIcon, AppMark } from "status.slint";
 // collapse between two sections).
 export component Section inherits Rectangle {
     in property <string> label;
+    // Inside a card that opens in place (`CardFrame`), which is the tile
+    // already: no fill and no line of its own, so High Contrast draws one
+    // line around the card and none around each part of it.
+    in property <bool> flat;
     // A labelled region, as today's `<section aria-labelledby>`.
     accessible-role: AccessibleRole.region;
     accessible-label: root.label;
     // A soft tile on the window, with no line around it; under High
     // Contrast, where it has no fill of its own, a line in the text color.
-    background: Theme.card;
-    border-width: 1px;
+    background: root.flat ? transparent : Theme.card;
+    border-width: root.flat ? 0px : 1px;
     border-color: Theme.card-line;
     border-radius: Theme.radius-card;
     min-height: l.preferred-height;

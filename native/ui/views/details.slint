@@ -10,6 +10,7 @@ import { DetailsModel } from "details-model.slint";
 
 export component DetailsCard inherits VerticalLayout {
     Section {
+        flat: true;
         label: "Status details";
         SectionHeading {
             text: "Status details";
@@ -28,6 +29,7 @@ export component DetailsCard inherits VerticalLayout {
     }
 
     if DetailsModel.apps.length > 0: Section {
+        flat: true;
         label: "Apps";
         SectionHeading {
             text: "Apps";
@@ -58,6 +60,7 @@ export component DetailsCard inherits VerticalLayout {
     }
 
     if DetailsModel.problems.length > 0: Section {
+        flat: true;
         label: "Problems";
         SectionHeading {
             text: "Problems";
@@ -68,6 +71,7 @@ export component DetailsCard inherits VerticalLayout {
     }
 
     Section {
+        flat: true;
         label: "Recent warnings";
         SectionHeading {
             text: "Recent warnings";
@@ -83,6 +87,7 @@ export component DetailsCard inherits VerticalLayout {
     }
 
     Section {
+        flat: true;
         label: "Files";
         OpenLinks {
             items: DetailsModel.opens;
