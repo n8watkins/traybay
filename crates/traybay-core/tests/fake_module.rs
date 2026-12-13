@@ -577,7 +577,7 @@ fn an_exit_without_the_signal_is_a_crash_even_with_code_0() {
 
 /// An installer asks the running Traybay to stop an app (`traybay
 /// --stop-app <id>`): the answer comes once the process has ended, the app
-/// stays stopped, and `--start-app` runs it again (D63).
+/// stays stopped, and `--start-app` runs it again (D68).
 #[test]
 fn another_program_stops_an_app_and_it_stays_stopped_until_started() {
     use traybay_core::control::{self, Op, exit};

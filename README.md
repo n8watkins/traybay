@@ -96,7 +96,7 @@ With `TRAYBAY_HOME` it never touches the installed Traybay: its folders, its sig
 `TRAYBAY_OLD_HOME` points the move from before the rename at an old data folder of its own (tests); without it, a home of its own never reads or removes the real one.
 Without `TRAYBAY_HOME`, a build that is not the installed `traybay.exe` refuses to start and says to set it; `--real-home` makes it use your real folders anyway, own the sign-in entry and install updates, as the installed app does.
 `traybay --exit` ends a running Traybay (apps keep running) and `traybay --hide` closes its window, from any copy of the exe, and starting it again (or with `--show`) opens the window.
-An app's installer can run `traybay --stop-app <id>` before it replaces the app's files: it returns once the app has stopped, and the app stays stopped until `traybay --start-app <id>` or the user starts it (exit codes in [D63](docs/DECISIONS.md); 4 means Traybay is not running and nothing changed).
+An app's installer can run `traybay --stop-app <id>` before it replaces the app's files: it returns once the app has stopped, and the app stays stopped until `traybay --start-app <id>` or the user starts it (exit codes in [D68](docs/DECISIONS.md); 4 means Traybay is not running and nothing changed).
 `traybay.exe` is a windowed program, so a script waits for it with `Start-Process -Wait -PassThru` and reads `ExitCode`.
 `native/installer/build-installer.ps1` makes the installer; after each release, the App release workflow (`.github/workflows/app-release.yml`) builds, signs and publishes it with the update feed.
 

@@ -1220,7 +1220,7 @@ impl Host {
     /// taken from the runtime folder, carried out as the user's Stop and
     /// Start are, and answered once done. A stop is answered once the app's
     /// process has ended, and the app then stays stopped until it is started
-    /// again (D63).
+    /// again (D68).
     fn serve_requests(&mut self, now: DateTime<Utc>) {
         let run = self.run_dir();
         for (nonce, request) in control::take(&run, now) {
