@@ -15,8 +15,8 @@ out, resized and, for the light taskbar, has one flat color swapped:
 - The tray images are the mark alone, the near-black keyed out to transparent
   (the art is two flat colors over near-black, so alpha follows the pixel's
   brightness and the color is the flat color of its part), cropped tight to
-  the mark's width. tray/dark-<size>.png is for a dark taskbar,
-  tray/light-<size>.png for a light one, where the pale square is made dark
+  the mark's width. native/icons/tray/dark-<size>.png is for a dark taskbar,
+  native/icons/tray/light-<size>.png for a light one, where the pale square is made dark
   navy and the blue tray shape is kept. Each size is made at its own size from
   the full-resolution art, with the mark's straight edges moved to whole
   pixels so they stay crisp; the app picks the size the taskbar asks for. tray.png and
@@ -30,7 +30,10 @@ from PIL import Image, ImageDraw
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ICONS = ROOT / "app/src-tauri/icons"
-TRAY = ICONS / "tray"
+# What the native app builds in: the exe's and the installer's icon, and the
+# tray's art.
+NATIVE = ROOT / "native/icons"
+TRAY = NATIVE / "tray"
 HUB = ROOT / "app/ui/src/assets/n8tray.png"
 
 SOURCE = HERE / "traybay-icon.png"
@@ -196,8 +199,9 @@ def main() -> None:
         resized(app, size).save(ICONS / name)
     # Each .ico entry is made at its own size, not shrunk from the largest.
     images = [resized(app, s) for s in ICO_SIZES]
+    NATIVE.mkdir(parents=True, exist_ok=True)
     images[-1].save(
-        ICONS / "icon.ico",
+        NATIVE / "icon.ico",
         sizes=[(s, s) for s in ICO_SIZES],
         append_images=images[:-1],
         bitmap_format="png",
@@ -216,7 +220,7 @@ def main() -> None:
         tray_image(light, edges, size).save(TRAY / f"light-{size}.png")
     tray_image(dark, edges, 64).save(ICONS / "tray.png")
     tray_image(light, edges, 64).save(ICONS / "tray-light.png")
-    print(f"wrote {ICONS.relative_to(ROOT)} and {HUB.relative_to(ROOT)}")
+    print(f"wrote {NATIVE.relative_to(ROOT)}, {ICONS.relative_to(ROOT)} and {HUB.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

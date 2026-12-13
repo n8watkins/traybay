@@ -149,6 +149,7 @@ mod tests {
             cwd: std::path::Path::new("C:\\Windows"),
             hidden: true,
             env: &[],
+            stderr: None,
         };
         let mut child = crate::spawn::spawn(&spec, Some(&container)).unwrap();
         let pid = child.id();
@@ -177,6 +178,7 @@ mod tests {
             cwd: std::path::Path::new("C:\\Windows"),
             hidden: true,
             env: &[],
+            stderr: None,
         };
         let mut child = crate::spawn::spawn(&spec, Some(&container)).unwrap();
         let pid = child.id();

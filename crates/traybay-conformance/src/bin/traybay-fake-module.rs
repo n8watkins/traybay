@@ -70,9 +70,22 @@ struct Args {
     /// How often to read the lease, in milliseconds (the contract says 5000).
     #[arg(long, default_value_t = 5000)]
     lease_poll_ms: u64,
-    /// Exit after this many seconds.
+    /// Exit after this many seconds, without a word: a safety net for tests,
+    /// which the host sees as a crash.
     #[arg(long)]
     exit_after_seconds: Option<u64>,
+    /// Stop on purpose after this many seconds, as an app's own Quit does:
+    /// a last status with `exiting: true` in the status file (spec 5.5),
+    /// whatever the transport, then exit 0.
+    #[arg(long)]
+    quit_after_seconds: Option<u64>,
+    /// Crash after this many seconds: a line on standard error, then exit
+    /// with `--exit-code`, with no last status.
+    #[arg(long)]
+    crash_after_seconds: Option<u64>,
+    /// The exit code of `--crash-after-seconds`.
+    #[arg(long, default_value_t = 3)]
+    exit_code: i32,
     /// Report this summary line instead of the default one (for screenshots).
     #[arg(long)]
     summary: Option<String>,
@@ -86,6 +99,8 @@ struct Shared {
     pressure: String,
     jobs: Vec<Value>,
     stop: bool,
+    /// Exiting on purpose: the last status says so (spec 5.5).
+    exiting: bool,
 }
 
 fn main() -> ExitCode {
@@ -136,6 +151,7 @@ fn main() -> ExitCode {
         pressure: "ok".into(),
         jobs: Vec::new(),
         stop: false,
+        exiting: false,
     }));
     let token = files::new_token();
     let mut port = 0;
@@ -230,11 +246,33 @@ fn main() -> ExitCode {
             settled |= mode != TrayMode::Waiting;
             next_lease = Instant::now() + Duration::from_millis(args.lease_poll_ms);
         }
-        if shared.lock().unwrap().stop
-            || args
-                .exit_after_seconds
-                .is_some_and(|s| began.elapsed() >= Duration::from_secs(s))
-        {
+        let after = |s: Option<u64>| s.is_some_and(|s| began.elapsed() >= Duration::from_secs(s));
+        if after(args.crash_after_seconds) {
+            eprintln!(
+                "fake module: crashing on purpose with exit code {}",
+                args.exit_code
+            );
+            std::process::exit(args.exit_code);
+        }
+        let quitting = shared.lock().unwrap().stop || after(args.quit_after_seconds);
+        if quitting {
+            // An exit on purpose (the host's stop, or its own Quit): the last
+            // status says so, in the status file whatever the transport,
+            // before the process ends (spec 5.5).
+            shared.lock().unwrap().exiting = true;
+            table.refresh();
+            let child_pids: Vec<u32> = children.iter().map(Child::id).collect();
+            let status =
+                status_document(&args, &table, me, started_at, &child_pids, false, &shared);
+            if let Err(e) =
+                files::write_atomic(&files::status_path(&run_dir, &args.id), status.as_bytes())
+            {
+                eprintln!("fake module: cannot write the last status: {e}");
+            }
+            shared.lock().unwrap().status = status;
+            break;
+        }
+        if after(args.exit_after_seconds) {
             break;
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -298,6 +336,7 @@ fn status_document(
     }
     let shared = shared.lock().unwrap();
     let pressure = shared.pressure.clone();
+    let exiting = shared.exiting;
     let features: Vec<&str> = if args.status == Transport::Http {
         vec!["progress", "pressure", "presence"]
     } else {
@@ -323,6 +362,11 @@ fn status_document(
     });
     if args.status == Transport::Http {
         status["presence"] = json!({ "lastSeenAt": null, "clients": 0 });
+    }
+    if exiting {
+        status["state"] = json!("busy");
+        status["summary"] = json!("Stopping");
+        status["exiting"] = json!(true);
     }
     serde_json::to_string_pretty(&status).unwrap()
 }

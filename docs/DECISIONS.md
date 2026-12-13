@@ -1160,3 +1160,76 @@ The rule now: a broken settings file must change nothing.
   When the edited file does not read, the click changes nothing and the error shows.
   The file is still not watched; a hand edit applies at the next click or "Reload settings".
 - **Unknown keys in `startup`, `updates`, `history` and an app's `budget` are kept on save (finding S3)**, as they already were at the top level, in `memory` and in each app.
+
+## D67. What the native app and the releases need leaves the Tauri app's folder (2026-12-13)
+
+The 2026-12-13 audit found that the Tauri app (`app/`), which D46, D47 and D56 say is deleted, is still built and tested on every run.
+It cannot simply go: the shipped app and the release workflows still read four things from it.
+This is the first of two pull requests; the second deletes `app/`.
+(D66 is the settings fix's.)
+
+- **The icons.** `icon.ico` (the exe's, the installer's and the uninstaller's icon) and the 14 tray images (`tray/dark-<size>.png`, `tray/light-<size>.png`, embedded by `native/src/badge.rs`) move to `native/icons/` with `git mv`, byte for byte, so the exe and the tray are unchanged; `tools/icons/make-icons.py` writes them there.
+  `128x128.png`, the window's own icon, stays in `app/src-tauri/icons/` until the window lanes that use it have merged, and moves with the second pull request.
+- **The updater's public key** is `native/updater-key.pub`: the base64 string of `plugins.updater.pubkey` in `tauri.conf.json`, byte for byte, then one line break (the text check requires a final newline; the reader trims it).
+  App release and Release candidate verify every signature against it (`scripts/verify-updater-signature.mjs --pubkey`, which now reads a key file; a dry run passes the throwaway key's `.pub` file the same way).
+  A native test and a script test require the file to be exactly `TRAYBAY_KEY`, the key the app builds in, and that line break.
+- **The signer** is `@tauri-apps/cli` as a root devDependency at exactly 2.12.4, the version and lockfile integrity `app/ui` had, so the signature format does not change.
+  The release workflows install it with `npm ci --ignore-scripts` at the root and sign with `node_modules/.bin/tauri signer sign --app-version`; job Native update signs its test setups with the same CLI.
+  Dependabot leaves it alone: a person moves it, after a dry run of both release workflows.
+- **Enforced:** `native/scripts/check-release.mjs` refuses, in App release and Release candidate, any other signer, `--pubkey-conf`, anything under `app/`, and a workflow that never verifies against `native/updater-key.pub`; it also requires the exact pin in `package.json`.
+- **The release scripts' tests** (`scripts/*.test.mjs`) run in job Lint, which installs the root's dependencies, rather than in job Window, which goes with `app/`.
+
+## D68. An app that exits on purpose says so, and installers can ask Traybay to stop an app (2026-12-13)
+
+On 2026-12-13 the owner updated N8 Hotkeys.
+Its installer refuses to copy over a running helper, so he stopped it with `n8hotkeys.exe --stop`, and Traybay logged "n8hotkeys: exited unexpectedly; restarting in 5 s" two seconds before the installer wrote the new files.
+Any exit Traybay had not asked for counted as a crash (D14), and the contract had no way for an app to say otherwise; with a slower copy, Traybay would have started the old program again and the installer would have failed with the file in use.
+
+- **The signal is a status field, `exiting: true`, in a last status the app writes before its process ends** (spec 5.5).
+  The audit suggested a final state `off`, but a new state is a new value in an enum that every contract 3 host parses strictly: an older Traybay would reject that last status as invalid.
+  A new optional field is the change the versioning rules allow inside contract 3 (spec 10): an older host ignores it and treats the exit as a crash, as before, and an app that never writes it is treated as before.
+  No contract bump was needed.
+- **One file for both status transports.** The app writes that last document to `<id>.status.json`, atomically, even when its status is served over HTTP.
+  An HTTP host polls every 1 to 60 s, so a last status served only over HTTP would be seen or missed by chance; a file written before the process ends is always there when the host sees the exit.
+  A status with `exiting: true` the host already read over HTTP counts too.
+- **No race.** The host reads the file once, when it sees the root process gone and before it decides anything (`Exited::on_purpose` in `supervisor.rs`, called from `observe` before `crashed`).
+  The document counts only for the process that ended: its `pid` and `pidStartedAt` (within 1 s; for a process no snapshot saw, a document from after its launch) and an `updatedAt` under 30 s old, so a word left by an earlier run, or by a process that changed its mind long ago, never turns a later crash into a stop.
+- **A stop on purpose is the user's Stop**, after the fact: the app is no longer wanted, no restart is planned, the row says "Installed but not running" and the outcome "It stopped itself on purpose".
+  It starts again when the user starts it, through `--start-app`, or when a new install changes what runs and "start with Traybay" gets its turn again (D57), which is what an installer that stops, copies and writes a new manifest needs.
+- **Exit code 0 without the signal stays a crash.** An exit code says how a process ended, not whether it meant to: a PowerShell script ends with 0 when it falls off its end after an error it caught, Node exits with 0 when its event loop empties by mistake, and an adopted app's exit code is not known at all.
+  Treating 0 as a stop would leave such an app stopped without a word, while D14's restarts with their give-up after four exits cost little when the exit was in fact meant.
+  The explicit word is the only signal, so its meaning is the same for every app and both transports.
+- **`traybay --stop-app <id>` and `traybay --start-app <id>`** let an installer ask the running Traybay to stop an app before replacing its files and to start it afterwards.
+  The single-instance channel a second copy uses for `--exit` and `--hide` is a set of named events with no room for an app id or an answer, so these use files in the runtime folder Traybay already owns: the asking copy writes `run\requests\<nonce>.json` atomically, the host takes and deletes it on its next tick (one directory read a second, and none of it on any app's path), carries it out exactly as the window's Stop or Start, and writes `<nonce>.result.json`.
+  A stop is answered only once the app's process has ended, so the files are free when the command returns; it is the manifest's stop, then the force stop of D12 after the grace period, and fails with the reason when even that does not end it.
+  A stop already in progress ends as a stop, and an app waiting to restart after a crash stays stopped.
+  With no fresh lease from a live Traybay, the command writes nothing and says Traybay is not running; a request the host does not take within 10 s is deleted again, and the host drops a request over 30 s old, so a later Traybay never acts on one its asker gave up.
+  Exit codes: 0 done (or it already was), 1 did not stop or start (the reason on standard error), 2 no valid app id, 4 Traybay is not running (nothing changed), 5 no such app, 6 no answer.
+  Like `--exit`, the commands run from any copy of the exe and write no log of their own; the host logs the request and its answer.
+  These request files are Traybay's own, not part of the contract.
+- **Tests:** `crates/traybay-core/tests/fake_module.rs` reproduces the fault with the fake module's new `--quit-after-seconds` (a file app and an HTTP app that stop themselves stay stopped past the first restart time; it failed before the fix with "Exited; restarting in 5 s"), shows that an exit with code 0 and no word is still restarted after 5 s and then 30 s, and runs `--stop-app` and `--start-app` end to end; `status_io` unit tests pin which documents count, and `control` unit tests pin the request files.
+
+## D69. A crash names its exit code, and an app's error output is kept (2026-12-13)
+
+The 2026-12-13 audit found that when Traybay gave up on an app after four exits (D14), neither the row nor the log said why the app exited: no exit code, and the app's standard error went nowhere, so its last words (a panic, a missing file) were lost.
+
+- **Every unexpected exit names how it ended**, in the log line and on the app's row once Traybay gives up: "exit code 3".
+  On Windows a code with its top bit set is an NTSTATUS, shown in hex with its common name: access violation (0xC0000005), stack overflow (0xC00000FD), heap corruption (0xC0000374), Ctrl+C (0xC000013A), fast fail (0xC0000409) and a few more.
+  Exit code 1 on Windows also says it is the code of a process ended by force, since `TerminateProcess`, Task Manager's End task included, uses it; a plain 1 is not proof of either.
+  On other systems a signal is named ("killed by signal 9 (SIGKILL, killed)").
+  A copy Traybay adopted from its status (it did not start it) has no handle to read a code from, and says so.
+- **When Traybay gives up, the row and the log point where to look**: "Not restarted again: it exited 4 times in 10 minutes. It last exited with exit code 3. Its error output: <path>. Its own log: <open.logs>."
+  The row's summary is unchanged ("Stopped: it exited 4 times in 10 minutes"); the detail line carries the rest.
+- **An app's standard error goes to `logs\apps\<id>.log`, as a file, not a pipe.**
+  Traybay opens the file for appending and hands it to the process as its standard error, so the app writes to disk itself: it never blocks on Traybay, and Traybay has no pipe to drain and no reader thread, for a quiet app or a chatty one.
+  The cost to Traybay is one open handle while it starts the app and one file-size read per running app and tick.
+  Traybay adds a line when it starts the app and one when it exits unexpectedly, with its code, so a run's output reads in order.
+- **Capped and pruned.** Past 1 MB the file keeps its last 64 KB from the first whole line, checked each tick; the app keeps writing to the end of the same file.
+  On Windows the handle is shared for reading, writing and deleting by default, so the trim works while the app holds it.
+  The file of an app that has not written for 7 days (`LOG_KEEP_DAYS`, as for Traybay's own log) is removed when Traybay starts.
+- **Standard output is not kept.** It is where a console program chats (progress, requests), and keeping it would mix noise into the file that is meant for why an app failed, and cost disk writes for apps that print a lot; an app that wants a log keeps its own and names it in `open.logs`.
+  Standard input stays empty, as before.
+- **Contract:** no change; the spec's new informative section 5.6 tells app authors where their standard error goes and that naming `open.logs` helps.
+- **Tests:** `a_crash_loop_is_restarted_then_given_up_and_says_why` in `crates/traybay-core/tests/fake_module.rs` runs the fake module's new `--crash-after-seconds` with `--exit-code 3` through four exits with short delays (`Options::restart_delays`, D14's 5 s, 30 s and 2 min outside tests), and checks the planned delays, the restarts, the give-up row and log line with the code and both paths, the four runs' last words in the kept file, no fifth start, and Start running it again; before this change it failed with no exit code in the row.
+  Unit tests in `app_log` and `supervisor` pin the trim, the pruning and the wording of exit codes.
+- **Memory was not measured.** `native/scripts/measure.ps1` runs only on a Windows desktop and there is no memory job in CI; the change adds no thread and no buffer, only a file handle per started app.
