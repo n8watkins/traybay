@@ -1091,7 +1091,8 @@ This is the window's one look; there is no setting for it and no code of the loo
 - **No tiles (the owner, on the second preview):** the first cut had two tiles over the list, the memory of all apps and of Traybay itself, which opened the Resource history and the Status details as cards.
   With a chart in every row the first was a drop-down of what already showed, and the two looked alike while opening unlike things, so both went and everything they held has one place on the hub or behind it.
   One quiet line under the title bar says how many apps run and their memory, with the chart of all of them; it is text and opens nothing.
-  Traybay's own memory, processor use and chart are a plain row at the end of the list, as the window had before this look, and its figures in full are in About with the pressure it last sent.
+  Traybay's own memory and processor use are quiet words under that line ("Traybay 13 MB · 0.1% CPU"), and its figures in full are in About with its window's memory and the pressure it last sent.
+  It was first a plain row at the end of the list; the owner did not want Traybay shown as an item of itself, with part of it at the top and part at the bottom, so everything that is Traybay's own is at the top.
   The pill always opens one status layer over the list: each thing that is wrong on a line of its own (and a count on the pill when there are several), the recent warnings with the app's name, and Copy status; "Status" in the tray icon's menu opens the same layer.
   When an app started is in its card, under More.
   The Resource history is a page, from History in the bottom bar and from an app's card: a card at the top of the list had nothing left to hang from, and a page gives the charts the whole window.
@@ -1122,7 +1123,7 @@ This is the window's one look; there is no setting for it and no code of the loo
   Every timer of it is a single shot that a press starts, so a hidden window runs none.
 - **Start at sign-in** is in Settings only; the hub's bottom bar keeps History and Log.
   The state it could show in the hub (another program made the sign-in entry, so Traybay leaves it alone) is shown where the setting is: the switch is locked with that reason under its name (`settings::tests`, golden `view-settings/sign-in-foreign`).
-- **Words:** Traybay's own tile says "its window 88 MB" (it said "window 88 MB"); an app whose memory is inside WSL says "1.2 GB inside WSL · 3% CPU" in its card, and its row shows its CPU where every other row does (it said "in WSL" there); states in the Status details table start with a capital ("Ready"); the star after a figure in that table has its legend under the table.
+- **Words:** an app whose memory is inside WSL says "1.2 GB inside WSL · 3% CPU" in its card, and its row shows its CPU where every other row does (it said "in WSL" there); a worded button ("Stop" in the app's own row) has no tooltip that only says its name again.
 - **What it costs:** the software renderer and Segoe UI stay (D41), no font or image was added besides one small glyph, and two glyphs left with the sign-in box.
   The memory of the hidden app and of the open window is measured against main on a Windows runner by the manually started workflow `Native memory` (`native/scripts/measure.ps1`), never on a PC someone is using.
 

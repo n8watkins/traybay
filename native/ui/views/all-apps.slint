@@ -71,6 +71,7 @@ export component AllAppsView inherits VerticalLayout {
                     extra-label: item.pin-label;
                     extra-tooltip: item.pin-tooltip;
                     extra-widest: AllAppsModel.pin-widest;
+                    extra-enabled: AllAppsModel.pin-enabled;
                     clicked => {
                         if entry.open {
                             Nav.back();

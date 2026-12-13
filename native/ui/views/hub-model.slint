@@ -41,17 +41,9 @@ export global HubModel {
     in-out property <string> summary-label;
     in-out property <string> summary-spark-line;
     in-out property <string> summary-spark-fill;
-    // Traybay's own row: its memory ("13 MB"), the words in full for a
-    // screen reader ("Traybay itself, 13 MB, 0.1% CPU, its window 88 MB"),
-    // its last 15 minutes.
+    // What Traybay itself costs, under the summary line ("Traybay 13 MB ·
+    // 0.1% CPU"); its window and the pressure it sent are in About.
     in-out property <string> own;
-    in-out property <string> own-label;
-    // Traybay's own row: the line under its name ("This app · its window
-    // 88 MB") and its processor use ("0.1% CPU").
-    in-out property <string> own-line;
-    in-out property <string> own-sub;
-    in-out property <string> own-spark-line;
-    in-out property <string> own-spark-fill;
     // The update banner (`format::update_line`).
     in-out property <bool> update-shown;
     in-out property <bool> update-problem;

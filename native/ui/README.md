@@ -125,14 +125,14 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 - Under it, when something is wrong and no row says so, the line with the reason only (`AlertLine`, in the level's color).
   `hub::alert_carried` is that rule: the line is left out when an app in the main view at the attention or problem level is named by the reason, or the reason is a manifest problem, which has a row of its own; the pill still opens the reason.
 - Under the title bar one quiet line, which is text and opens nothing: how many apps run and their memory (`format::title_summary_label`, "3 of 4 running · 1.9 GB in all") with the last 15 minutes of every app added up at its right (`hub::summed_history`; no chart in Compact).
-- The list (`ScrollArea`): the watching note (`legacyTray`) with its own "Learn more" link; the update banner (`format::update_line(update)`); then the apps, the manifest problems, the more line and Traybay's own row.
+  Under it, as quiet too, what Traybay itself costs (`hub::own_words`, "Traybay 13 MB · 0.1% CPU"): Traybay is never a row of its own list, and its window's memory and the pressure it last sent are in About.
+- The list (`ScrollArea`): the watching note (`legacyTray`) with its own "Learn more" link; the update banner (`format::update_line(update)`); then the apps, the manifest problems and the more line.
 - The apps in the main view: `format::main_view_apps(apps)` (those with `inMainView`), each an `AppRow` from `rows::row_data`, Start or Stop as today, no action while watching.
   A Normal row has the app's sparkline (its memory over the last 15 minutes, `RowData.spark-line`) beside its memory figure; a Compact row and an open row have none.
   A press on a row opens the app's card under it (`PanelCard` in a `CardFrame`); the open row shows only the icon and the name, as the card's heading, and the card carries its figures, its line and its actions.
 - A manifest that could not be read: a `ProblemRow` per `problems` entry, after the apps.
 - The "more" line (`MoreLine`), words only, with `more.text`, only when `more` is present; it opens All apps (`Nav.go(View.all-apps, "")`).
 - An empty hub says today's "No apps yet." line.
-- Traybay's own row (`OwnRow` in `hub.slint`, from `hub::own_tile`), the last of the list and not a button: "Traybay", "This app · its window 88 MB", its sparkline, its private memory and its processor use; About has the figures in full.
 - The bottom bar: History, which opens the Resource history page, and Log.
 - Bottom bar: History (opens and closes the Resource history card) and Log.
   Start at sign-in is in Settings only.
@@ -147,7 +147,8 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 - Two groups, "In the main view" and "Not in the main view" (`GroupHeading`), from `format::all_apps_groups(apps)`: every app `pins::in_hub` keeps, by `inMainView`, in the snapshot's order; a group with no app is left out.
 - Each row is an `AppRow` with its Start or Stop as in the hub, and a Pin or Unpin action (`Intent::Setting { key: "pinned", .. }`): Unpin on a pinned app, Pin on an unpinned one.
   An app pulled into the main view by trouble is in the first group with Pin.
-  Pin and Unpin are always drawn, so a touch reaches them with no hover first.
+  Pin and Unpin are always drawn, so a touch reaches them with no hover first; they show disabled while the settings file does not read (`AllAppsModel.pin-enabled`), as the switches in Settings and in an app's card do.
+  In Compact the row's line goes under the name here (`RowMain.tight`): beside the name it had no room next to the action and Pin.
 - A row opens the app's card under it, on this page; Done still leads to the hub.
 - Hiding never changes what runs: Unpin does not stop the app.
 - Shots: `pinned` at least, Normal and Compact.
@@ -165,7 +166,7 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 ### The status layer (was `Details.tsx`)
 
 - `View::Details` is the hub with the status layer open (see Hub); `details::fill` fills its recent warnings (`WarningList` from `ctx.warnings`) and "Copy status" (`copy_status`, then "Copied" or "Could not copy" for 2.5 s).
-- What the Status details card had lives where it is looked for: the status and its reason in the pill and the layer; how many apps run and the memory in all in the hub's summary line; each app's state, memory and processor use in its row, and when it started in its card ("Running since 08:01 AM", under More); Traybay's own memory in its row and in About ("Right now", `details::tray_facts`, with the pressure it last sent); the log and the folder in the bottom bar and in Settings.
+- What the Status details card had lives where it is looked for: the status and its reason in the pill and the layer; how many apps run and the memory in all in the hub's summary line; each app's state, memory and processor use in its row, and when it started in its card ("Running since 08:01 AM", under More); Traybay's own memory under the summary line and in About ("Right now", `details::tray_facts`, with its window and the pressure it last sent); the log and the folder in the bottom bar and in Settings.
 - No whole-PC memory (D34).
 - The tray's status line opens the window on this layer (`Shell::show_view`).
 
@@ -177,7 +178,7 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
   The shell applies both from the snapshot on every fill and reveal (`Theme.compact`, `Theme.height-limit`) and sizes the window; the view only draws them from `settings.compact` and `settings.windowHeight`.
   Window height is the window's height, not a limit: the window is that tall on every page and with any card open, and 85% of it with Compact rows (D63).
 - Settings and About are pages with Done; the window does not change height when either opens.
-- About: "About Traybay", Close, Done at the foot, and "Right now" (what Traybay costs and the pressure it last sent, `about::facts`); today's version line (`Traybay <version>`, the end of `Settings.tsx`) on a view of its own, with the release page (`Intent::OpenHost(HostTarget::ReleasePage)`) when an update names one.
+- About: "About Traybay", Close, Done at the foot, the logo beside the version, and "Right now" (what Traybay costs and the pressure it last sent, `about::facts`); today's version line (`Traybay <version>`, the end of `Settings.tsx`) on a view of its own, with the release page (`Intent::OpenHost(HostTarget::ReleasePage)`) when an update names one.
 
 ### History (copies `History.tsx`)
 

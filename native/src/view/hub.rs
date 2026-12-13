@@ -5,7 +5,7 @@
 //! `fill` turns the snapshot into the `HubModel`: the title bar's pill and
 //! summary, the amber reason, the update banner, the main view's apps (one
 //! stable model, updated in place by app id), the manifest problems, the
-//! more line, Traybay's own row and the bottom bar. `wire` connects what the
+//! more line, what Traybay itself costs and the bottom bar. `wire` connects what the
 //! view asks of the shell.
 #![forbid(unsafe_code)]
 
@@ -117,52 +117,16 @@ fn stage_alert_line(stage: &mut super::router::Stage) {
 /// Shown while the hub has no app at all.
 const EMPTY: &str = "No apps yet. An app appears here once it installs its manifest.";
 
-/// The tray app's own row: its private memory as the figure ("13 MB"),
-/// the words in full for the tooltip and a screen reader ("Traybay itself,
-/// 13 MB, its window 88 MB"), and its last 15 minutes. `name` is the
-/// product's name as the shell shows it.
-pub struct OwnTile {
-    pub value: String,
-    pub label: String,
-    /// The line under the name: "This app", and its window's memory while
-    /// it has one ("This app · its window 88 MB").
-    pub line: String,
-    /// Its processor use ("0.1% CPU"), "" when it is not known.
-    pub sub: String,
-    pub spark: format::Drawing,
-}
-
-pub fn own_tile(t: &TrayUsage, name: &str) -> OwnTile {
-    let value = format::memory(Some(t.private_mb.unwrap_or(t.rss_mb)));
-    let window = if t.window_mb > 0.0 {
-        format!(
-            ", its window {}",
-            format::memory(Some(t.window_private_mb.unwrap_or(t.window_mb)))
-        )
-    } else {
-        String::new()
-    };
-    let spark = match &t.history {
-        Some(h) if format::has_history(Some(&h.memory_mb)) => format::spark(&h.memory_mb),
-        _ => format::Drawing::default(),
-    };
-    let sub = t
-        .cpu_percent
-        .map(|c| format!("{} CPU", format::percent(Some(c))))
-        .unwrap_or_default();
-    OwnTile {
-        label: format!(
-            "{name} itself, {value}{}{window}",
-            if sub.is_empty() {
-                String::new()
-            } else {
-                format!(", {sub}")
-            }
-        ),
-        line: format!("This app{}", window.replacen(", ", " · ", 1)),
-        sub,
-        value,
-        spark,
+/// What the tray app itself costs, as the quiet words under the summary
+/// line: its private memory and its processor use while that is known
+/// ("Traybay 13 MB · 0.1% CPU"). Its window's memory and the pressure it
+/// last sent are in About (`details::tray_facts`). `name` is the product's
+/// name as the shell shows it.
+pub fn own_words(t: &TrayUsage, name: &str) -> String {
+    let memory = format::memory(Some(t.private_mb.unwrap_or(t.rss_mb)));
+    match t.cpu_percent {
+        Some(c) => format!("{name} {memory} · {} CPU", format::percent(Some(c))),
+        None => format!("{name} {memory}"),
     }
 }
 
@@ -344,13 +308,7 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     };
     model.set_summary_spark_line(all_spark.line.into());
     model.set_summary_spark_fill(all_spark.fill.into());
-    let own = own_tile(&s.tray, super::PRODUCT);
-    model.set_own(own.value.into());
-    model.set_own_label(own.label.into());
-    model.set_own_line(own.line.into());
-    model.set_own_sub(own.sub.into());
-    model.set_own_spark_line(own.spark.line.into());
-    model.set_own_spark_fill(own.spark.fill.into());
+    model.set_own(format::keep_units(&own_words(&s.tray, super::PRODUCT)).into());
     model.set_alert(s.reason.as_deref().unwrap_or_default().into());
     model.set_alert_carried(alert_carried(s));
     match format::update_line(&s.update) {
@@ -411,30 +369,16 @@ mod tests {
     use slint::ComponentHandle;
 
     #[test]
-    fn traybays_own_row_says_its_private_memory_its_processor_use_and_its_window() {
+    fn traybays_own_words_say_its_private_memory_and_its_processor_use() {
         let mut s = fixture("busy");
         s.tray.private_mb = Some(13.4);
         s.tray.rss_mb = 40.0;
         s.tray.cpu_percent = Some(0.1);
-        s.tray.window_mb = 120.0;
-        s.tray.window_private_mb = Some(88.2);
-        let own = own_tile(&s.tray, "Traybay");
-        assert_eq!(own.value, "13 MB");
-        assert_eq!(own.sub, "0.1% CPU");
-        assert_eq!(own.line, "This app · its window 88 MB");
-        assert_eq!(
-            own.label,
-            "Traybay itself, 13 MB, 0.1% CPU, its window 88 MB"
-        );
-        // Without a window, a private figure or a processor reading.
-        s.tray.window_mb = 0.0;
+        assert_eq!(own_words(&s.tray, "Traybay"), "Traybay 13 MB · 0.1% CPU");
+        // Without a private figure or a processor reading.
         s.tray.private_mb = None;
         s.tray.cpu_percent = None;
-        let own = own_tile(&s.tray, "Traybay");
-        assert_eq!(own.value, "40 MB");
-        assert_eq!(own.sub, "");
-        assert_eq!(own.line, "This app");
-        assert_eq!(own.label, "Traybay itself, 40 MB");
+        assert_eq!(own_words(&s.tray, "Traybay"), "Traybay 40 MB");
     }
 
     /// The status layer has one line for each thing that is wrong, by the
@@ -548,12 +492,12 @@ mod tests {
         assert_eq!(stops.in_list, 24, "{stops:?}");
     }
 
-    /// The summary line and Traybay's own row say the memory of all the
+    /// The summary line and Traybay's own words say the memory of all the
     /// apps and of the tray app itself in every shot, in words in full for
     /// a screen reader, and follow the figures.
     #[cfg(debug_assertions)]
     #[test]
-    fn the_summary_and_the_own_row_say_their_figures_in_every_shot() {
+    fn the_summary_and_traybays_own_words_say_their_figures_in_every_shot() {
         use super::super::gallery::{Font, Look, view_window};
         use crate::ui::View;
         for shot in SHOTS {
@@ -565,12 +509,11 @@ mod tests {
                 shot.state,
                 hub.get_summary_label()
             );
-            assert!(hub.get_own().ends_with(" MB"), "{}", shot.state);
             assert!(
-                hub.get_own_label().starts_with("Traybay itself, "),
+                hub.get_own().starts_with("Traybay "),
                 "{}: {}",
                 shot.state,
-                hub.get_own_label()
+                hub.get_own()
             );
             w.ui.hide().unwrap();
         }

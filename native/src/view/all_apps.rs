@@ -128,6 +128,8 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     model.set_empty(if items.is_empty() { EMPTY } else { "" }.into());
     // Every row's button is as wide as the longer word.
     model.set_pin_widest(UNPIN.into());
+    // A broken settings file takes no pin: the buttons show it.
+    model.set_pin_enabled(ctx.snapshot.settings.error.is_none());
 
     let current = model.get_items();
     let Some(stable) = current.as_any().downcast_ref::<VecModel<AllAppsItem>>() else {

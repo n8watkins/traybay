@@ -137,6 +137,9 @@ component RowMain {
     in property <string> label;
     in property <string> tooltip;
     in property <bool> compact;
+    // Compact, with an extra button after the action (All apps' Pin): there
+    // is no room for the line beside the name, so it goes under it.
+    in property <bool> tight;
     in property <bool> demo-hover;
     in property <bool> demo-focus;
     // The row opens a card under it (`AppRow.expandable`), open or not.
@@ -288,7 +291,28 @@ component RowMain {
             // height, and as the row's own child it would hold the row to
             // one line. A warning or a problem is never cut: it wraps under
             // itself, and the row grows by the lines it needs.
-            if root.compact: HorizontalLayout {
+            // With an extra button (All apps' Pin) the line has no room
+            // beside the name: it goes under it, the whole width.
+            if root.compact && root.tight: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                Label {
+                    text: root.name;
+                    font-weight: Theme.weight-bold;
+                }
+                if root.tone == Tone.normal && !root.expanded: Label {
+                    text: root.line;
+                    font-size: Theme.text-small;
+                    color: Theme.tone-color(root.tone);
+                }
+                if root.tone != Tone.normal && !root.expanded: WrapLabel {
+                    text: root.line;
+                    font-size: Theme.text-small;
+                    color: Theme.tone-color(root.tone);
+                }
+            }
+            if root.compact && !root.tight: HorizontalLayout {
                 spacing: 8px;
                 horizontal-stretch: 1;
                 VerticalLayout {
@@ -341,6 +365,7 @@ component ExtraPart inherits HorizontalLayout {
     in property <string> label;
     in property <string> tooltip;
     in property <string> widest;
+    in property <bool> enabled: true;
     callback clicked();
     callback to-left();
     callback focus-changed(has-focus: bool);
@@ -369,6 +394,7 @@ component ExtraPart inherits HorizontalLayout {
             label: root.label;
             tooltip: root.tooltip;
             widest: root.widest;
+            enabled: root.enabled;
             clicked => {
                 root.clicked();
             }
@@ -437,6 +463,9 @@ export component AppRow {
     in property <string> extra-label: root.extra;
     in property <string> extra-tooltip;
     in property <string> extra-widest;
+    // False while the extra button's change would be refused (the settings
+    // file does not read): it shows disabled.
+    in property <bool> extra-enabled: true;
     in property <bool> compact: Theme.compact;
     in property <bool> demo-hover;
     in property <bool> demo-focus;
@@ -538,6 +567,7 @@ export component AppRow {
                 label: root.label;
                 tooltip: root.tooltip;
                 compact: root.compact;
+                tight: root.has-extra;
                 demo-focus: root.demo-focus;
                 clicked => {
                     root.clicked();
@@ -616,6 +646,7 @@ export component AppRow {
                 label: root.extra-label;
                 tooltip: root.extra-tooltip;
                 widest: root.extra-widest;
+                enabled: root.extra-enabled;
                 clicked => {
                     root.extra-clicked();
                 }
