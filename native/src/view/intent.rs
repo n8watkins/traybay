@@ -2,7 +2,7 @@
 //! one public way from a view's `wire` to the host, the OS and the clipboard
 //! (kit, owned by the shell). Every function here is safe to call from a
 //! Slint callback: it hands the work to the shell on a later turn
-//! (`crate::shell::defer`), and a reply comes back on the UI thread.
+//! (`session::defer`), and a reply comes back on the UI thread.
 //!
 //! Views pass only ids and keys, never a path, a URL or a command line: an
 //! app's id, an action's id, an `open` key or a `menu` index, a setting's
@@ -48,7 +48,7 @@ pub enum Intent {
     /// `reloadSettings` or `checkUpdates` (`commands::host_command`).
     HostCommand(String),
     /// The footer's "Start at sign-in" switch: turns it the other way
-    /// (`tray::sign_in_command`; the host writes the entry, D47).
+    /// (`commands::sign_in_command`; the host writes the entry, D47).
     ToggleSignIn,
     /// An action of an app, or of one of its components. One that asks to
     /// confirm is armed by the first press and runs on the second within 4 s
@@ -109,13 +109,13 @@ pub enum Effect {
     /// Open this file, folder or URL (one the snapshot or Traybay's folders
     /// named, never one a view passed).
     Open(String),
-    /// Press an app's action (`window::Hub::press_action`).
+    /// Press an app's action (`session::press_action`).
     Press {
         app: String,
         action: String,
         component: Option<String>,
     },
-    /// Install the available update (`Shell::install_update`).
+    /// Install the available update (`session::Host::install_update`).
     InstallUpdate,
 }
 
@@ -136,7 +136,7 @@ pub fn resolve(
             commands::set_memory_warning(app, mb.map(u64::from)).map(Effect::Send)
         }
         Intent::HostCommand(name) => commands::host_command(&name).map(Effect::Send),
-        Intent::ToggleSignIn => crate::tray::sign_in_command(snapshot)
+        Intent::ToggleSignIn => commands::sign_in_command(snapshot)
             .map(Effect::Send)
             .ok_or_else(|| "not ready".into()),
         Intent::Action {
@@ -187,7 +187,7 @@ pub fn resolve(
 /// Asks the shell for `intent` on a later turn. What it cannot do goes to
 /// the log as a warning; nothing comes back.
 pub fn send(intent: Intent) {
-    crate::shell::defer(move |s| s.intent(intent));
+    super::session::defer(move |h| super::session::intent(h, intent));
 }
 
 /// A history's span: today's "24 hours" and "7 days".
@@ -274,7 +274,7 @@ pub fn read_history(
 
 /// The callback a reply goes to, on the UI thread, with the window's models.
 /// It runs inside the shell: it fills the view's model and asks the shell
-/// for nothing (no `crate::shell::with`).
+/// for nothing (no `session::with`).
 pub type Reply<T> = Box<dyn FnOnce(&dyn Models, T) + Send + 'static>;
 
 /// Reads `of`'s history over `range` on a worker thread; `done` gets it on
@@ -288,7 +288,7 @@ pub fn history(
     done: impl FnOnce(&dyn Models, HistoryReply) + Send + 'static,
 ) {
     let done: Reply<HistoryReply> = Box::new(done);
-    crate::shell::defer(move |s| s.history(of, range, done));
+    super::session::defer(move |h| super::session::history(h, of, range, done));
 }
 
 /// The last warnings and errors of the log, newest first (Recent warnings).
@@ -305,13 +305,13 @@ pub fn status_text(snapshot: &HostSnapshot) -> String {
 /// whether it worked ("Copied" or "Could not copy").
 pub fn copy_status(done: impl FnOnce(&dyn Models, bool) + Send + 'static) {
     let done: Reply<bool> = Box::new(done);
-    crate::shell::defer(move |s| s.copy_status(done));
+    super::session::defer(move |h| super::session::copy_status(h, done));
 }
 
 /// Copies `text`; `done` gets whether it worked.
 pub fn copy(text: String, done: impl FnOnce(&dyn Models, bool) + Send + 'static) {
     let done: Reply<bool> = Box::new(done);
-    crate::shell::defer(move |s| s.copy(&text, done));
+    super::session::defer(move |h| super::session::copy(h, &text, done));
 }
 
 #[cfg(test)]

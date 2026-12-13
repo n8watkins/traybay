@@ -21,6 +21,7 @@ use std::sync::{Mutex, OnceLock};
 use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer};
 use tracing::{info, warn};
 
+use super::session::Source;
 use crate::ui::AppMark;
 
 /// Today's limit on an icon file.
@@ -65,9 +66,18 @@ pub const PALETTE: [u32; 8] = [
     0x0f766e, // teal
 ];
 
-#[derive(Default)]
+/// The icons a window has read, by path, and where it reads them: the files
+/// the manifests name in the app (`session::FILES`), compiled-in pictures in
+/// the web demo (its `session::Source`).
 pub struct Icons {
     cache: HashMap<PathBuf, Image>,
+    source: &'static dyn Source,
+}
+
+impl Default for Icons {
+    fn default() -> Self {
+        Icons::new(&super::session::FILES)
+    }
 }
 
 /// The color of an app's default tile: the same for the same id, always.
@@ -132,6 +142,19 @@ fn first_initial(initials: &str) -> String {
 }
 
 impl Icons {
+    /// No icons read yet; they will be read from `source`.
+    pub fn new(source: &'static dyn Source) -> Icons {
+        Icons {
+            cache: HashMap::new(),
+            source,
+        }
+    }
+
+    /// Where the icons are read.
+    pub fn source(&self) -> &'static dyn Source {
+        self.source
+    }
+
     /// An app's icon and its default tile: the icon at `path` when it reads,
     /// the tile (initials of `name`, color of `id`) when it does not.
     pub fn mark(&mut self, id: &str, name: &str, path: Option<&str>) -> AppMark {
@@ -149,9 +172,10 @@ impl Icons {
         let Some(path) = path else {
             return Image::default();
         };
+        let source = self.source;
         self.cache
             .entry(PathBuf::from(path))
-            .or_insert_with_key(|p| guarded(p, || load(p)))
+            .or_insert_with_key(|p| guarded(p, || load(source, p)))
             .clone()
     }
 }
@@ -186,9 +210,9 @@ fn first_time(seen: &'static OnceLock<Mutex<HashSet<PathBuf>>>, path: &Path) -> 
 
 /// The icon at `path`, or an empty image; why one is not shown goes to the
 /// log once per path.
-fn load(path: &Path) -> Image {
+fn load(source: &dyn Source, path: &Path) -> Image {
     static REFUSED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
-    match read_icon(path) {
+    match source.icon(path) {
         Ok(image) => image,
         Err(why) => {
             if first_time(&REFUSED, path) {
@@ -202,7 +226,9 @@ fn load(path: &Path) -> Image {
     }
 }
 
-fn read_icon(path: &Path) -> Result<Image, &'static str> {
+/// The icon file at `path` (SVG, PNG or ICO, at most 256 KB), or why it is
+/// not shown: how the app reads an icon (`session::FILES`).
+pub fn read_file(path: &Path) -> Result<Image, &'static str> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -861,7 +887,7 @@ mod tests {
         assert_eq!(icons.get(bomb.to_str()).size().width, 0);
         assert_eq!(icons.get(claim.to_str()).size().width, 0);
         assert!(started.elapsed() < Duration::from_secs(2));
-        let why = |p: &Path| read_icon(p).err();
+        let why = |p: &Path| read_file(p).err();
         assert_eq!(why(&bomb), Some("the PNG is larger than 1024 px a side"));
         assert_eq!(why(&claim), Some("the PNG is larger than 1024 px a side"));
         // At the limit it still reads, shrunk to the size Slint gets.
@@ -876,7 +902,7 @@ mod tests {
         let why = |name: &str, bytes: &[u8]| {
             let path = dir.path().join(name);
             std::fs::write(&path, bytes).unwrap();
-            read_icon(&path).err()
+            read_file(&path).err()
         };
         assert_eq!(
             why("big.ico", &vec![0; MAX_BYTES as usize + 1]),
@@ -895,7 +921,7 @@ mod tests {
             Some("only SVG, PNG and ICO icons are read")
         );
         assert_eq!(
-            read_icon(Path::new("/nowhere/a.png")).err(),
+            read_file(Path::new("/nowhere/a.png")).err(),
             Some("the file cannot be found or opened")
         );
     }

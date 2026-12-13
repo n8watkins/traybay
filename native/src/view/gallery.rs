@@ -908,7 +908,7 @@ pub mod tests {
         let w = view_window(view, shot, Look::Light, Font::Test).unwrap();
         w.draw().unwrap();
         let height = w.window.size().height as f32;
-        crate::window::arrived(&w.ui);
+        crate::view::session::arrived(&w.ui);
         let draw = || {
             w.draw().unwrap();
         };

@@ -4,7 +4,9 @@
 //! shown with or without activation as today, hidden when it loses a focus
 //! it had (D39) or on Escape, and dropped 10 s after it was hidden, then the
 //! working set trimmed (D17). The rules are `crate::life`'s; this carries
-//! them out.
+//! them out. What the window shows and does inside (the router, filling,
+//! the armed actions, the views' requests) is `view::session`'s, which the
+//! web demo shares.
 //!
 //! Slint re-activates a window every time it shows it, so after the first
 //! show (off screen, never activated) the window is shown and hidden only
@@ -17,14 +19,14 @@ use std::time::{Duration, Instant};
 
 use slint::ComponentHandle;
 use tracing::{info, warn};
+use traybay_core::folders::Folders;
 use traybay_core::host::Command;
-use traybay_core::model::{ActionView, AppView, HostSnapshot};
+use traybay_core::model::HostSnapshot;
 use traybay_core::placement::{self, Rect};
 
 use crate::life::{Life, Step, WhenHidden};
-use crate::ui::{FlyoutWindow, Nav, RowFocus, Theme, View};
-use crate::view::confirm::{self, Press};
-use crate::view::router::{self, Escape, Models, Router};
+use crate::ui::{FlyoutWindow, Theme, View};
+use crate::view::session::{self, Session};
 
 /// How long a hidden window is kept before it is dropped (D17).
 pub const KEEP_HIDDEN: Duration = Duration::from_secs(10);
@@ -42,20 +44,17 @@ pub fn when_hidden_from_env() -> WhenHidden {
 
 pub struct Hub {
     life: Life,
-    ui: Option<FlyoutWindow>,
+    /// The window's content: the window itself while it exists, the router,
+    /// the latest snapshot.
+    pub session: Session,
     hwnd: Option<isize>,
     /// The tray icon's rectangle, in physical pixels.
     anchor: Option<Rect>,
     wait: slint::Timer,
     retire: slint::Timer,
     trim: slint::Timer,
-    /// Fires when an armed action stops waiting for its second click.
-    disarm: slint::Timer,
+    /// Where the window says it opened or closed (`Command::WindowOpen`).
     host: Option<Sender<Command>>,
-    /// Which view shows, the armed actions and the icons.
-    router: Router,
-    /// The snapshot the window shows.
-    latest: Option<HostSnapshot>,
     /// The window opened on a view: put the focus at its top once shown.
     pending_focus: bool,
     /// Where the window was last put (`set_rect`'s arguments), so a refresh
@@ -69,19 +68,16 @@ pub struct Hub {
 }
 
 impl Hub {
-    pub fn new(when_hidden: WhenHidden) -> Hub {
+    pub fn new(when_hidden: WhenHidden, folders: Folders) -> Hub {
         Hub {
             life: Life::new(when_hidden),
-            ui: None,
+            session: Session::new(folders, &session::FILES),
             hwnd: None,
             anchor: None,
             wait: slint::Timer::default(),
             retire: slint::Timer::default(),
             trim: slint::Timer::default(),
-            disarm: slint::Timer::default(),
             host: None,
-            router: Router::default(),
-            latest: None,
             pending_focus: false,
             placed: None,
             view_changed: None,
@@ -93,129 +89,18 @@ impl Hub {
         self.host = Some(host);
     }
 
-    /// Fills the view that shows from the latest snapshot, with Compact and
-    /// the height limit as the snapshot's settings say. When the view's app
-    /// left the snapshot it falls back to the hub, and the focus moves to
-    /// the hub's top.
-    fn fill(&mut self) {
-        let (Some(ui), Some(snapshot)) = (&self.ui, &self.latest) else {
-            return;
-        };
-        crate::view::theme::apply_settings(&ui.global::<Theme>(), &snapshot.settings);
-        if self.router.fill(ui, snapshot) {
-            arrived(ui);
-        }
-    }
-
     /// The native window's handle, while it exists.
     pub fn native(&self) -> Option<isize> {
         self.hwnd
     }
 
-    /// Runs `f` with the window's models, if the window exists (a reply to
-    /// a view's request, `view::intent`).
-    pub fn with_models(&self, f: impl FnOnce(&dyn Models)) {
-        if let Some(ui) = &self.ui {
-            f(ui);
-        }
-    }
-
-    /// After the router changed the view: fill it, put the focus at its top
-    /// (inside the window: Slint's focus, never the OS's), stop waiting for a
-    /// second click, and fit the window to it. Nothing here activates the
-    /// window (D39).
-    fn navigated(&mut self) {
-        self.disarm.stop();
+    /// The session moved to another view and filled it (`session::Host`'s
+    /// `navigated`): fit the window to it. Nothing here activates the window
+    /// (D39).
+    pub fn navigated(&mut self) {
         self.view_changed = Some(Instant::now());
-        self.fill();
-        if let Some(ui) = &self.ui {
-            arrived(ui);
-        }
         let steps = self.life.navigated();
         self.run(steps, None);
-    }
-
-    /// A view asked for another (`Nav.go`).
-    pub fn go(&mut self, view: View, id: &str) {
-        if self.router.go(view, id) {
-            self.navigated();
-        }
-    }
-
-    /// Back (`Nav.back`).
-    pub fn back(&mut self) {
-        self.router.back();
-        self.navigated();
-    }
-
-    /// Escape: back, or in the hub hide the window.
-    pub fn escape(&mut self) {
-        match self.router.escape() {
-            Escape::Hide => self.hide(false),
-            Escape::Back => self.navigated(),
-        }
-    }
-
-    /// A click on an action of an app (or of one of its components): it
-    /// runs, or it is armed for a second click when it asks to confirm. The
-    /// armed state is the router's, by app, action and component, so it
-    /// survives a refresh or a reordered list, and is shared by every view
-    /// until the view changes or the window hides. Views reach it through
-    /// `view::intent::send(Intent::Action { .. })`.
-    pub fn press_action(&mut self, app: &str, action: &str, component: Option<&str>) {
-        let Some(found_app) = self
-            .latest
-            .as_ref()
-            .and_then(|s| s.apps.iter().find(|a| a.id == app))
-        else {
-            warn!("No app {app}");
-            return;
-        };
-        let Some(found) = found_app.actions.iter().find(|x| x.id == action) else {
-            warn!("No action {action} for {app}");
-            return;
-        };
-        // As the button shows it (`view::action::action_ui`): an action that
-        // is not possible now, or any action while the app is busy with
-        // another, does nothing, even from a stale click or a key.
-        if let Err(why) = pressable(found_app, found) {
-            info!("{action} of {app} not run: {why}");
-            return;
-        }
-        let now = Instant::now();
-        let key = confirm::key(app, action, component);
-        match self.router.confirms.press(key, found.confirm, now) {
-            Press::Run => {
-                if let Some(host) = &self.host {
-                    let _ = host.send(crate::commands::module_action(
-                        app.into(),
-                        action.into(),
-                        component.map(String::from),
-                    ));
-                }
-            }
-            Press::Armed => {}
-        }
-        self.fill();
-        self.arm_disarm(now);
-    }
-
-    /// Fills again when the next armed action stops waiting.
-    fn arm_disarm(&mut self, now: Instant) {
-        if let Some(at) = self.router.confirms.next_expiry() {
-            self.disarm.start(
-                slint::TimerMode::SingleShot,
-                at.saturating_duration_since(now) + Duration::from_millis(10),
-                || {
-                    crate::shell::with(|s| {
-                        if s.hub.router.confirms.expire(Instant::now()) {
-                            s.hub.fill();
-                        }
-                        s.hub.arm_disarm(Instant::now());
-                    })
-                },
-            );
-        }
     }
 
     /// Testing on a PC someone uses: shown without taking the focus.
@@ -258,8 +143,7 @@ impl Hub {
 
     /// The window opens (or is shown again) on `view`.
     fn opening(&mut self, view: View, id: &str) {
-        self.disarm.stop();
-        self.router.open_at(view, id);
+        self.session.open_at(view, id);
         self.pending_focus = true;
     }
 
@@ -267,7 +151,7 @@ impl Hub {
     /// during its first show; it may take an event loop turn).
     pub fn reveal(&mut self) {
         if self.hwnd.is_none()
-            && let Some(hwnd) = self.ui.as_ref().and_then(native_handle)
+            && let Some(hwnd) = self.session.ui.as_ref().and_then(native_handle)
         {
             self.adopt(hwnd);
         }
@@ -280,11 +164,7 @@ impl Hub {
     pub fn hide(&mut self, from_blur: bool) {
         let steps = self.life.hide(Instant::now(), from_blur);
         self.run(steps, None);
-        self.disarm.stop();
-        if self.router.confirms.next_expiry().is_some() {
-            self.router.confirms.clear();
-            self.fill();
-        }
+        self.session.disarm_all();
     }
 
     /// The window got the focus; `foreground` says whether it was then the
@@ -332,9 +212,9 @@ impl Hub {
 
     /// The snapshot changed while the window is open.
     pub fn refresh(&mut self, snapshot: &HostSnapshot) {
-        self.latest = Some(snapshot.clone());
-        if self.ui.is_some() && self.life.visible() {
-            self.fill();
+        self.session.latest = Some(snapshot.clone());
+        if self.session.ui.is_some() && self.life.visible() {
+            self.session.fill();
             self.place(Place::Fit);
         }
     }
@@ -363,9 +243,7 @@ impl Hub {
                 }
                 Step::Create => match create() {
                     Ok(ui) => {
-                        self.router.new_window();
-                        router::wire(&ui);
-                        self.ui = Some(ui);
+                        self.session.adopt_window(ui);
                         self.hwnd = None;
                     }
                     Err(e) => {
@@ -376,9 +254,9 @@ impl Hub {
                 },
                 Step::Fill => {
                     if let Some(snapshot) = snapshot {
-                        self.latest = Some(snapshot.clone());
+                        self.session.latest = Some(snapshot.clone());
                     }
-                    self.fill();
+                    self.session.fill();
                 }
                 Step::WaitForNative => {
                     self.wait
@@ -413,7 +291,7 @@ impl Hub {
                         });
                 }
                 Step::Drop => {
-                    if let Some(ui) = self.ui.take() {
+                    if let Some(ui) = self.session.ui.take() {
                         let _ = ui.hide();
                         drop(ui);
                         if self.hwnd.is_some() {
@@ -443,10 +321,10 @@ impl Hub {
         let Some(hwnd) = self.hwnd else { return };
         // The theme and High Contrast as they are now, and Compact and the
         // height limit as the latest snapshot says, on every reveal.
-        if let Some(ui) = &self.ui {
+        if let Some(ui) = &self.session.ui {
             let theme = ui.global::<Theme>();
             crate::view::theme::apply(&theme, &crate::view::theme::for_window(ui.window()));
-            if let Some(snapshot) = &self.latest {
+            if let Some(snapshot) = &self.session.latest {
                 crate::view::theme::apply_settings(&theme, &snapshot.settings);
             }
         }
@@ -465,9 +343,9 @@ impl Hub {
         } else {
             traybay_platform::window::show_inactive(hwnd);
         }
-        if let Some(ui) = &self.ui {
+        if let Some(ui) = &self.session.ui {
             if std::mem::take(&mut self.pending_focus) {
-                arrived(ui);
+                session::arrived(ui);
             }
             ui.window().request_redraw();
         }
@@ -483,7 +361,7 @@ impl Hub {
         traybay_platform::window::style_flyout(hwnd);
         self.hwnd = Some(hwnd);
         self.life.native_found();
-        let Some(ui) = &self.ui else { return };
+        let Some(ui) = &self.session.ui else { return };
         crate::view::theme::apply(
             &ui.global::<Theme>(),
             &crate::view::theme::for_window(ui.window()),
@@ -505,7 +383,7 @@ impl Hub {
     /// visible on a real desktop (D36).
     fn place(&mut self, how: Place) {
         let log = how == Place::Reveal;
-        let (Some(hwnd), Some(ui)) = (self.hwnd, &self.ui) else {
+        let (Some(hwnd), Some(content)) = (self.hwnd, self.session.content_height()) else {
             return;
         };
         let test = test_anchor(std::env::var("TRAYBAY_ANCHOR").ok().as_deref());
@@ -534,9 +412,8 @@ impl Hub {
         let anchor = anchor.unwrap_or(Rect::new(work.right(), work.bottom(), 1, 1));
         let scale = monitor.scale;
         // As tall as the view wants, up to the height-limit setting; the
-        // view's scroll area takes the rest.
-        let limit = f64::from(ui.global::<Theme>().get_height_limit());
-        let content = f64::from(ui.get_content_height()).clamp(80.0, limit.max(80.0));
+        // view's scroll area takes the rest (`Session::content_height`).
+        let content = f64::from(content);
         let width = (WIDTH * scale).round() as i32;
         let wanted = (content * scale).round() as i32;
         let room = placement::place(width, wanted, anchor, screen, work, placement::GAP).max_height;
@@ -569,18 +446,6 @@ impl Hub {
     }
 }
 
-/// Whether an app's action may run now: it is possible (`enabled`) and the
-/// app is not busy with another (`pending`), as its button says.
-fn pressable(app: &AppView, action: &ActionView) -> Result<(), &'static str> {
-    if app.pending.is_some() {
-        Err("the app is busy")
-    } else if !action.enabled {
-        Err("not possible now")
-    } else {
-        Ok(())
-    }
-}
-
 /// Why the window is placed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Place {
@@ -592,23 +457,12 @@ enum Place {
     Fit,
 }
 
-/// A new view shows: no row waits for the focus any more, and the focus is
-/// at the view's top, where a screen reader says the view's title.
-pub fn arrived(ui: &FlyoutWindow) {
-    ui.global::<RowFocus>().invoke_cancel();
-    ui.invoke_focus_top();
-}
-
 fn create() -> Result<FlyoutWindow, slint::PlatformError> {
     let started = Instant::now();
     let ui = FlyoutWindow::new()?;
-    // Navigation, on a later turn: the views ask while Slint handles a click.
-    let nav = ui.global::<Nav>();
-    nav.on_go(|view, id| crate::shell::defer(move |s| s.hub.go(view, &id)));
-    nav.on_back(|| crate::shell::defer(|s| s.hub.back()));
-    nav.on_close(|| crate::shell::defer(|s| s.hub.hide(false)));
     // Slint creates the native window here, off screen and not activated
-    // (the attributes in `main.rs`); `adopt` hides it right away.
+    // (the attributes in `main.rs`); `adopt` hides it right away. The
+    // session wires `Nav` and the views (`Session::adopt_window`).
     ui.show()?;
     info!(
         "The window was created in {} ms",
@@ -666,7 +520,7 @@ fn listen(ui: &FlyoutWindow) {
                     && event.logical_key == Key::Named(NamedKey::Escape) =>
             {
                 // Back, or in the hub hide the window (today's Escape).
-                crate::shell::defer(|s| s.hub.escape());
+                session::defer(session::escape);
                 EventResult::PreventDefault
             }
             WindowEvent::CloseRequested => {
@@ -717,6 +571,11 @@ pub fn test_anchor(value: Option<&str>) -> Option<(Rect, Option<Rect>)> {
 mod tests {
     use super::*;
     use crate::tests::fixture;
+    use crate::ui::{Nav, RowFocus};
+    use crate::view::confirm;
+    use crate::view::intent::Range;
+    use crate::view::router::Router;
+    use crate::view::session::{HistoryDone, Host, arrived};
 
     /// The shell's window on the headless platform, filled by a router.
     fn headless_window() -> (FlyoutWindow, Router, HostSnapshot) {
@@ -755,14 +614,45 @@ mod tests {
         ui.hide().unwrap();
     }
 
-    /// A hub with no window yet, its host a channel the test reads.
-    fn hub_with(snapshot: &HostSnapshot) -> (Hub, std::sync::mpsc::Receiver<Command>) {
+    /// The shell as the session sees it, around a hub: the commands it was
+    /// sent are kept for the test to read.
+    struct Probe {
+        hub: Hub,
+        sent: Vec<Command>,
+    }
+
+    impl Host for Probe {
+        fn session(&mut self) -> &mut Session {
+            &mut self.hub.session
+        }
+        fn send(&mut self, command: Command) {
+            self.sent.push(command);
+        }
+        fn open(&mut self, _target: &str) {}
+        fn install_update(&mut self) {}
+        fn read_history(&mut self, _ids: Vec<String>, _range: Range, done: HistoryDone) {
+            done(Vec::new());
+        }
+        fn copy(&mut self, _text: &str) -> bool {
+            false
+        }
+        fn navigated(&mut self) {
+            self.hub.navigated();
+        }
+        fn hide(&mut self) {
+            self.hub.hide(false);
+        }
+    }
+
+    /// A hub with no window yet, in a shell that keeps what it was sent.
+    fn hub_with(snapshot: &HostSnapshot) -> Probe {
         crate::view::gallery::headless().unwrap();
-        let (tx, rx) = std::sync::mpsc::channel();
-        let mut hub = Hub::new(WhenHidden::Drop);
-        hub.set_host(tx);
-        hub.latest = Some(snapshot.clone());
-        (hub, rx)
+        let mut hub = Hub::new(WhenHidden::Drop, Folders::under(std::path::Path::new("/t")));
+        hub.session.latest = Some(snapshot.clone());
+        Probe {
+            hub,
+            sent: Vec::new(),
+        }
     }
 
     /// The owner's PC, 2026-11-29: a window shown without the focus (as a
@@ -772,21 +662,21 @@ mod tests {
     /// it, as today's flyout does.
     #[test]
     fn a_view_change_in_a_window_without_the_focus_does_not_hide_it() {
-        let (mut hub, _rx) = hub_with(&fixture("busy"));
-        hub.life.show(false);
-        hub.life.native_found();
-        hub.life.reveal();
+        let mut p = hub_with(&fixture("busy"));
+        p.hub.life.show(false);
+        p.hub.life.native_found();
+        p.hub.life.reveal();
         for view in [View::Settings, View::Hub, View::Details] {
-            hub.go(view, "");
-            hub.focused(Some(false));
-            hub.blurred();
-            assert!(hub.life.visible(), "{view:?}");
+            session::go(&mut p, view, "");
+            p.hub.focused(Some(false));
+            p.hub.blurred();
+            assert!(p.hub.life.visible(), "{view:?}");
         }
-        hub.back();
-        assert!(hub.life.visible());
-        hub.focused(Some(true));
-        hub.blurred();
-        assert!(!hub.life.visible());
+        session::back(&mut p);
+        assert!(p.hub.life.visible());
+        p.hub.focused(Some(true));
+        p.hub.blurred();
+        assert!(!p.hub.life.visible());
     }
 
     /// Opened from the tray icon while Windows kept the foreground
@@ -795,28 +685,31 @@ mod tests {
     /// coming to the front hides it.
     #[test]
     fn a_window_refused_the_foreground_hides_when_another_comes_to_the_front() {
-        let (mut hub, _rx) = hub_with(&fixture("busy"));
-        hub.hwnd = Some(7);
-        hub.life.show(true);
-        hub.life.native_found();
-        hub.life.reveal();
+        let mut p = hub_with(&fixture("busy"));
+        p.hub.hwnd = Some(7);
+        p.hub.life.show(true);
+        p.hub.life.native_found();
+        p.hub.life.reveal();
         let refused = Instant::now();
-        hub.life.refused(refused);
-        hub.go(View::Settings, "");
-        hub.blurred();
-        assert!(hub.life.visible());
-        hub.foreground_moved(7, refused + Duration::from_millis(5));
-        assert!(hub.life.had_focus());
-        hub.foreground_moved(8, refused + Duration::from_millis(10));
-        assert!(hub.life.visible(), "it had the focus: its blur hides it");
-        hub.hide(false);
+        p.hub.life.refused(refused);
+        session::go(&mut p, View::Settings, "");
+        p.hub.blurred();
+        assert!(p.hub.life.visible());
+        p.hub
+            .foreground_moved(7, refused + Duration::from_millis(5));
+        assert!(p.hub.life.had_focus());
+        p.hub
+            .foreground_moved(8, refused + Duration::from_millis(10));
+        assert!(p.hub.life.visible(), "it had the focus: its blur hides it");
+        p.hub.hide(false);
 
-        hub.life.show(true);
-        hub.life.reveal();
+        p.hub.life.show(true);
+        p.hub.life.reveal();
         let refused = Instant::now();
-        hub.life.refused(refused);
-        hub.foreground_moved(8, refused + Duration::from_millis(5));
-        assert!(!hub.life.visible());
+        p.hub.life.refused(refused);
+        p.hub
+            .foreground_moved(8, refused + Duration::from_millis(5));
+        assert!(!p.hub.life.visible());
     }
 
     /// An app with Stop, which asks to confirm.
@@ -844,14 +737,14 @@ mod tests {
     fn hiding_clears_armed_actions() {
         let mut s = fixture("busy");
         let (app, action) = confirming_stop(&mut s);
-        let (mut hub, rx) = hub_with(&s);
-        hub.press_action(&app, &action, None);
+        let mut p = hub_with(&s);
+        session::press_action(&mut p, &app, &action, None);
         let key = confirm::key(&app, &action, None);
-        assert!(hub.router.confirms.is_armed(&key, Instant::now()));
-        hub.hide(false);
-        assert!(!hub.router.confirms.is_armed(&key, Instant::now()));
-        hub.press_action(&app, &action, None);
-        assert!(rx.try_recv().is_err(), "armed again, not run");
+        assert!(p.hub.session.router.confirms.is_armed(&key, Instant::now()));
+        p.hub.hide(false);
+        assert!(!p.hub.session.router.confirms.is_armed(&key, Instant::now()));
+        session::press_action(&mut p, &app, &action, None);
+        assert!(p.sent.is_empty(), "armed again, not run");
     }
 
     /// A press on an action that is not possible now, or while the app is
@@ -876,16 +769,16 @@ mod tests {
         let mut busy = s.clone();
         set(&mut busy, true, Some("Stopping"));
         for snapshot in [disabled, busy] {
-            let (mut hub, rx) = hub_with(&snapshot);
-            hub.press_action(&app, &action, None);
-            assert!(rx.try_recv().is_err());
-            assert!(!hub.router.confirms.is_armed(&key, Instant::now()));
+            let mut p = hub_with(&snapshot);
+            session::press_action(&mut p, &app, &action, None);
+            assert!(p.sent.is_empty());
+            assert!(!p.hub.session.router.confirms.is_armed(&key, Instant::now()));
         }
         let mut fine = s.clone();
         set(&mut fine, true, None);
-        let (mut hub, rx) = hub_with(&fine);
-        hub.press_action(&app, &action, None);
-        assert!(matches!(rx.try_recv(), Ok(Command::Action { .. })));
+        let mut p = hub_with(&fine);
+        session::press_action(&mut p, &app, &action, None);
+        assert!(matches!(p.sent.first(), Some(Command::Action { .. })));
     }
 
     /// Compact and the window height come from the snapshot's settings

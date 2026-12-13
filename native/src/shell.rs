@@ -6,7 +6,7 @@
 #![forbid(unsafe_code)]
 
 use std::cell::RefCell;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tracing::{info, warn};
@@ -21,7 +21,8 @@ use traybay_platform::theme::{self, Taskbar};
 use crate::commands::{self, Opened};
 use crate::tray::{Clicked, Tray};
 use crate::ui::View;
-use crate::view::intent::{self, Effect, HistoryOf, HistoryReply, Intent, Range, Reply};
+use crate::view::intent::{self, Range};
+use crate::view::session::{self, HistoryDone, Host, Session};
 use crate::window::Hub;
 
 /// Start-up touches far more memory than an idle tray keeps (D19).
@@ -104,17 +105,19 @@ pub fn start_host(
 /// Puts a new shell on this thread.
 pub fn install(folders: Folders) {
     let shell = Shell {
+        hub: Hub::new(crate::window::when_hidden_from_env(), folders.clone()),
         folders,
         host: None,
         latest: None,
         tray: None,
         // Where the platform cannot say, the art for a dark taskbar.
         taskbar: theme::taskbar().unwrap_or_default(),
-        hub: Hub::new(crate::window::when_hidden_from_env()),
         startup_trim: slint::Timer::default(),
         exit_code: 0,
     };
     SHELL.with(|cell| *cell.borrow_mut() = Some(shell));
+    // The window's session reaches this shell as its `Host`.
+    session::install(|f| with(|s| f(s)));
 }
 
 /// Takes the shell off this thread, once the event loop has ended.
@@ -246,101 +249,6 @@ impl Shell {
         self.hub.show_view(view, id, anchor, self.latest.as_deref());
     }
 
-    /// What a view asked for (`view::intent::send`).
-    pub fn intent(&mut self, intent: Intent) {
-        let what = format!("{intent:?}");
-        match intent::resolve(intent, self.latest.as_deref(), &self.folders) {
-            Ok(Effect::Send(command)) => self.send(command),
-            Ok(Effect::Open(target)) => crate::open::open(&target),
-            Ok(Effect::InstallUpdate) => self.install_update(),
-            Ok(Effect::Press {
-                app,
-                action,
-                component,
-            }) => self.hub.press_action(&app, &action, component.as_deref()),
-            Err(e) => warn!("The window asked for {what}: {e}"),
-        }
-    }
-
-    /// Reads a history on a worker thread and hands it to `done` on the UI
-    /// thread (`view::intent::history`).
-    /// Whatever happens, `done` hears once while the window exists: with no
-    /// items when there is nothing to read, so a view never waits forever.
-    pub fn history(&mut self, of: HistoryOf, range: Range, done: Reply<HistoryReply>) {
-        let ids = match self.latest.as_deref() {
-            Some(snapshot) => intent::history_ids(snapshot, &of),
-            None => {
-                warn!("History asked for before the first snapshot");
-                Vec::new()
-            }
-        };
-        if ids.is_empty() {
-            warn!("No history for {of:?}");
-            let reply = HistoryReply {
-                of,
-                range,
-                items: Vec::new(),
-            };
-            self.hub.with_models(|ui| done(ui, reply));
-            return;
-        }
-        // The worker takes `done` from here; if no worker starts, it is
-        // still here to hear the empty reply.
-        let slot = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
-        let worker = slot.clone();
-        let dir = self.folders.history.clone();
-        let asked = of.clone();
-        let spawned = std::thread::Builder::new()
-            .name("traybay-history".into())
-            .spawn(move || {
-                let items = intent::read_history(&dir, &ids, range, chrono::Utc::now());
-                let reply = HistoryReply { of, range, items };
-                let Some(done) = worker.lock().ok().and_then(|mut d| d.take()) else {
-                    return;
-                };
-                if slint::invoke_from_event_loop(move || {
-                    with(|s| s.hub.with_models(|ui| done(ui, reply)));
-                })
-                .is_err()
-                {
-                    // The event loop is gone: Traybay is exiting.
-                }
-            });
-        if let Err(e) = spawned {
-            warn!("The history could not be read: {e}");
-            if let Some(done) = slot.lock().ok().and_then(|mut d| d.take()) {
-                let reply = HistoryReply {
-                    of: asked,
-                    range,
-                    items: Vec::new(),
-                };
-                self.hub.with_models(|ui| done(ui, reply));
-            }
-        }
-    }
-
-    /// Copy status: the latest snapshot's status text on the clipboard.
-    pub fn copy_status(&mut self, done: Reply<bool>) {
-        let text = self.latest.as_deref().map(intent::status_text);
-        match text {
-            Some(text) => self.copy(&text, done),
-            None => self.hub.with_models(|ui| done(ui, false)),
-        }
-    }
-
-    /// `text` on the clipboard; `done` hears whether it worked.
-    pub fn copy(&mut self, text: &str, done: Reply<bool>) {
-        // The window that copies owns the clipboard (null without one).
-        let copied = match traybay_platform::clipboard::set_text(self.hub.native(), text) {
-            Ok(()) => true,
-            Err(e) => {
-                warn!("Could not copy: {e}");
-                false
-            }
-        };
-        self.hub.with_models(|ui| done(ui, copied));
-    }
-
     fn toggle(&mut self, anchor: Option<Rect>) {
         self.hub.toggle(anchor, self.latest.as_deref());
     }
@@ -351,7 +259,7 @@ impl Shell {
             // As today: the window opens on the status details.
             Clicked::Status => self.show_view(View::Details, "", None),
             Clicked::SignIn => {
-                if let Some(command) = crate::tray::sign_in_command(snapshot.as_deref()) {
+                if let Some(command) = commands::sign_in_command(snapshot.as_deref()) {
                     self.send(command);
                 }
             }
@@ -510,5 +418,68 @@ impl Shell {
         self.shutdown();
         self.hub.close();
         drop(self.tray.take());
+    }
+}
+
+/// What the window's session asks of the Windows shell (`view::session`):
+/// the host thread, the desktop and the window's life.
+impl Host for Shell {
+    fn session(&mut self) -> &mut Session {
+        &mut self.hub.session
+    }
+
+    fn send(&mut self, command: Command) {
+        Shell::send(self, command);
+    }
+
+    fn open(&mut self, target: &str) {
+        crate::open::open(target);
+    }
+
+    fn install_update(&mut self) {
+        Shell::install_update(self);
+    }
+
+    /// Reads the day files on a worker thread. Whatever happens, `done`
+    /// hears once: with no items when no worker starts.
+    fn read_history(&mut self, ids: Vec<String>, range: Range, done: HistoryDone) {
+        // The worker takes `done` from here; if no worker starts, it is
+        // still here to hear the empty reply.
+        let slot = Arc::new(Mutex::new(Some(done)));
+        let worker = slot.clone();
+        let dir = self.folders.history.clone();
+        let spawned = std::thread::Builder::new()
+            .name("traybay-history".into())
+            .spawn(move || {
+                let items = intent::read_history(&dir, &ids, range, chrono::Utc::now());
+                if let Some(done) = worker.lock().ok().and_then(|mut d| d.take()) {
+                    done(items);
+                }
+            });
+        if let Err(e) = spawned {
+            warn!("The history could not be read: {e}");
+            if let Some(done) = slot.lock().ok().and_then(|mut d| d.take()) {
+                done(Vec::new());
+            }
+        }
+    }
+
+    fn copy(&mut self, text: &str) -> bool {
+        // The window that copies owns the clipboard (null without one).
+        match traybay_platform::clipboard::set_text(self.hub.native(), text) {
+            Ok(()) => true,
+            Err(e) => {
+                warn!("Could not copy: {e}");
+                false
+            }
+        }
+    }
+
+    fn navigated(&mut self) {
+        self.hub.navigated();
+    }
+
+    fn hide(&mut self) {
+        self.hub.hide(false);
     }
 }

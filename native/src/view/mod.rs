@@ -6,7 +6,9 @@
 //! by id), `confirm` (armed actions), `action` (an action button's words),
 //! `rows` (app rows, levels and tones), `icons` (app icons), `intent` (what
 //! a view asks of Traybay: host commands, opening things, history, the
-//! clipboard), `gallery` (the widget gallery of debug and test builds).
+//! clipboard), `session` (what the window does with what runs it, behind
+//! the `Host` trait: the Windows shell, or the web demo's sample host),
+//! `gallery` (the widget gallery of debug and test builds).
 //!
 //! Views (one lane each, one module each): `hub`, `all_apps`, `panel`,
 //! `details`, `settings`, `about`, `history`.
@@ -18,6 +20,14 @@
 /// `router::wire` sets on every window. Words that name the old PowerShell
 /// tray ("Your PowerShell Traybay ...") are not the product and keep theirs.
 pub const PRODUCT: &str = "Traybay";
+
+/// The views' clock: std's in the app. The web demo (`native-web-demo/`)
+/// compiles these modules for wasm32, where `std::time::Instant::now`
+/// panics, so there it is the browser's (`web_time`, the demo's dependency).
+#[cfg(not(target_arch = "wasm32"))]
+pub use std::time::Instant;
+#[cfg(target_arch = "wasm32")]
+pub use web_time::Instant;
 
 // The kit is written ahead of the views that use it: until each view lane
 // lands, parts of it have no caller outside the tests.
@@ -39,6 +49,7 @@ pub mod list;
 pub mod router;
 #[allow(dead_code, reason = "the kit for the view lanes")]
 pub mod rows;
+pub mod session;
 pub mod theme;
 
 // The accessibility tree test; needs the gallery's headless windows.

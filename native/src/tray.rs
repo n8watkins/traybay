@@ -152,14 +152,6 @@ fn app_lines(app: &AppView) -> Line {
     }
 }
 
-/// What clicking "Start at sign-in" sends to the host: the setting turned
-/// the other way. The host writes the sign-in entry from it, except in a
-/// home of its own (D47). Nothing before the first snapshot, which alone
-/// says what the setting is now.
-pub fn sign_in_command(snapshot: Option<&HostSnapshot>) -> Option<Command> {
-    snapshot.map(|s| Command::SetLaunchAtSignIn(!s.settings.launch_at_sign_in))
-}
-
 /// The menu for a snapshot.
 pub fn model(snapshot: &HostSnapshot) -> Vec<Line> {
     let mut lines = vec![
@@ -742,6 +734,7 @@ mod tests {
     /// Tauri app did (D47): a click turns the setting the other way.
     #[test]
     fn start_at_sign_in_turns_the_setting_the_other_way() {
+        use crate::commands::sign_in_command;
         let mut s = fixture("healthy");
         s.settings.launch_at_sign_in = false;
         assert_eq!(

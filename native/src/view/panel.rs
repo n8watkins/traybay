@@ -6,11 +6,11 @@
 #![forbid(unsafe_code)]
 
 use std::rc::Rc;
-use std::time::Instant;
 
 use slint::{Model, ModelRc, VecModel};
 use traybay_core::model::{ActionKindView, ActionView, AppView, LevelName};
 
+use super::Instant;
 use super::action::action_ui;
 use super::confirm::{self, Confirms};
 use super::format::{self, Tone};
@@ -878,7 +878,7 @@ mod tests {
         }
         w.router.fill(&w.ui, &w.snapshot);
         w.draw().unwrap();
-        crate::window::arrived(&w.ui);
+        crate::view::session::arrived(&w.ui);
         w.draw().unwrap();
         w
     }
@@ -1040,7 +1040,7 @@ mod tests {
         };
         let mut w = view_window(crate::ui::View::Panel, &shot, Look::Light, Font::Test).unwrap();
         set_memory(&mut w, mb);
-        crate::window::arrived(&w.ui);
+        crate::view::session::arrived(&w.ui);
         w.draw().unwrap();
         w
     }

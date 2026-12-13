@@ -475,7 +475,7 @@ mod tests {
         let shot = SHOTS.iter().find(|s| s.state == "busy-whole").unwrap();
         let mut w = view_window(crate::ui::View::Details, shot, Look::Light, Font::Test).unwrap();
         w.draw().unwrap();
-        crate::window::arrived(&w.ui);
+        crate::view::session::arrived(&w.ui);
         // Whether the focused control is in a bar, and where it is.
         let focus = |w: &ViewWindow| {
             let probe = w.ui.focus_probe();

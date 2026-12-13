@@ -6,7 +6,9 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use super::Instant;
 
 /// How long an armed action waits for its second click.
 pub const WINDOW: Duration = Duration::from_secs(4);

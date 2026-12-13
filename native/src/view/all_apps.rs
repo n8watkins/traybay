@@ -51,7 +51,7 @@ fn stage_armed(stage: &mut super::router::Stage) {
     stage.confirms.press(
         super::confirm::key("voicedock", "stop", None),
         true,
-        std::time::Instant::now(),
+        super::Instant::now(),
     );
 }
 
@@ -285,7 +285,7 @@ mod tests {
         let shot = SHOTS.iter().find(|s| s.state == "pinned").unwrap();
         let mut w = view_window(View::AllApps, shot, Look::Light, Font::Test).unwrap();
         w.draw().unwrap();
-        crate::window::arrived(&w.ui);
+        crate::view::session::arrived(&w.ui);
         let probe = w.ui.focus_probe();
         let tab = |w: &super::super::gallery::ViewWindow| {
             let text: SharedString = Key::Tab.into();
