@@ -1035,3 +1035,19 @@ A spike (pull request #114) proved it, but had to copy parts of traybay-core, be
 - **traybay-platform gets a third arm** for targets that are neither Windows nor Unix (`spawn`, `signal`, `folders`): nothing can be started or stopped there, and the calls say so (`Unsupported`, `false`).
   The alternative was to keep the demo off the crate and pass the clock format and High Contrast in through the window's host; that would have changed `view::format` and `view::theme` for the demo's sake, while the third arm is a few lines that leave every caller as it is, and `locale` and `contrast` already have non-Windows answers.
 - **CI:** job Lint runs clippy on traybay-core without `host`, and on it and traybay-platform for `wasm32-unknown-unknown`, so neither half stops building unnoticed.
+
+## D61. The web demo is the app's own window on a sample host (2026-12-13)
+
+`native-web-demo/` compiles the app's `native/ui/main.slint` and the app's own Rust for the window (`native/src/view`, `commands.rs`, `report.rs`, `recent.rs`, by `#[path]`, not copied) to WebAssembly, on traybay-core without its host (D60).
+It is a demo on sample data for Traybay's build page, never a product: Traybay stays Windows only.
+
+- **What the demo adds** is what runs the window, behind `view::session::Host`: `shell.rs` (sizes the canvas to the view as the Windows shell sizes its window, the clipboard through the browser, the tips below) and `sample.rs` (the app's own fixtures `busy` and `trouble`, a little deterministic drift, the window's commands carried out on them, Start through "Starting" and Stop through "Stopping", a made-up but irregular 24 hours and 7 days, and the summary worked out again with `pins::level`, `pins::headline` and `pins::counts`, which the host uses too).
+- **What needs Traybay on Windows says so in the window's own tooltip** (the `Tip` global, now exported by `main.slint`), where the click was: "On Windows, this opens Traybay's log." That covers the logs, folders and settings file, an app's Open links and own actions, Reload settings, Check now, installing an update, Start at sign-in (its switch still turns) and Close.
+- **Renderer:** FemtoVG on WebGL, linked only into the demo; the app keeps the software renderer (D41), which cannot draw images on wasm.
+  Slint's `accessibility` feature stays on, as in the app; it costs about 0.5 KB gzipped, and does nothing in a browser yet (AccessKit has no web adapter).
+- **Less motion:** `Theme.reduce-motion` makes the switch knob and the scroll bar change at once (the app leaves it off); the demo sets it from `prefers-reduced-motion` and then stops its drift.
+- **What the page gets** is three functions, `set_scene(id)`, `reset()` and `set_look(light|dark|contrast|system)`, and the canvas's `data-` attributes and two events (`traybay-demo-ready`, `traybay-demo-error`) to read: nothing of Slint's API, which the Royalty-free license forbids exposing (section 3).
+  Scenes: `hub`, `panel`, `details`, `history`, `settings`, `about`, `compact`, `warning`, `update` and `trouble`.
+  A panic hides the canvas and the page keeps its poster.
+- **Lockfile:** the demo's `Cargo.lock` started from `native/Cargo.lock`, and every crate the two share must stay at the app's version; job Web demo fails otherwise, so the browser shows the Slint the app ships.
+- **CI:** job Web demo lints and builds the demo, then drives it in headless Chromium (`native-web-demo/test/demo.test.mjs`): every scene by `set_scene` and by real clicks, every control that needs Windows, the looks, less motion, and no console error.

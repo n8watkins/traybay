@@ -1,0 +1,485 @@
+//! What runs the window in a page: the web demo's `view::session::Host`.
+//!
+//! The Windows shell (`native/src/shell.rs`) runs the window beside the
+//! host thread, the tray and the desktop; this one runs it on the sample
+//! host (`crate::sample`). What the window asks is carried out by the app's
+//! own code (`view::session`); this shell only does what the Windows one
+//! does around it, for a page: it sends commands to the sample, sizes the
+//! canvas to the view as the Windows shell sizes the window, reads the
+//! sample's history and the browser's clipboard. What only Traybay on
+//! Windows can do (open a file or folder, install an update, start at sign
+//! in, an app's own action) it says in the window's own tooltip, where the
+//! click was: "On Windows, this opens Traybay's log."
+//!
+//! The page reads how the demo is doing from the canvas's `data-` attributes
+//! (`data-ready`, `data-scene`, `data-view`, `data-look`, `data-failed`) and
+//! two events (`traybay-demo-ready`, `traybay-demo-error`), not from any
+//! function (D61).
+
+use std::cell::{Cell, RefCell};
+use std::path::Path;
+use std::time::Duration;
+
+use slint::ComponentHandle;
+use slint::winit_030::winit::event::{ElementState, WindowEvent};
+use slint::winit_030::winit::keyboard::{Key, NamedKey};
+use slint::winit_030::{EventResult, WinitWindowAccessor};
+use traybay_core::command::Command;
+use traybay_core::folders::Folders;
+use wasm_bindgen::prelude::*;
+
+use crate::sample::{self, Applied, SAMPLE, SampleHost};
+use crate::ui::{FlyoutWindow, Theme, Tip, View};
+use crate::view::intent::Range;
+use crate::view::session::{self, HistoryDone, Host, Session};
+use crate::view::theme::{Choice, NIGHT_SKY};
+
+/// The window's width, as the Windows shell's (`window.rs`).
+const WIDTH: f32 = 380.0;
+/// A reading every 2 seconds (the real host's pace is close).
+const TICK: Duration = Duration::from_secs(2);
+/// How long a "On Windows, this ..." tip stays.
+const TIP_FOR: Duration = Duration::from_millis(3500);
+
+#[wasm_bindgen(inline_js = r#"
+export function copy_text(text) {
+  try { navigator.clipboard.writeText(text).catch(() => {}); return true; } catch (e) { return false; }
+}
+export function prefers(query) {
+  try { return matchMedia(query).matches; } catch (e) { return false; }
+}
+export function mark(name, value) {
+  const canvas = document.getElementById("canvas");
+  if (canvas) canvas.dataset[name] = value;
+}
+export function ready() {
+  const canvas = document.getElementById("canvas");
+  if (!canvas) return;
+  canvas.dataset.ready = "true";
+  canvas.dispatchEvent(new CustomEvent("traybay-demo-ready", { bubbles: true }));
+}
+export function failed(message) {
+  const canvas = document.getElementById("canvas");
+  if (!canvas) return;
+  canvas.style.visibility = "hidden";
+  canvas.dataset.failed = "true";
+  canvas.dispatchEvent(new CustomEvent("traybay-demo-error", { bubbles: true, detail: message }));
+}
+"#)]
+extern "C" {
+    fn copy_text(text: &str) -> bool;
+    fn prefers(query: &str) -> bool;
+    fn mark(name: &str, value: &str);
+    fn ready();
+    fn failed(message: &str);
+}
+
+thread_local! {
+    static SHELL: RefCell<Option<Shell>> = const { RefCell::new(None) };
+    /// Where the pointer last was, in the window's logical pixels: where a
+    /// tip shows.
+    static POINTER: Cell<(f32, f32)> = const { Cell::new((WIDTH / 2.0, 40.0)) };
+}
+
+/// Runs `f` on the shell now, if it runs. Called only at the top of an event
+/// loop turn (a posted closure, a timer, an export), so never re-entered.
+pub fn with(f: impl FnOnce(&mut Shell)) {
+    SHELL.with(|cell| {
+        if let Ok(mut shell) = cell.try_borrow_mut()
+            && let Some(shell) = shell.as_mut()
+        {
+            f(shell);
+        }
+    });
+}
+
+/// How `view::session` reaches this shell's `Host`.
+fn reach(f: &mut dyn FnMut(&mut dyn Host)) {
+    with(|s| f(s));
+}
+
+/// The look the page asked for.
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    Light,
+    Dark,
+    Contrast,
+    /// The browser's: light or dark, and High Contrast under forced colors.
+    System,
+}
+
+impl Look {
+    fn name(self) -> &'static str {
+        match self {
+            Look::Light => "light",
+            Look::Dark => "dark",
+            Look::Contrast => "contrast",
+            Look::System => "system",
+        }
+    }
+}
+
+/// A scene: one view of one sample, as the build page tells its story.
+struct Scene {
+    id: &'static str,
+    fixture: &'static str,
+    update: bool,
+    compact: bool,
+    view: View,
+    app: &'static str,
+}
+
+const SCENES: &[Scene] = &[
+    scene("hub", "busy", View::Hub, ""),
+    scene("panel", "busy", View::Panel, "voicedock"),
+    scene("details", "busy", View::Details, ""),
+    scene("history", "busy", View::History, "voicedock"),
+    scene("settings", "busy", View::Settings, ""),
+    scene("about", "busy", View::About, ""),
+    Scene {
+        compact: true,
+        ..scene("compact", "busy", View::Hub, "")
+    },
+    scene("warning", "busy", View::Panel, "leadscraper"),
+    Scene {
+        update: true,
+        ..scene("update", "busy", View::Hub, "")
+    },
+    scene("trouble", "trouble", View::Hub, ""),
+];
+
+const fn scene(id: &'static str, fixture: &'static str, view: View, app: &'static str) -> Scene {
+    Scene {
+        id,
+        fixture,
+        update: false,
+        compact: false,
+        view,
+        app,
+    }
+}
+
+pub struct Shell {
+    session: Session,
+    host: SampleHost,
+    look: Look,
+    /// The browser asks for less motion: no drift, no animations.
+    still: bool,
+    /// Counts scenes, so a step of an action started in the last one does
+    /// nothing in this one.
+    scene_count: u64,
+    ticker: slint::Timer,
+    tip: slint::Timer,
+}
+
+/// Starts the window, on the hub, in the browser's look.
+pub fn run() -> Result<(), slint::PlatformError> {
+    // A panic aborts: the page hides the canvas and keeps its poster.
+    std::panic::set_hook(Box::new(|info| {
+        failed(&format!("The Traybay demo stopped: {info}"))
+    }));
+    let font = crate::test_font::TestFont::new()?;
+    // Inter stays registered for as long as the page lives.
+    std::mem::forget(font);
+    let ui = FlyoutWindow::new()?;
+    hear_window(&ui);
+    let mut session = Session::new(Folders::under(Path::new("/traybay")), &SAMPLE);
+    session.adopt_window(ui);
+    let shell = Shell {
+        session,
+        host: SampleHost::new("busy", false),
+        look: Look::System,
+        still: false,
+        scene_count: 0,
+        ticker: slint::Timer::default(),
+        tip: slint::Timer::default(),
+    };
+    SHELL.with(|cell| *cell.borrow_mut() = Some(shell));
+    session::install(reach);
+    let mut shown = Ok(());
+    with(|s| {
+        s.apply_look();
+        s.set_scene("hub");
+        s.ticker
+            .start(slint::TimerMode::Repeated, TICK, || with(Shell::tick));
+        if let Some(ui) = &s.session.ui {
+            shown = ui.show();
+        }
+    });
+    shown?;
+    fit_after_frames();
+    slint::run_event_loop()
+}
+
+/// After every frame: the canvas fits the view again. A view's preferred
+/// height is known for sure only once Slint has laid out and drawn what a
+/// fill changed (a view's parts are made as it shows), so the size read
+/// right after a fill can be the last view's. The first frame also tells
+/// the page the demo is ready.
+fn fit_after_frames() {
+    with(|s| {
+        let Some(ui) = &s.session.ui else { return };
+        let first = Cell::new(true);
+        let set = ui.window().set_rendering_notifier(move |state, _| {
+            if let slint::RenderingState::AfterRendering = state {
+                slint::Timer::single_shot(Duration::ZERO, || with(|s| s.place()));
+                if first.replace(false) {
+                    ready();
+                }
+            }
+        });
+        if let Err(e) = set {
+            failed(&format!("The Traybay demo cannot draw: {e}"));
+        }
+    });
+}
+
+/// What the window hears from the browser before Slint does: where the
+/// pointer is (for tips), and Escape (Back, as on Windows).
+fn hear_window(ui: &FlyoutWindow) {
+    ui.window().on_winit_window_event(|window, event| {
+        let scale = window.scale_factor();
+        match event {
+            WindowEvent::CursorMoved { position, .. } => {
+                POINTER.set((position.x as f32 / scale, position.y as f32 / scale));
+            }
+            WindowEvent::Touch(touch) => {
+                POINTER.set((
+                    touch.location.x as f32 / scale,
+                    touch.location.y as f32 / scale,
+                ));
+            }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && event.logical_key == Key::Named(NamedKey::Escape) =>
+            {
+                session::defer(session::escape);
+                return EventResult::PreventDefault;
+            }
+            _ => {}
+        }
+        EventResult::Propagate
+    });
+}
+
+impl Shell {
+    /// Shows a scene, its sample new (`crate::set_scene`).
+    pub fn set_scene(&mut self, id: &str) {
+        let scene = SCENES.iter().find(|s| s.id == id).unwrap_or(&SCENES[0]);
+        self.scene_count += 1;
+        self.host = SampleHost::new(scene.fixture, scene.update);
+        if scene.compact {
+            self.host.apply(Command::SetCompact(true));
+        }
+        self.hide_tip();
+        self.session.latest = Some(self.host.now.clone());
+        self.session.open_at(scene.view, scene.app);
+        self.session.fill();
+        if let Some(ui) = &self.session.ui {
+            session::arrived(ui);
+        }
+        mark("scene", scene.id);
+        self.shown();
+    }
+
+    /// `light`, `dark`, `contrast` or `system` (`crate::set_look`).
+    pub fn set_look(&mut self, look: &str) {
+        self.look = match look {
+            "light" => Look::Light,
+            "dark" => Look::Dark,
+            "contrast" => Look::Contrast,
+            _ => Look::System,
+        };
+        self.apply_look();
+        self.session.fill();
+        self.shown();
+    }
+
+    /// The look on the window's `Theme`, as the golden pictures set it
+    /// (`view::gallery`): the choice, then Inter and its metrics. Under
+    /// `system`, the browser's light or dark and forced colors; and less
+    /// motion when the browser asks for it, whatever the look.
+    fn apply_look(&mut self) {
+        let Some(ui) = &self.session.ui else { return };
+        let (dark, contrast) = match self.look {
+            Look::Light => (false, false),
+            Look::Dark => (true, false),
+            Look::Contrast => (true, true),
+            Look::System => (
+                prefers("(prefers-color-scheme: dark)"),
+                prefers("(forced-colors: active)"),
+            ),
+        };
+        let theme = ui.global::<Theme>();
+        crate::view::theme::apply(
+            &theme,
+            &Choice {
+                dark: dark || contrast,
+                contrast: contrast.then_some(NIGHT_SKY),
+                font: "Inter",
+            },
+        );
+        // Inter's ascent and descent (`hhea`): 1984 and 494 of 2048 units.
+        theme.set_ascent(1984.0 / 2048.0);
+        theme.set_descent(494.0 / 2048.0);
+        self.still = prefers("(prefers-reduced-motion: reduce)");
+        theme.set_reduce_motion(self.still);
+        mark("look", self.look.name());
+    }
+
+    /// A reading: the sample drifts (unless the browser asks for less
+    /// motion), and a `system` look follows the browser's.
+    fn tick(&mut self) {
+        self.apply_look();
+        if !self.still {
+            self.host.tick();
+        }
+        self.refresh();
+    }
+
+    /// The sample changed: the window shows it.
+    fn refresh(&mut self) {
+        self.session.latest = Some(self.host.now.clone());
+        self.session.fill();
+        self.shown();
+    }
+
+    /// After a fill: the canvas fits the view once Slint has laid it out,
+    /// on the next turn, as the Windows shell fits its window.
+    fn shown(&mut self) {
+        mark(
+            "view",
+            &format!("{:?}", self.session.router.view()).to_lowercase(),
+        );
+        slint::Timer::single_shot(Duration::ZERO, || with(|s| s.place()));
+    }
+
+    /// The canvas as the window: 380 wide, as tall as the view wants up to
+    /// the height limit (Settings, Window height).
+    fn place(&self) {
+        let (Some(ui), Some(height)) = (&self.session.ui, self.session.content_height()) else {
+            return;
+        };
+        let size = slint::LogicalSize::new(WIDTH, height);
+        let window = ui.window();
+        if window.size().to_logical(window.scale_factor()) != size {
+            window.set_size(size);
+        }
+    }
+
+    /// The next step of an app's Start, Stop or Restart, after `ms`.
+    fn later(&mut self, steps: Vec<(u32, String)>) {
+        let scene = self.scene_count;
+        for (ms, app) in steps {
+            slint::Timer::single_shot(Duration::from_millis(ms.into()), move || {
+                with(|s| {
+                    if s.scene_count == scene {
+                        s.host.step(&app);
+                        s.refresh();
+                    }
+                })
+            });
+        }
+    }
+
+    /// What only Traybay on Windows does, in the window's tooltip where the
+    /// click was: "On Windows, this opens Traybay's log."
+    fn on_windows(&mut self, what: &str) {
+        let Some(ui) = &self.session.ui else { return };
+        let (x, y) = POINTER.get();
+        let tip = ui.global::<Tip>();
+        let text = format!("On Windows, this {what}.");
+        mark("tip", &text);
+        tip.set_text(text.into());
+        tip.set_x(x - 24.0);
+        tip.set_y(y + 20.0);
+        tip.set_above(y - 8.0);
+        tip.set_shown(true);
+        self.tip.start(slint::TimerMode::SingleShot, TIP_FOR, || {
+            with(Shell::hide_tip)
+        });
+    }
+
+    fn hide_tip(&mut self) {
+        self.tip.stop();
+        mark("tip", "");
+        if let Some(ui) = &self.session.ui {
+            let tip = ui.global::<Tip>();
+            if tip.get_text().starts_with("On Windows, this ") {
+                tip.set_shown(false);
+                tip.set_text("".into());
+            }
+        }
+    }
+
+    /// What opening `target` does on Windows, in words.
+    fn opens(&self, target: &str) -> String {
+        let folders = &self.session.folders;
+        let path = Path::new(target);
+        if path.starts_with(&folders.logs) {
+            "opens Traybay's log".into()
+        } else if path == folders.base() {
+            "opens Traybay's folder, where its settings file is".into()
+        } else if target.starts_with("http://") || target.starts_with("https://") {
+            format!("opens {target} in your browser")
+        } else {
+            format!("opens {target}")
+        }
+    }
+}
+
+impl Host for Shell {
+    fn session(&mut self) -> &mut Session {
+        &mut self.session
+    }
+
+    fn send(&mut self, command: Command) {
+        match self.host.apply(command) {
+            Applied::Done => self.refresh(),
+            Applied::Later(steps) => {
+                self.refresh();
+                self.later(steps);
+            }
+            Applied::Windows(what) => {
+                self.refresh();
+                self.on_windows(&what);
+            }
+            Applied::Nothing => {}
+        }
+    }
+
+    fn open(&mut self, target: &str) {
+        let what = self.opens(target);
+        self.on_windows(&what);
+    }
+
+    fn install_update(&mut self) {
+        let version = self.host.now.update.available.clone().unwrap_or_default();
+        self.on_windows(&format!("downloads Traybay {version} and installs it"));
+    }
+
+    fn read_history(&mut self, ids: Vec<String>, range: Range, done: HistoryDone) {
+        let (hours, points) = range.hours_and_points();
+        let items = ids
+            .into_iter()
+            .map(|id| {
+                let history = sample::history(&self.host.now, &id, hours, points);
+                (id, history)
+            })
+            .collect();
+        done(items);
+    }
+
+    fn copy(&mut self, text: &str) -> bool {
+        copy_text(text)
+    }
+
+    fn navigated(&mut self) {
+        self.hide_tip();
+        self.shown();
+    }
+
+    fn hide(&mut self) {
+        self.on_windows("hides the window until you click Traybay in the tray");
+    }
+}
