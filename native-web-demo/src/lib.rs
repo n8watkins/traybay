@@ -55,6 +55,10 @@ use wasm_bindgen::prelude::*;
 /// Starts the window in `<canvas id="canvas">`.
 #[wasm_bindgen(start)]
 pub fn start() -> Result<(), JsValue> {
+    // A panic aborts (an "unreachable" in the page); say why first.
+    std::panic::set_hook(Box::new(|info| {
+        shell::console_error(&format!("traybay demo panicked: {info}"));
+    }));
     shell::run().map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
