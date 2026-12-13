@@ -10,6 +10,6 @@
     { "id": "compact", "title": "Compact", "fixture": "busy", "view": "hub", "compact": true },
     { "id": "warning", "title": "A memory warning", "fixture": "busy", "view": "panel", "app": "leadscraper" },
     { "id": "update", "title": "An update", "fixture": "busy", "view": "hub", "update": true },
-    { "id": "trouble", "title": "An app that failed", "fixture": "trouble", "view": "hub" }
+    { "id": "trouble", "title": "An app that failed", "fixture": "trouble", "view": "hub", "update": true }
   ]
 }
