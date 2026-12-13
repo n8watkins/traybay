@@ -66,7 +66,10 @@ jobs:
   # Publishes the pack to the R2 bucket the build pages load demos from
   # (D62), under <app>/<version>/, then latest.json. The job waits for the
   # owner's approval of environment demo-publish, which holds the only
-  # secrets that can write to the bucket. A version already in the bucket is
+  # secrets that can write to the bucket: an R2 access key pair limited to
+  # that one bucket (R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) and the account
+  # id. Such a token works only with R2's S3-compatible API, so the upload is
+  # the AWS CLI's s3api, not wrangler. A version already in the bucket is
   # never overwritten (publish-demo.mjs).
   publish:
     name: Publish the web demo to R2
@@ -87,11 +90,12 @@ jobs:
         with:
           name: traybay-web-demo-${{ github.ref_name }}
           path: ${{ runner.temp }}/traybay-web-demo
-      - name: wrangler
-        run: npm install --global wrangler@4.169.0
+      # The AWS CLI is on GitHub's ubuntu runners; nothing is installed.
+      - run: aws --version
       - name: Upload
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TAG: ${{ github.ref_name }}
         run: |
