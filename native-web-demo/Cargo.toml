@@ -3,7 +3,7 @@
 # at every release so it cannot go stale (docs/DECISIONS.md, D61).
 #
 # A workspace of its own with its own lockfile, like `native/` (D33):
-# nothing here changes what the Windows app or the Tauri app resolve. Its
+# nothing here changes what the Windows app or the libraries resolve. Its
 # Slint and the rest of the stack it shares with the app must be the
 # versions `native/Cargo.lock` has; `tests/demo.test.mjs` fails otherwise.
 [workspace]

@@ -1,8 +1,6 @@
-# The native shell is a workspace of its own, with its own Cargo.lock: its
-# dependencies (Slint, a newer tray-icon) never change the lockfile or the
-# features of the Tauri app, which stays in the repo as the rollback build
-# until it is deleted (D33, D46, D47). Its path dependencies stay members of
-# the root workspace.
+# The native app is a workspace of its own, with its own Cargo.lock (D33):
+# its dependencies (Slint, tray-icon) never change the libraries' lockfile.
+# Its path dependencies stay members of the root workspace.
 [workspace]
 
 [package]
@@ -30,8 +28,7 @@ all = { level = "warn", priority = -1 }
 
 # The exe users get since the switch: `traybay.exe`, the name 0.6.x's sign-in
 # entry, Start menu shortcut and update restart all use (docs/DECISIONS.md,
-# D47). The package keeps its name, so the crate stays apart from the Tauri
-# app's (`traybay`, in the root workspace).
+# D47). The package keeps its name, `traybay-native`.
 [[bin]]
 name = "traybay"
 path = "src/main.rs"

@@ -1,6 +1,6 @@
 //! Where the installer put the app: the `InstallLocation` of its
 //! Installed-apps entry (per user, `HKCU\...\Uninstall\<product>`), which
-//! both the Tauri bundle's setup and the native installer write, quoted.
+//! the installer writes, quoted (as the 0.6.x setup did).
 
 use std::path::PathBuf;
 

@@ -51,8 +51,6 @@ crates/
                          ownership, the lease, settings; tested against the fake module
 native/                  the app (traybay.exe): tray icon, menu and a Slint window around the
                          host, its updater, and its NSIS installer
-app/                     the Tauri app, the 0.6.x shell: kept as the rollback build until
-                         the switch is confirmed, then deleted; no longer released
 docs/
   DECISIONS.md       why things are the way they are
   NATIVE-SWITCH.md   the plan of the native switch and the rename
@@ -88,14 +86,12 @@ An app's installer can run `traybay --stop-app <id>` before it replaces the app'
 `traybay.exe` is a windowed program, so a script waits for it with `Start-Process -Wait -PassThru` and reads `ExitCode`.
 `native/installer/build-installer.ps1` makes the installer; after each release, the App release workflow (`.github/workflows/app-release.yml`) builds, signs and publishes it with the update feed.
 
-The Tauri app (the rollback build until it is deleted) embeds its window, so build the window before Cargo builds the app:
+The window's sample snapshots in `native/fixtures/*.json` are kept by hand; the window's tests, its gallery and the web demo read them.
 
-```bash
-npm ci --prefix app/ui && npm run build --prefix app/ui
-cargo build --workspace
-```
-
-`npm run fixtures:json --prefix app/ui` rewrites `native/fixtures/*.json` from `app/ui/preview/fixtures.ts`.
+The Tauri app of 0.6.x is gone from the repository (D71); it is in the git history.
+One piece of Tauri stays on purpose: the release workflows sign every installer with the Tauri CLI (`@tauri-apps/cli`, pinned in `package.json`) and its updater key format.
+Every installed Traybay checks an update's signature against that key (`native/updater-key.pub`), so changing the signer or the key would stop installed copies from updating.
+Do not remove it.
 
 Commits follow Conventional Commits and land through pull requests; see [RELEASING.md](RELEASING.md) and [AGENTS.md](AGENTS.md).
 

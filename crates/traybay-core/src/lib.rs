@@ -1,4 +1,4 @@
-//! Traybay's host logic, with no window and no Tauri: a plain library that
+//! Traybay's host logic, with no window: a plain library that
 //! the tray app drives and that is tested with data and with the conformance
 //! kit's fake module.
 //!

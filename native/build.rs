@@ -4,7 +4,7 @@ fn main() {
     // What the window and the gallery draw besides `ui/`: the example apps'
     // icons and Traybay's own.
     println!("cargo:rerun-if-changed=../spec/examples/icons");
-    println!("cargo:rerun-if-changed=../app/src-tauri/icons/128x128.png");
+    println!("cargo:rerun-if-changed=icons/128x128.png");
     // The tray's art, embedded by `src/badge.rs`.
     println!("cargo:rerun-if-changed=icons/tray");
     // The widget gallery only in builds with debug assertions (debug and
@@ -75,7 +75,7 @@ fn embed_windows_resources() {
     // The exe is `traybay.exe`, the name the sign-in entry, the shortcut and
     // an update's restart use (D47). InternalName stays `traybay-native`:
     // it is how CI and App release tell a release build of this shell from
-    // the Tauri app's exe of the same name.
+    // the 0.6.x app's exe of the same name.
 
     let rc = format!(
         r#"#include <winver.h>

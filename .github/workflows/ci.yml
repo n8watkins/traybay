@@ -66,25 +66,9 @@ jobs:
       # sign with (the root's pinned devDependency, installed above).
       - name: The release scripts' tests
         run: node --test scripts/*.test.mjs
-      - name: Linux packages for the tray and the WebView
-        if: runner.os == 'Linux'
-        # The package mirrors' DNS fails now and then: retry the whole step.
-        run: |
-          for attempt in 1 2 3 4 5; do
-            sudo apt-get -o Acquire::Retries=3 update --error-on=any \
-              && sudo apt-get -o Acquire::Retries=3 install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
-              && exit 0
-            echo "::warning::apt failed (attempt $attempt of 5)"; sleep $((attempt * 15))
-          done
-          exit 1
-      - name: Build the window (the app embeds it)
-        run: npm ci --prefix app/ui && npm run build --prefix app/ui
       - run: rustup toolchain install # the version in rust-toolchain.toml
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: npm run lint
-      # The test-only e2e feature (--install-update) has code `npm run lint` never compiles.
-      - name: Clippy with the e2e feature
-        run: cargo clippy -p n8tray --features e2e --all-targets --locked -- -D warnings
       # traybay-core without its host runtime (`default-features = false`) is
       # what the web demo (native-web-demo/) links: it must keep compiling,
       # here and for the browser, with traybay-platform's third arm.
@@ -106,13 +90,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/ui/package-lock.json
-      - name: Build the window (the app embeds it)
-        run: npm ci --prefix app/ui && npm run build --prefix app/ui
       - run: rustup toolchain install # the version in rust-toolchain.toml
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -133,24 +110,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Linux packages for the tray and the WebView
-        if: runner.os == 'Linux'
-        # The package mirrors' DNS fails now and then: retry the whole step.
-        run: |
-          for attempt in 1 2 3 4 5; do
-            sudo apt-get -o Acquire::Retries=3 update --error-on=any \
-              && sudo apt-get -o Acquire::Retries=3 install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
-              && exit 0
-            echo "::warning::apt failed (attempt $attempt of 5)"; sleep $((attempt * 15))
-          done
-          exit 1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/ui/package-lock.json
-      - name: Build the window (the app embeds it)
-        run: npm ci --prefix app/ui && npm run build --prefix app/ui
       - run: rustup toolchain install # the version in rust-toolchain.toml
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --workspace --locked
@@ -166,42 +125,6 @@ jobs:
             echo "::error::the kit should refuse contract 2 manifests with exit code 1, got $code"
             exit 1
           fi
-      - name: The TypeScript bindings match the Rust types
-        if: matrix.os == 'ubuntu-latest'
-        shell: bash
-        run: |
-          changed="$(git status --porcelain -- app/ui/src/bindings)"
-          if [ -n "$changed" ]; then
-            echo "::error::app/ui/src/bindings is out of date; run cargo test and commit the result."
-            echo "$changed"
-            exit 1
-          fi
-
-  # The old window's view models and keyboard (Vitest), which include the
-  # check that the JSON fixtures in native/fixtures match what the app/ui
-  # generator writes. No browser: the old
-  # window's pictures (Playwright) are no longer made per pull request.
-  ui:
-    name: Window
-    needs: changes
-    if: needs.changes.outputs.checks == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/ui/package-lock.json
-      - run: npm ci
-        working-directory: app/ui
-      - run: npm run typecheck
-        working-directory: app/ui
-      - run: npm test
-        working-directory: app/ui
 
   # The native shell (traybay-native, D33): lint and tests on Windows and Linux
   # (the Linux run compiles and tests the non-Windows stubs), and on Windows a
@@ -525,9 +448,9 @@ jobs:
           if-no-files-found: ignore
 
   # npm run release:check exactly as release-kit's Release workflow runs it:
-  # on a bare Ubuntu runner, without the GTK and WebKit packages the app
-  # needs (D28). A tag is only published when this passes, so a pull request
-  # that would break it fails here instead of at release time.
+  # on a bare Ubuntu runner, with no system packages (D28). A tag is only
+  # published when this passes, so a pull request that would break it fails
+  # here instead of at release time.
   release-check:
     name: Release check (bare Linux)
     needs: changes
@@ -635,7 +558,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, kit, lint, lint-windows, test, ui, native, native-e2e, native-update, release-check, web-demo]
+    needs: [changes, kit, lint, lint-windows, test, native, native-e2e, native-update, release-check, web-demo]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
