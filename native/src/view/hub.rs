@@ -117,7 +117,7 @@ fn stage_alert_line(stage: &mut super::router::Stage) {
 /// Shown while the hub has no app at all.
 const EMPTY: &str = "No apps yet. An app appears here once it installs its manifest.";
 
-/// The tray app's own tile: its private memory as the figure ("13 MB"),
+/// The tray app's own row: its private memory as the figure ("13 MB"),
 /// the words in full for the tooltip and a screen reader ("Traybay itself,
 /// 13 MB, its window 88 MB"), and its last 15 minutes. `name` is the
 /// product's name as the shell shows it.
@@ -219,11 +219,10 @@ pub fn pill_words(level: LevelName, issues: usize) -> String {
     }
 }
 
-/// The last 15 minutes of all the apps together, for the tile "Memory, all
-/// apps": each step is the sum of the apps' memory at that step, the
+/// The last 15 minutes of all the apps together, for the summary line:
+/// each step is the sum of the apps' memory at that step, the
 /// histories lined up at their newest end (an app that started later has
-/// fewer steps). The rows carry no sparkline of their own (D63): one app's
-/// last 15 minutes are in its card, with its CPU.
+/// fewer steps).
 pub fn summed_history(s: &HostSnapshot) -> Vec<f64> {
     let histories: Vec<&[f64]> = s
         .apps
@@ -336,7 +335,6 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     model.set_level_words(format::level_words(s.level).into());
     model.set_level_text(pill_words(s.level, issues.len()).into());
     model.set_issues(ModelRc::from(Rc::new(VecModel::from(issues))));
-    model.set_summary(format::title_summary(s.memory.n8_mb).into());
     model.set_summary_label(format::title_summary_label(s).into());
     let all = summed_history(s);
     let all_spark = if format::has_history(Some(&all)) {
@@ -561,13 +559,11 @@ mod tests {
         for shot in SHOTS {
             let w = view_window(View::Hub, shot, Look::Light, Font::Test).unwrap();
             let hub = w.ui.hub();
-            assert!(!hub.get_summary().is_empty(), "{}", shot.state);
             assert!(
-                hub.get_summary_label().contains(hub.get_summary().as_str()),
-                "{}: \"{}\" says \"{}\"",
+                hub.get_summary_label().ends_with(" in all"),
+                "{}: {}",
                 shot.state,
-                hub.get_summary_label(),
-                hub.get_summary()
+                hub.get_summary_label()
             );
             assert!(hub.get_own().ends_with(" MB"), "{}", shot.state);
             assert!(
@@ -580,7 +576,6 @@ mod tests {
         }
         let busy = SHOTS.iter().find(|s| s.state == "busy").unwrap();
         let mut w = view_window(View::Hub, busy, Look::Light, Font::Test).unwrap();
-        assert_eq!(w.ui.hub().get_summary(), "1.9 GB");
         assert_eq!(
             w.ui.hub().get_summary_label(),
             "3 of 4 running · 1.9 GB in all"
@@ -595,7 +590,6 @@ mod tests {
         snapshot.memory.n8_mb = 2_150.0;
         snapshot.memory.text = "2.1 GB in all".into();
         w.router.fill(&w.ui, &snapshot);
-        assert_eq!(w.ui.hub().get_summary(), "2.1 GB");
         assert_eq!(
             w.ui.hub().get_summary_label(),
             "4 of 4 running · 2.1 GB in all"

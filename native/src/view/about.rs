@@ -43,18 +43,10 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
 }
 
 /// What Traybay itself costs right now (this app, and its window while it
-/// has one) and the pressure it last sent to the apps: the rows of
-/// `details::overall` that have no place on the hub.
+/// has one) and the pressure it last sent to the apps: in full
+/// (`details::tray_facts`); the hub's last row has the short of it.
 pub fn facts(s: &HostSnapshot) -> Vec<KeyValue> {
-    super::details::overall(s)
-        .into_iter()
-        .filter(|kv| {
-            matches!(
-                kv.key.as_str(),
-                "This app" | "This window" | "Pressure sent"
-            )
-        })
-        .collect()
+    super::details::tray_facts(s)
 }
 
 pub fn wire(ui: &dyn Models) {

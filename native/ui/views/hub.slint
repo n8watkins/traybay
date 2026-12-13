@@ -1,14 +1,16 @@
 // The hub (`Hub.tsx`, `HubHead`, `HubFoot` and `UpdateBanner.tsx`, in the
 // look Traybay shares with Pulse, D63): the title bar with the level pill,
-// the line that says what is wrong when no row does, the two tiles (the
-// memory of all apps, and the tray app itself), then in the scroll area the
-// card of the tile that is open, the update banner, the main view's apps
-// (each with its card under it while it is open), the manifest problems and
-// the more line, and the bottom bar. Over it, when the pill is pressed
-// while something is wrong, the layer that says what.
+// the line that says what is wrong when no row does, the quiet summary line
+// (how many apps run, their memory, the chart of all of them; it opens
+// nothing), then in the scroll area the update banner, the main view's apps
+// (each with its card under it while it is open), the manifest problems,
+// the more line and Traybay's own row, and the bottom bar. Over the list,
+// when the pill is pressed, the status layer: what is wrong, the recent
+// warnings and Copy status.
 //
-// A card opens in place: `Nav.view` is `panel`, `details` or `history`
-// while one shows, on this page (`Nav.page`). Words and numbers come from
+// These open in place: `Nav.view` is `panel` while an app's card shows and
+// `details` while the status layer does, on this page (`Nav.page`). The
+// Resource history is a page of its own. Words and numbers come from
 // Rust (`view::hub`); the product name is the title bar's own default.
 import {
     Theme, TitleBar, ScrollArea, Banner, BannerKind, AlertLine, GlyphName, AppRow, RowAction, RowFocus, ProblemRow, MoreLine,
@@ -304,8 +306,7 @@ export component HubView inherits Rectangle {
                     }
                 }
 
-                // The list, as wide as the tiles (a row and its card line
-                // up with them), with `.flyout-inner`'s own 6 px at the
+                // The list, with `.flyout-inner`'s own 6 px at the
                 // bottom, inside the scroll area, so the last row scrolls
                 // up to its own room above the bottom bar.
                 VerticalLayout {

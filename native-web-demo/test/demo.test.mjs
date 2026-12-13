@@ -233,6 +233,9 @@ describe("the demo in a browser", () => {
     await until({ view: "history" }, "History again");
     await page.keyboard.press("Escape");
     await until({ view: "hub" }, "Escape leaves the history");
+    // The hub is drawn on the next frame: a click sent before it would
+    // land on the page that just left, which has no gear.
+    await page.waitForTimeout(250);
     // Settings is a page: View's Compact and Normal, then About from its
     // version line.
     await click(318, 26);

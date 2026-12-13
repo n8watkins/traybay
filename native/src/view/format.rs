@@ -123,14 +123,6 @@ pub fn percent(value: Option<f64>) -> String {
     }
 }
 
-/// The title bar's summary next to the level pill: Traybay's memory in all
-/// ("1.9 GB", the owner's choice of 2026-11-29, as "3/4" confused him), the
-/// same with nothing pinned. Its words in full are `title_summary_label`,
-/// the tooltip and what a screen reader says.
-pub fn title_summary(n8_mb: f64) -> String {
-    memory(Some(n8_mb))
-}
-
 /// A paragraph's words, split at its spaces, for a `Banner` whose link
 /// flows after its last word (`words`).
 pub fn words(text: &str) -> slint::ModelRc<slint::SharedString> {
@@ -138,8 +130,8 @@ pub fn words(text: &str) -> slint::ModelRc<slint::SharedString> {
     slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(words)))
 }
 
-/// What a screen reader says for the summary: the words in full, as the
-/// tray's status line has them ("3 of 4 running · 1.9 GB in all",
+/// The hub's summary line: the words in full, as the tray's status line
+/// has them ("3 of 4 running · 1.9 GB in all",
 /// "Nothing pinned · 1.9 GB in all"), never "3 slash 4".
 pub fn title_summary_label(s: &HostSnapshot) -> String {
     format!("{} · {}", s.pinned_text, s.memory.text)
@@ -1118,14 +1110,10 @@ mod tests {
     }
 
     #[test]
-    fn the_title_bar_summary_is_n8s_memory_and_its_label_says_it_in_full() {
-        assert_eq!(title_summary(1945.6), "1.9 GB");
-        assert_eq!(title_summary(312.0), "312 MB");
+    fn the_summary_line_says_the_apps_and_their_memory_in_full() {
         let s = fixture("pinned");
-        assert_eq!(title_summary(s.memory.n8_mb), "768 MB");
         assert_eq!(title_summary_label(&s), "1 of 1 running · 768 MB in all");
         let s = fixture("busy");
-        assert_eq!(title_summary(s.memory.n8_mb), "1.9 GB");
         assert_eq!(title_summary_label(&s), "3 of 4 running · 1.9 GB in all");
     }
 

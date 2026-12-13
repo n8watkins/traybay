@@ -179,7 +179,7 @@ pub struct Router {
     /// The page the last fill showed; `None` after an open. A fill that
     /// shows another counts a visit (`Nav.visit`), and the window's focus
     /// goes to the page's top; a card that opens or closes on the page that
-    /// shows is no visit, and the focus stays on the row or tile pressed.
+    /// shows is no visit, and the focus stays on the row or the pill pressed.
     page_shown: Option<View>,
     /// Fixed recent warnings (a golden picture's); `None`: the source's
     /// (`session::Source::warnings`, the log's in the app).
@@ -305,7 +305,7 @@ impl Router {
 
     /// The page that shows: the view, or for a card the page it is on. An
     /// app's card is in All apps when it was opened there or the app is not
-    /// in the main view, else in the hub; the tiles' cards are the hub's.
+    /// in the main view, else in the hub; the status layer is the hub's.
     pub fn page(&self, snapshot: &HostSnapshot) -> View {
         match self.view {
             View::Panel => {
@@ -778,8 +778,12 @@ mod tests {
                 }),
                 "{name}-model.slint has a component"
             );
-            let view = read(&format!("views/{name}.slint"));
-            assert!(star(&view).is_empty(), "{name}.slint");
+            // The status layer has a model and no view file: it is drawn
+            // in the hub's.
+            if *name != "details" {
+                let view = read(&format!("views/{name}.slint"));
+                assert!(star(&view).is_empty(), "{name}.slint");
+            }
             // Every exported type starts with the view's name (`AllApps...`),
             // so two lanes never export the same name through the chain
             // (Slint only warns when they do, and Rust then sees one).

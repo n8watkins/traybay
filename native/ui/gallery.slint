@@ -8,7 +8,7 @@
 import {
     Theme, Level, Tone, Glyph, GlyphName, Label, IconButton, SmallButton,
     LinkButton, TextLink, HeadLink, ActionButton, QuietLink, SegmentTrack, Pill, PillButton, Tag, AppIcon,
-    SummaryTile, CardFrame, MoreRow,
+    CardFrame, MoreRow,
     ProgressBar, AppRow, RowAction, RowData, RowList, ProblemRow, MoreLine,
     Banner, BannerKind, AlertLine, Section, SectionHeading, GroupHeading,
     Divider, Switch, ToggleRow, Say, SayLine, ActionsRow, ComponentRow,
@@ -333,72 +333,6 @@ component GalleryPage inherits VerticalLayout {
                         name: "broken";
                         message: "Manifest invalid: /status: \"type\" is required";
                     }
-                }
-                State { text: "The tiles: at rest, hovered; open (joined to its card), keyboard focus"; }
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    padding-bottom: 6px;
-                    spacing: 6px;
-                    SummaryTile {
-                        compact: false;
-                        title: "Memory, all apps";
-                        value: "1.9 GB";
-                        spark-line: root.spark-lines[0];
-                        spark-fill: root.spark-fills[0];
-                    }
-                    SummaryTile {
-                        compact: false;
-                        title: "Traybay itself";
-                        value: "13 MB";
-                        spark-line: root.spark-lines[3];
-                        spark-fill: root.spark-fills[3];
-                        demo-hover: true;
-                    }
-                }
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    padding-bottom: 6px;
-                    spacing: 6px;
-                    SummaryTile {
-                        compact: false;
-                        title: "Memory, all apps";
-                        value: "1.9 GB";
-                        spark-line: root.spark-lines[1];
-                        spark-fill: root.spark-fills[1];
-                        open: true;
-                    }
-                    SummaryTile {
-                        compact: false;
-                        title: "Traybay itself";
-                        value: "13 MB";
-                        demo-focus: true;
-                    }
-                }
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    padding-bottom: 10px;
-                    CardFrame {
-                        label: "Resource history";
-                        round-top-right: true;
-                        HorizontalLayout {
-                            padding: 10px;
-                            alignment: start;
-                            QuietLink { text: "24 hours and 7 days"; }
-                            QuietLink { text: "Every app"; demo-hover: true; }
-                        }
-                    }
-                }
-                State { text: "Compact tiles"; }
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    padding-bottom: 6px;
-                    spacing: 6px;
-                    SummaryTile { compact: true; title: "Memory, all apps"; short-title: "All apps"; value: "1.9 GB"; }
-                    SummaryTile { compact: true; title: "Traybay itself"; short-title: "Traybay"; value: "13 MB"; }
                 }
             }
 

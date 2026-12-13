@@ -35,15 +35,15 @@ export global HubModel {
     // tone's color), so the line under the title bar is left out.
     in-out property <bool> alert-carried;
     // The layer with what is wrong shows.
-    // The tile "Memory, all apps": the memory of every app ("1.9 GB"), the
-    // words in full for a screen reader and the tooltip ("3 of 4 running ·
-    // 1.9 GB in all"), and the last 15 minutes of all the apps together.
-    in-out property <string> summary;
+    // The summary line: how many apps run and their memory ("3 of 4
+    // running · 1.9 GB in all"), and the last 15 minutes of all the apps
+    // together.
     in-out property <string> summary-label;
     in-out property <string> summary-spark-line;
     in-out property <string> summary-spark-fill;
-    // The tile for the tray app itself: its memory ("13 MB"), the words in
-    // full ("Traybay itself, 13 MB, its window 88 MB"), its last 15 minutes.
+    // Traybay's own row: its memory ("13 MB"), the words in full for a
+    // screen reader ("Traybay itself, 13 MB, 0.1% CPU, its window 88 MB"),
+    // its last 15 minutes.
     in-out property <string> own;
     in-out property <string> own-label;
     // Traybay's own row: the line under its name ("This app · its window
