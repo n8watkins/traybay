@@ -255,10 +255,11 @@ function Press($e) {
   if ($e.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $p.Toggle(); return }
   # A row, a tile or the status pill: a button that opens a card in place
   # says whether it is open, and UI Automation then offers it as something
-  # to expand or collapse, not to invoke.
+  # to expand or collapse, not to invoke. Slint has one action for the two
+  # (`accessible-action-expand`, the button's own press), reached by Expand
+  # whether the card is open or not; Collapse does nothing in Slint 1.19.
   if ($e.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) {
-    $open = $p.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Expanded
-    try { if ($open) { $p.Collapse() } else { $p.Expand() } } catch { Log "note: pressing '$label' reported: $($_.Exception.Message)" }
+    try { $p.Expand() } catch { Log "note: pressing '$label' reported: $($_.Exception.Message)" }
     return
   }
   throw "'$label' cannot be pressed"
