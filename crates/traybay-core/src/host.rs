@@ -66,13 +66,6 @@ pub struct Options {
     pub sample_open: StdDuration,
     /// How often it measures while the window is closed.
     pub sample_closed: StdDuration,
-    /// Apps to start once, as if the user wanted them: those the move of the
-    /// data folder stopped (`crate::migrate`).
-    pub start_first: Vec<String>,
-    /// Lines for Details that are not about a manifest, such as a move of
-    /// the data folder that has to wait, or an old data folder that is kept
-    /// (`crate::migrate`).
-    pub notices: Vec<Problem>,
     /// The waits before restarting an app after its first, second and third
     /// crash in 10 minutes (D14: 5 s, 30 s, 2 min); shorter only in tests.
     pub restart_delays: [StdDuration; 3],
@@ -88,8 +81,6 @@ impl Options {
             tick: StdDuration::from_secs(1),
             sample_open: StdDuration::from_secs(3),
             sample_closed: StdDuration::from_secs(10),
-            start_first: Vec::new(),
-            notices: Vec::new(),
             restart_delays: crate::supervisor::RESTART_DELAYS,
         }
     }
@@ -410,10 +401,6 @@ struct Host {
     table: ProcessTable,
     table_at: Option<Instant>,
     lease: LeaseWriter,
-    /// The apps the move stopped that this host was given to start
-    /// (`Options::start_first`); once each has been started, the journal
-    /// forgets them (`data::handed_over`).
-    handover: std::collections::HashSet<String>,
     _watcher: Option<notify::RecommendedWatcher>,
     rescan: Receiver<()>,
     rescan_due: Option<Instant>,
@@ -479,11 +466,7 @@ impl Host {
                 None
             }
         };
-        let mut intent: HashMap<String, bool> = options
-            .start_first
-            .iter()
-            .map(|id| (id.clone(), true))
-            .collect();
+        let mut intent: HashMap<String, bool> = HashMap::new();
         let settings = settings::load(&options.folders.settings_file);
         log_loaded(&settings, "read");
         let (done_tx, done_rx) = mpsc::channel();
@@ -500,10 +483,8 @@ impl Host {
         if let Some(restart) = &restart {
             intent.extend(restart.intent.clone());
         }
-        let handover = options.start_first.iter().cloned().collect();
         Host {
             lease: LeaseWriter::new(&run, pid, started_at),
-            handover,
             options,
             on_event,
             settings,
@@ -637,8 +618,7 @@ impl Host {
     /// Reads the modules folder again and brings the apps in line with it.
     fn reconcile(&mut self) {
         self.scanned_at = Instant::now();
-        let mut found = discovery::discover(&self.options.folders.modules);
-        found.problems.extend(self.options.notices.iter().cloned());
+        let found = discovery::discover(&self.options.folders.modules);
         for problem in &found.problems {
             let key = format!("problem:{}", problem.file.display());
             if self.limiter.due(&key, &problem.message, Utc::now()) {
@@ -909,15 +889,6 @@ impl Host {
                     settings.enabled && app.supported() && (app.auto_start(&settings) || app.wanted)
                 }
             };
-            // The apps the move stopped before a crash: once this host has
-            // used that, the journal forgets them (`data::handed_over`).
-            if self.handover.remove(&id)
-                && self.handover.is_empty()
-                && let Err(e) = crate::migrate::data::handed_over(&self.options.folders)
-            {
-                warn!("The move's journal could not be updated: {e}");
-            }
-            let app = self.apps.get_mut(&id).unwrap();
             if !wanted {
                 continue;
             }

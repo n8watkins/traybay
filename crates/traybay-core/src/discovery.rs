@@ -33,10 +33,6 @@ pub enum ProblemKind {
     Builtin,
     /// Another manifest with the same id won.
     Duplicate,
-    /// Not a manifest: the move from the data folder of before the rename
-    /// has to wait or failed
-    /// (`crate::migrate`).
-    Migration,
 }
 
 /// A manifest the host cannot use, and why.

@@ -38,9 +38,9 @@ pub fn feed_urls(channel: Channel) -> Vec<String> {
 
 /// The published feeds for a channel, in the format Tauri's updater reads,
 /// in the order they are read: Traybay's, at the repository's own name. (The
-/// feeds installs from before the rename read stay where they are as the
-/// stepping stone; docs/NATIVE-SWITCH.md, "The update feed after the repo
-/// rename".) A list, so a later move can read a new feed first again.
+/// feeds installs from before the rename read stay where they are, frozen
+/// at R2, the stepping stone (D70); docs/NATIVE-SWITCH.md, "The update feed
+/// after the repo rename".) A list, so a later move can read a new feed first again.
 pub fn default_feed_urls(channel: Channel) -> [&'static str; 1] {
     match channel {
         Channel::Stable => {

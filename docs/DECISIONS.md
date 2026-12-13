@@ -1234,3 +1234,24 @@ The 2026-12-13 audit found that when Traybay gave up on an app after four exits 
 - **Tests:** `a_crash_loop_is_restarted_then_given_up_and_says_why` in `crates/traybay-core/tests/fake_module.rs` runs the fake module's new `--crash-after-seconds` with `--exit-code 3` through four exits with short delays (`Options::restart_delays`, D14's 5 s, 30 s and 2 min outside tests), and checks the planned delays, the restarts, the give-up row and log line with the code and both paths, the four runs' last words in the kept file, no fifth start, and Start running it again; before this change it failed with no exit code in the row.
   Unit tests in `app_log` and `supervisor` pin the trim, the pruning and the wording of exit codes.
 - **Memory was not measured.** `native/scripts/measure.ps1` runs only on a Windows desktop and there is no memory job in CI; the change adds no thread and no buffer, only a file handle per started app.
+
+## D70. R3: the move from the old name is removed, and the old feeds stay frozen at R2 (2026-12-13)
+
+R2 (0.9.0) has run on the owner's PC without a fault (owner step 8), and the owner asked for nothing of the old name to remain, so the next release is R3 (docs/NATIVE-SWITCH.md, "When the migration code goes").
+
+- **Removed:** `crates/traybay-core/src/migrate/` (the move of the data folder, the install folder, the sign-in value, the old single-instance names and the old WebView folders) and everything only it used.
+  That is `Options::start_first`, `Options::notices` and the host's hand-over journal; `Folders::old` and `TRAYBAY_OLD_HOME`; `ProblemKind::Migration`; `traybay_platform::single::tauri_copy_exit` and `mutex_exists`; `autostart::remove_other`; and the `recycle` module with the `Win32_UI_Shell` feature it alone needed.
+  In the native app: the first-start call, the leftovers' clean-up, the `TRAYBAY_TEST_MIGRATION_CRASH` test hook (and the release checks that looked for it), and the test that compared the old instance names.
+- **The installer** loses its migration section: it no longer looks for, closes or removes an N8 Tray install, and an update keeps the shortcuts as they are.
+  `verify-installer.ps1` now compares a fresh install with R2's own (v0.9.0's installer, checked against its checksums) instead of with 0.6.0's under the old name, and runs this build's `/P /UPDATE` over R2's install.
+- **A leftover `migration.json`, or an old data folder, is left alone.**
+  Nothing reads them any more and nothing deletes them: Traybay never removes a file of the user's that it does not own today.
+- **The old feeds stay frozen at R2.**
+  Installs from before the rename read `latest.json` on the latest release, so App release still publishes one, but as a byte copy of v0.9.0's own `latest.json`, downloaded from that release and checked to name 0.9.0's installer on v0.9.0; it is never written from the new feed again.
+  Such an install takes R2, which still carries the move, and R2 then takes the current release from `traybay-windows.json`.
+  `beta.json` stays as D49 left it, untouched.
+  `native/scripts/check-release.mjs` enforces both (`checkFrozenFeeds`, with self-tests), and v0.9.0 must never be deleted from GitHub.
+- **0.7.x needs no stepping stone:** 0.7.x (R0) and 0.7.0-rc.1 read `traybay-windows.json` and `traybay-beta-windows.json` first, so a copy still on one of those would update straight to R3 and skip the move (a fresh Traybay with default settings, and the old install left in place; nothing deleted).
+  The owner confirmed on 2026-12-13 that no PC but his ever ran the app under its old name, and his is on 0.9.0, so no copy takes that path.
+- **The name check** (`scripts/check-text.mjs`) now allows the old name only in history and in the Tauri app and the places that name its crate, until lane 5 deletes it; its section rule, used only by the installer's migration section, is gone.
+- **The Bridge job's 0.6.0 run**, which the R3 lane names as its proof, was removed by D54; R2's path from 0.6.0 was proven when R2 shipped and does not change here.

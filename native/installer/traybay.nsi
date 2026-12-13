@@ -1,12 +1,8 @@
 ; Traybay's installer (NSIS 3, per-user, no administrator rights).
 ;
 ; It installs Traybay into %LOCALAPPDATA%\Programs\Traybay, with its Installed-apps entry, its Start
-; menu shortcut and the AppUserModelID dev.n8builds.traybay, and it replaces the install of the same
-; app under its old name (the native 0.7.x or the Tauri 0.6.x) as an ordinary update: the old app's
-; updater runs it, and the migration section (below, the only place that names the old app) removes
-; the old entry, shortcuts and files (docs/NATIVE-SWITCH.md, "The install itself, on Windows"). The
-; first start of traybay.exe does the rest (traybay-core's migrate module). Its shape and flags follow
-; what Tauri's NSIS template did for the old app, so the old updaters can run it:
+; menu shortcut and the AppUserModelID dev.n8builds.traybay. Traybay's own updater runs it with the
+; flags below (native/src/update.rs), which follow Tauri's NSIS template:
 ;
 ;   /P        passive: progress only, no questions
 ;   /S        silent: no window at all (NSIS's own flag)
@@ -27,16 +23,12 @@
 ;   EXE_SRC       the built exe (native\target\release\traybay.exe); it is installed as MAIN_BINARY.exe
 ;   ICON_FILE     the icon of the installer and of the uninstaller
 ;   OUT_FILE      path of the installer to write
-;   OLD_PRODUCT_NAME, OLD_MAIN_BINARY, OLD_BUNDLE_ID: the install this one replaces (defaults in the
-;                 migration section); a test build passes test names here too
 ;
 ; The shortcut macros follow Tauri's NSIS template (Apache-2.0 or MIT); closing the running app does
 ; not (see "closing the running app" below).
 ;
-; Never touched, by the installer and the uninstaller alike: %LOCALAPPDATA%\Traybay and the old
-; app's data folder (the host's own folders: settings, history, hosted apps; the first start moves
-; the old one's files) and every process except the traybay.exe of this folder and the old app's
-; exe in its install folder.
+; Never touched, by the installer and the uninstaller alike: %LOCALAPPDATA%\Traybay (the host's own
+; folder: settings, history, hosted apps) and every process except the traybay.exe of this folder.
 
 !ifndef PRODUCT_NAME
   !define PRODUCT_NAME "Traybay"
@@ -106,13 +98,8 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 Var PassiveMode
 Var UpdateMode
 Var NoShortcutMode
-; The exe whose running copies CloseOurCopies closes: ours, or the old app's.
+; The exe whose running copies CloseOurCopies closes: this folder's traybay.exe.
 Var CloseExe
-; The old install that this install replaces (the migration section below), and which of its
-; shortcuts the user had: Traybay's take their place.
-Var OldDir
-Var HadOldStartMenu
-Var HadOldDesktop
 
 !define MUI_ICON "${ICON_FILE}"
 !define MUI_UNICON "${ICON_FILE}"
@@ -503,8 +490,6 @@ Function .onInit
   ${IfNot} ${Errors}
     StrCpy $UpdateMode 1
   ${EndIf}
-  StrCpy $HadOldStartMenu 0
-  StrCpy $HadOldDesktop 0
 
   SetShellVarContext current
   ${If} ${RunningX64}
@@ -513,7 +498,7 @@ Function .onInit
 
   ; Without /D=dir: the folder an earlier install of Traybay recorded, else the per-user default,
   ; the per-user program folder Windows suggests (so the program and the data folder
-  ; %LOCALAPPDATA%\Traybay never share a name). The old app's folder is never reused.
+  ; %LOCALAPPDATA%\Traybay never share a name).
   ${If} $INSTDIR == "${PLACEHOLDER_INSTALL_DIR}"
     StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${PRODUCT_NAME}"
     ReadRegStr $4 HKCU "${MANUPRODUCTKEY}" ""
@@ -536,13 +521,11 @@ Function RunMainBinary
 FunctionEnd
 
 Function CreateOrUpdateStartMenuShortcut
-  ; An update keeps the shortcuts as they are, so a shortcut the user removed stays removed; an
-  ; update from the old app puts Traybay's where the old one's was.
+  ; An update keeps the shortcuts as they are, so a shortcut the user removed stays removed.
   ${If} $NoShortcutMode = 1
     Return
   ${EndIf}
   ${If} $UpdateMode = 1
-  ${AndIf} $HadOldStartMenu <> 1
     Return
   ${EndIf}
   CreateShortcut "$SMPROGRAMS\${PRODUCT_NAME}.lnk" "$INSTDIR\${MAIN_BINARY}.exe"
@@ -554,127 +537,14 @@ Function CreateOrUpdateDesktopShortcut
     Return
   ${EndIf}
   ${If} $UpdateMode = 1
-  ${AndIf} $HadOldDesktop <> 1
     Return
   ${EndIf}
   CreateShortcut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${MAIN_BINARY}.exe"
   !insertmacro SetLnkAppUserModelId "$DESKTOP\${PRODUCT_NAME}.lnk"
 FunctionEnd
 
-; ---- the move from N8 Tray (removed in R3) ---------------------------------------------------
-;
-; After Traybay is installed, an N8 Tray install is removed: its running copy closed (the one in
-; its folder only; in an update its updater has already exited), its files, its Start menu and
-; desktop shortcuts (only those that start its exe; Traybay's take their place), its jump lists
-; and its Installed-apps and publisher keys. A file still locked is left for Traybay's first
-; start, which deletes the folder when only N8 Tray's files are left in it. N8 Tray's data folder
-; (%LOCALAPPDATA%\N8Tray) and its sign-in value are the first start's too, never this.
-; Nothing here can fail the install: Traybay is in place already, and the log says what was left.
-
-; The install this one replaces.
-!ifndef OLD_PRODUCT_NAME
-  !define OLD_PRODUCT_NAME "N8 Tray"
-!endif
-!ifndef OLD_MAIN_BINARY
-  !define OLD_MAIN_BINARY "n8tray"
-!endif
-!ifndef OLD_BUNDLE_ID
-  !define OLD_BUNDLE_ID "com.n8watkins.n8tray"
-!endif
-!define OLD_UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${OLD_PRODUCT_NAME}"
-!define OLD_MANUPRODUCTKEY "${MANUKEY}\${OLD_PRODUCT_NAME}"
-
-; Sets $OldDir to N8 Tray's install folder ("" when there is none).
-Function FindOldInstall
-  StrCpy $OldDir ""
-  ReadRegStr $0 HKCU "${OLD_UNINSTKEY}" "InstallLocation"
-  ${If} $0 != ""
-    ; Recorded quoted, as both N8 Tray installers wrote it.
-    StrCpy $1 $0 1
-    ${If} $1 == '"'
-      StrCpy $0 $0 "" 1
-      StrCpy $0 $0 -1
-    ${EndIf}
-    StrCpy $OldDir $0
-  ${ElseIf} ${FileExists} "$LOCALAPPDATA\${OLD_PRODUCT_NAME}\${OLD_MAIN_BINARY}.exe"
-    StrCpy $OldDir "$LOCALAPPDATA\${OLD_PRODUCT_NAME}"
-  ${EndIf}
-  ; Never this install's own folder (a by-hand /D=dir pointing at it).
-  ${If} $OldDir == $INSTDIR
-    StrCpy $OldDir ""
-  ${EndIf}
-FunctionEnd
-
-; Records which of N8 Tray's shortcuts the user had (those that start its exe), before they go.
-Function FindOldShortcuts
-  ${If} $OldDir != ""
-    !insertmacro IsShortcutTarget "$SMPROGRAMS\${OLD_PRODUCT_NAME}.lnk" "$OldDir\${OLD_MAIN_BINARY}.exe"
-    Pop $HadOldStartMenu
-    !insertmacro IsShortcutTarget "$DESKTOP\${OLD_PRODUCT_NAME}.lnk" "$OldDir\${OLD_MAIN_BINARY}.exe"
-    Pop $HadOldDesktop
-  ${EndIf}
-FunctionEnd
-
-Function RemoveOldInstall
-  ${If} $OldDir == ""
-  ${AndIfNot} ${FileExists} "$SMPROGRAMS\${OLD_PRODUCT_NAME}.lnk"
-    ReadRegStr $0 HKCU "${OLD_UNINSTKEY}" "DisplayName"
-    ${If} $0 == ""
-      Return
-    ${EndIf}
-  ${EndIf}
-  Push "${PRODUCT_NAME} ${VERSION} setup: removing ${OLD_PRODUCT_NAME} ('$OldDir')"
-  Call SetupLog
-  ${If} $OldDir != ""
-  ${AndIf} ${FileExists} "$OldDir\${OLD_MAIN_BINARY}.exe"
-    StrCpy $CloseExe "$OldDir\${OLD_MAIN_BINARY}.exe"
-    StrCpy $1 0
-    ${Do}
-      Call CloseOurCopies
-      Pop $0
-      ${If} $0 = 0
-        ${ExitDo}
-      ${EndIf}
-      IntOp $1 $1 + 1
-      ${If} $1 >= 3
-        Push "${OLD_PRODUCT_NAME} still runs from $OldDir; Traybay's first start asks it to exit and deletes what is left"
-        Call SetupLog
-        ${ExitDo}
-      ${EndIf}
-      Sleep 1000
-    ${Loop}
-    Delete "$OldDir\${OLD_MAIN_BINARY}.exe"
-    Delete "$OldDir\${OLD_MAIN_BINARY}.exe.old"
-    Delete "$OldDir\${OLD_MAIN_BINARY}.exe.new"
-    Delete "$OldDir\uninstall.exe"
-    RMDir "$OldDir"
-    ${If} ${FileExists} "$OldDir\*.*"
-      Push "Left in place: $OldDir still holds files (a locked file, or one that is not ${OLD_PRODUCT_NAME}'s)"
-      Call SetupLog
-    ${EndIf}
-  ${EndIf}
-  ${If} $HadOldStartMenu = 1
-    !insertmacro UnpinShortcut "$SMPROGRAMS\${OLD_PRODUCT_NAME}.lnk"
-    Delete "$SMPROGRAMS\${OLD_PRODUCT_NAME}.lnk"
-  ${EndIf}
-  ${If} $HadOldDesktop = 1
-    !insertmacro UnpinShortcut "$DESKTOP\${OLD_PRODUCT_NAME}.lnk"
-    Delete "$DESKTOP\${OLD_PRODUCT_NAME}.lnk"
-  ${EndIf}
-  !insertmacro DeleteAppUserModelId "${OLD_BUNDLE_ID}"
-  DeleteRegKey HKCU "${OLD_UNINSTKEY}"
-  DeleteRegKey HKCU "${OLD_MANUPRODUCTKEY}"
-  DeleteRegKey /ifempty HKCU "${MANUKEY}"
-  Push "${OLD_PRODUCT_NAME}'s Installed-apps entry and shortcuts are removed"
-  Call SetupLog
-FunctionEnd
-
-; ---- end of the move (removed in R3) ---------------------------------------------------------
-
 Section Install
   SetOutPath $INSTDIR
-  Call FindOldInstall
-  Call FindOldShortcuts
 
   ; An install that died between its two renames leaves no exe but an .exe.old: put it back first,
   ; so the app that was there is never lost (and /R of a failed install can start it).
@@ -760,9 +630,6 @@ Section Install
   ${OrIf} ${Silent}
     Call CreateOrUpdateDesktopShortcut
   ${EndIf}
-
-  ; Traybay is in place: the old app's install goes.
-  Call RemoveOldInstall
 
   ${If} $PassiveMode = 1
     SetAutoClose true

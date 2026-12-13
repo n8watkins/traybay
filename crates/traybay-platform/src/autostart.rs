@@ -80,37 +80,6 @@ pub fn disable(location: &Location, command: &str) -> io::Result<()> {
     }
 }
 
-/// What [`remove_other`] found under another value name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum OtherEntry {
-    /// No such value.
-    None,
-    /// It started one of the given executables, and is gone now.
-    Removed(String),
-    /// It starts something else, and is left alone.
-    Foreign(String),
-}
-
-/// Windows: removes the Run value `value_name` when it starts one of
-/// `exe_names` (a file name, any folder, any case), and leaves it otherwise.
-/// The rename's migration uses it for the entry an earlier product name
-/// wrote. Elsewhere there is nothing to remove.
-pub fn remove_other(
-    location: &Location,
-    value_name: &str,
-    exe_names: &[&str],
-) -> io::Result<OtherEntry> {
-    #[cfg(windows)]
-    {
-        imp::remove_other(location, value_name, exe_names)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (location, value_name, exe_names);
-        Ok(OtherEntry::None)
-    }
-}
-
 #[cfg(windows)]
 mod imp {
     use super::*;
@@ -165,34 +134,6 @@ mod imp {
         }
     }
 
-    pub fn remove_other(
-        location: &Location,
-        value_name: &str,
-        exe_names: &[&str],
-    ) -> io::Result<OtherEntry> {
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let key = match hkcu.open_subkey_with_flags(key_path(location), KEY_READ | KEY_WRITE) {
-            Ok(key) => key,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(OtherEntry::None),
-            Err(e) => return Err(e),
-        };
-        let value: String = match key.get_value(value_name) {
-            Ok(value) => value,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(OtherEntry::None),
-            Err(e) => return Err(e),
-        };
-        let exe = exe_of(&value);
-        if exe_names
-            .iter()
-            .any(|name| exe.ends_with(&format!("\\{}", name.to_ascii_lowercase())))
-        {
-            key.delete_value(value_name)?;
-            Ok(OtherEntry::Removed(value))
-        } else {
-            Ok(OtherEntry::Foreign(value))
-        }
-    }
-
     pub fn write(location: &Location, command: &str) -> io::Result<()> {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let (key, _) = hkcu.create_subkey_with_flags(key_path(location), KEY_READ | KEY_WRITE)?;
@@ -221,35 +162,6 @@ mod imp {
                 classify("C:\\Something\\else.exe", ours),
                 Autostart::Foreign(_)
             ));
-        }
-
-        #[test]
-        fn removes_an_old_entry_only_when_it_starts_an_old_exe() {
-            let path = format!("Software\\TraybayTests\\RunOther{}", std::process::id());
-            let location = Location::RegistryKey(path.clone());
-            let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-            let (key, _) = hkcu
-                .create_subkey_with_flags(&path, KEY_READ | KEY_WRITE)
-                .unwrap();
-            assert_eq!(
-                remove_other(&location, "Old", &["old.exe"]).unwrap(),
-                OtherEntry::None
-            );
-            key.set_value("Old", &"\"C:\\Apps\\Old\\OLD.EXE\" --autostart".to_string())
-                .unwrap();
-            assert!(matches!(
-                remove_other(&location, "Old", &["other.exe", "old.exe"]).unwrap(),
-                OtherEntry::Removed(_)
-            ));
-            assert!(key.get_value::<String, _>("Old").is_err());
-            key.set_value("Old", &"\"C:\\Else\\else.exe\"".to_string())
-                .unwrap();
-            assert!(matches!(
-                remove_other(&location, "Old", &["old.exe"]).unwrap(),
-                OtherEntry::Foreign(_)
-            ));
-            assert!(key.get_value::<String, _>("Old").is_ok());
-            let _ = hkcu.delete_subkey_all(&path);
         }
     }
 }

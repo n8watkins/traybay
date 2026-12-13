@@ -1,17 +1,15 @@
 <#
 .SYNOPSIS
-  Checks Traybay's installer against a real N8 Tray 0.6.0 install, and its flags. For a CI runner.
+  Checks Traybay's installer against a released Traybay install, and its flags. For a CI runner.
 
 .DESCRIPTION
-  Part 1, "the move from N8 Tray 0.6.0": installs the 0.6.0 installer (the one users have, a Tauri
-  NSIS build of N8 Tray), records what it left behind, uninstalls it, installs ours the same way,
-  records that and compares it with 0.6.0's record under Traybay's names (folder, exe,
-  Installed-apps key, shortcuts, AppUserModelID). The record is: the install folder and its file
-  names, every value of the Installed-apps key and of the publisher key, the Start menu and desktop
-  shortcuts (target, arguments, working folder, icon, AppUserModelID). The version, the size and
-  the folder's own path are normalised; everything else must be equal. Then ours runs over 0.6.0
-  with /P /UPDATE, as 0.6.x's updater runs it: the result is that same Traybay install, with no
-  N8 Tray entry, shortcut or install folder left.
+  Part 1, "the same install as the last release": installs the baseline release's installer (the
+  one users have), records what it left behind, uninstalls it, installs ours the same way, records
+  that and compares the two. The record is: the install folder and its file names, every value of
+  the Installed-apps key and of the publisher key, the Start menu and desktop shortcuts (target,
+  arguments, working folder, icon, AppUserModelID). The version, the size and the folder's own
+  path are normalised; everything else must be equal. Then ours runs over the baseline with
+  /P /UPDATE, as Traybay's updater runs it: the result is that same install.
 
   Part 2, "the flags": builds two test installers under another name and version ("Traybay CI",
   with cmd.exe standing in for the app) and checks /P /UPDATE /R /ARGS, that only the traybay.exe of
@@ -24,7 +22,7 @@
   set (a runner is thrown away), and part 2 only ever uses the test name.
 
 .EXAMPLE
-  verify-installer.ps1 -Baseline "N8 Tray_0.6.0_x64-setup.exe" -Exe native\target\release\traybay.exe -Work C:\work
+  verify-installer.ps1 -Baseline "Traybay_0.9.0_x64-setup.exe" -Exe native\target\release\traybay.exe -Work C:\work
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Baseline,
@@ -191,22 +189,12 @@ function Wait-Until([scriptblock]$cond, [int]$seconds = 20) {
     return (& $cond)
 }
 
-# ---- part 1: the move from N8 Tray 0.6.0 ----------------------------------------------------
+# ---- part 1: the same install as the last release ------------------------------------------
 #
-# Traybay is N8 Tray under its new name (docs/NATIVE-SWITCH.md, "The install itself, on Windows"):
-# its install must be 0.6.0's with the names changed (folder, exe, Installed-apps key, shortcuts and
-# AppUserModelID), and installing it over 0.6.0 as 0.6.x's updater does (/P /UPDATE) must leave
-# exactly that install and nothing of N8 Tray's.
-
-$oldName = "N8 Tray"
-
-# 0.6.0's install with Traybay's names: what ours must equal.
-function Renamed([string]$json) {
-    ($json -replace '("installFolderUnderLocalAppData":\s*)"N8 Tray"', '$1"Programs\\Traybay"').
-        Replace("com.n8watkins.n8tray", "dev.n8builds.traybay").
-        Replace("n8tray.exe", "traybay.exe").
-        Replace("N8 Tray", "Traybay")
-}
+# An update must not change what an install leaves behind: a fresh install of this build equals a
+# fresh install of the baseline release (folder, exe, Installed-apps key, publisher key, shortcuts
+# and AppUserModelID; the version and the size aside), and this build run over the baseline with
+# /P /UPDATE, as Traybay's updater runs it, leaves that same install with the baseline's shortcuts.
 
 function Assert-Same([string]$expected, [string]$actual, [string]$what) {
     # Text equality decides (order matters); Compare-Object only helps to print what differs.
@@ -216,36 +204,26 @@ function Assert-Same([string]$expected, [string]$actual, [string]$what) {
     throw "FAILED: $what (<= only in the first, => only in the second; an empty list means the order differs)"
 }
 
-function Assert-NoOldInstall([string]$what) {
-    $oldDir = Join-Path $env:LOCALAPPDATA $oldName
-    Assert (-not (Test-Path -LiteralPath "$uninstRoot\$oldName")) "${what}: no $oldName Installed-apps entry"
-    Assert (-not (Test-Path -LiteralPath "HKCU:\Software\n8builds.dev\$oldName")) "${what}: no $oldName publisher key"
-    Assert (-not (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath("Programs")) "$oldName.lnk"))) "${what}: no $oldName Start menu shortcut"
-    Assert (-not (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath("DesktopDirectory")) "$oldName.lnk"))) "${what}: no $oldName desktop shortcut"
-    Assert (-not (Test-Path -LiteralPath $oldDir)) "${what}: no $oldDir"
-}
-
 if (-not $FlagsOnly) {
 $ours = & "$here\build-installer.ps1" -Exe $Exe -Out (Join-Path $Work "ours") -Makensis $Makensis | Select-Object -Last 1
 $oursPath = ($ours -replace '^built (.*) \(\d+ bytes\)$', '$1')
 Assert (Test-Path -LiteralPath $oursPath) "our installer was built: $oursPath"
 
 Run $Baseline "/S"
-$base = Get-Snapshot $oldName "n8builds.dev"
-Uninstall $oldName
-Assert (-not (Test-Path -LiteralPath "$uninstRoot\$oldName")) "0.6.0's uninstaller removed its Installed-apps entry"
+$base = Get-Snapshot "Traybay" "n8builds.dev"
+Uninstall "Traybay"
+Assert (-not (Test-Path -LiteralPath "$uninstRoot\Traybay")) "the baseline's uninstaller removed its Installed-apps entry"
 
 Run $oursPath "/S"
 $mine = Get-Snapshot "Traybay" "n8builds.dev"
 
-$baseJson = Renamed (To-Json $base)
+$baseJson = To-Json $base
 $mineJson = To-Json $mine
-Set-Content -LiteralPath (Join-Path $Work "install-0.6.0-renamed.json") -Value $baseJson
+Set-Content -LiteralPath (Join-Path $Work "install-baseline.json") -Value $baseJson
 Set-Content -LiteralPath (Join-Path $Work "install-traybay.json") -Value $mineJson
-Write-Host "---- 0.6.0 install, names changed ----"; Write-Host $baseJson
-Write-Host "---- Traybay install ----"; Write-Host $mineJson
-Assert-Same $baseJson $mineJson "a fresh Traybay install equals a fresh 0.6.0 install with Traybay's names"
-Assert ((To-Json $mine) -notmatch '(?i)n8 ?tray') "a fresh Traybay install names nothing of N8 Tray"
+Write-Host "---- baseline install ----"; Write-Host $baseJson
+Write-Host "---- this build's install ----"; Write-Host $mineJson
+Assert-Same $baseJson $mineJson "a fresh install of this build equals a fresh install of the baseline"
 $exeKb = [math]::Floor((Get-Item -LiteralPath $Exe).Length / 1024)
 $size = (Get-ItemProperty -LiteralPath "$uninstRoot\Traybay").EstimatedSize
 Assert ($size -ge $exeKb) "EstimatedSize ($size kB) covers the exe ($exeKb kB)"
@@ -254,15 +232,13 @@ Uninstall "Traybay"
 Assert (-not (Test-Path -LiteralPath "$uninstRoot\Traybay")) "our uninstaller removed the Installed-apps entry"
 Assert (-not (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath("Programs")) "Traybay.lnk"))) "our uninstaller removed the Start menu shortcut"
 
-# The move itself: what 0.6.x's updater does, our installer run over a 0.6.0 install with
-# /P /UPDATE. The result must be that fresh Traybay install, with nothing of N8 Tray's left
-# (the data folder %LOCALAPPDATA%\N8Tray aside: the first start moves it).
+# An update: our installer run over the baseline's install with /P /UPDATE, as Traybay's updater
+# runs it. The result is the same install, with the baseline's shortcuts and our version.
 Run $Baseline "/S"
-$before = Renamed (To-Json (Get-Snapshot $oldName "n8builds.dev"))
+$before = To-Json (Get-Snapshot "Traybay" "n8builds.dev")
 Run $oursPath "/P /UPDATE"
-Assert-NoOldInstall "our /P /UPDATE over a 0.6.0 install"
 $after = To-Json (Get-Snapshot "Traybay" "n8builds.dev")
-Assert-Same $before $after "our /P /UPDATE over a 0.6.0 install leaves Traybay's install with 0.6.0's shortcuts"
+Assert-Same $before $after "our /P /UPDATE over the baseline's install leaves the same install and shortcuts"
 Assert ((Get-ItemProperty -LiteralPath "$uninstRoot\Traybay").DisplayVersion -eq (Get-Item -LiteralPath $oursPath).VersionInfo.ProductVersion) "the update wrote our version under Traybay's key"
 Uninstall "Traybay"
 Assert (-not (Test-Path -LiteralPath "$uninstRoot\Traybay")) "the uninstaller of the updated install removed the entry"

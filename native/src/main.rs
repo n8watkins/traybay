@@ -55,8 +55,6 @@ const DEFAULT_RENDERER: &str = "software";
 const EXIT_PANIC: i32 = 101;
 /// The exit code of a copy that is not the installed one, in the real home.
 const EXIT_NOT_INSTALLED: i32 = 3;
-/// How long a copy from before the rename that still runs gets to exit.
-const OLD_COPY_EXIT_WAIT: Duration = Duration::from_secs(15);
 
 #[cfg(not(windows))]
 fn main() {
@@ -204,34 +202,17 @@ fn main() {
     }
     update::cleanup_in_background();
 
-    // The move from the install of before the rename (docs/NATIVE-SWITCH.md,
-    // section 5; removed in R3): a copy of it still running is asked to exit
-    // through its single-instance names, Traybay's files move from the old
-    // data folder (journaled; every start goes on with an unfinished one),
-    // the old folder then goes to the Recycle Bin when only the old
-    // install's own files are left in it, and the old sign-in value goes when it starts
-    // our old exe. Before the host starts, so the host reads the moved
-    // settings.
-    let migrated = traybay_core::migrate::first_start(
-        &folders,
-        OLD_COPY_EXIT_WAIT,
-        &mut update::migration_crash_hook(),
-    );
-
     shell::install(folders.clone());
     // From here `main` runs the event loop (or exits on an error first), so
     // a stop posted to it is carried out.
     LOOP_WILL_RUN.store(true, Ordering::SeqCst);
-    match shell::start_host(&folders, &migrated) {
+    match shell::start_host(&folders) {
         Ok(host) => shell::with(|s| s.set_host(host)),
         Err(e) => {
             error!("{PRODUCT_NAME} cannot start: {e}");
             exit_now(1);
         }
     }
-    // What the install of before the rename left that Traybay never uses:
-    // the Tauri window's WebView data and the old install folder.
-    traybay_core::migrate::leftovers::remove_in_background(&folders);
     // The tray icon needs the event loop; it is created on its first turn.
     shell::defer(|s| s.create_tray());
     if args.show {
@@ -468,8 +449,7 @@ fn app_request(args: &args::Args) -> Option<(traybay_core::control::Op, &str)> {
 }
 
 /// The single-instance name: one per Traybay home, so two test homes never
-/// meet. The names of before the rename are checked at start
-/// (`traybay_core::migrate::ask_old_copies_to_exit`).
+/// meet.
 pub fn instance_name(folders: &Folders) -> String {
     let key = folders
         .run
@@ -602,27 +582,6 @@ mod tests {
         // name of its own, without the separator a kernel name may not hold.
         assert_eq!(a.len(), "Traybay-".len() + 16, "{a}");
         assert!(!a.contains('\\') && !a.contains('/'));
-    }
-
-    /// The native shell of before the rename named its instance the same
-    /// way, with its own prefix, so the move finds an old copy of the same
-    /// home by name, and the two names never meet. (The Tauri app's names,
-    /// `<TAURI_IDENTIFIER>-sim` and the like, have another form.)
-    #[test]
-    fn the_names_never_meet_the_old_ones() {
-        use traybay_core::migrate::{OLD_INSTANCE_PREFIX, TAURI_IDENTIFIER, old_instance_name};
-        for home in ["/tmp/a", "C:\\Users\\x\\AppData\\Local\\Traybay"] {
-            let folders = Folders::under(Path::new(home));
-            let ours = instance_name(&folders);
-            let old = old_instance_name(folders.run.as_deref().unwrap());
-            assert_eq!(
-                old.strip_prefix(OLD_INSTANCE_PREFIX),
-                ours.strip_prefix("Traybay-"),
-                "the same hash of the same folder"
-            );
-            assert_ne!(ours, old);
-            assert!(!ours.starts_with(TAURI_IDENTIFIER));
-        }
     }
 
     #[test]
