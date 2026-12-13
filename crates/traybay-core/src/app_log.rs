@@ -80,7 +80,10 @@ pub fn trim(path: &Path) -> io::Result<bool> {
         file.take(KEEP).read_to_end(&mut tail)?;
     }
     let start = tail.iter().position(|&b| b == b'\n').map_or(0, |i| i + 1);
-    let mut file = OpenOptions::new().append(true).open(path)?;
+    // A write handle, not an append one: on Windows an append handle has no
+    // right to cut the file (`set_len` fails with "Access is denied"). The
+    // app's own handle appends, so its writes still go to the new end.
+    let mut file = OpenOptions::new().write(true).open(path)?;
     file.set_len(0)?;
     file.write_all(b"==== (earlier output trimmed) ====\n")?;
     file.write_all(&tail[start..])?;
