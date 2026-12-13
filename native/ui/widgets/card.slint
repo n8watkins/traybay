@@ -59,17 +59,28 @@ export component CardFrame {
         }
     }
 
-    // Once it is laid out, it unfolds and asks the list to show all of it
-    // (its whole height, which it does not have yet).
+    // Asks the list to show all of it: its whole height, which it does not
+    // have while it unfolds.
+    function reveal() {
+        Reveal.top = root.absolute-position.y - root.lead;
+        Reveal.bottom = root.absolute-position.y + l.preferred-height;
+        Reveal.serial += 1;
+    }
+    // While it unfolds the list can only scroll as far as it has grown, so
+    // it asks again as it grows; the list follows it down.
+    changed t => {
+        if root.open {
+            root.reveal();
+        }
+    }
+    // Once it is laid out, it unfolds.
     Timer {
         interval: 1ms;
         running: true;
         triggered => {
             self.running = false;
             root.entered = true;
-            Reveal.top = root.absolute-position.y - root.lead;
-            Reveal.bottom = root.absolute-position.y + l.preferred-height;
-            Reveal.serial += 1;
+            root.reveal();
         }
     }
 }

@@ -829,7 +829,6 @@ mod tests {
             // The toggle that changed what the snapshot says, and a refresh
             // with the next snapshot.
             w.snapshot.settings.notifications = !w.snapshot.settings.notifications;
-            w.snapshot.settings.compact = !w.snapshot.settings.compact;
             w.router.fill(&w.ui, &w.snapshot);
             w.draw().unwrap();
             let next = tab(&w);

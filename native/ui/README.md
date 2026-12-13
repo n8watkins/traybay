@@ -128,7 +128,7 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
   In Compact the tiles have no chart and shorter titles.
 - The list (`ScrollArea`): the card a tile opened, at its top; the watching note (`legacyTray`) with its own "Learn more" link; the update banner (`format::update_line(update)`); then the apps.
 - The apps in the main view: `format::main_view_apps(apps)` (those with `inMainView`), each an `AppRow` from `rows::row_data`, Start or Stop as today, no action while watching.
-  A row has no sparkline: an app's last 15 minutes are in its card.
+  A Normal row has the app's sparkline (its memory over the last 15 minutes, `RowData.spark-line`) beside its memory figure; a Compact row and an open row have none.
   A press on a row opens the app's card under it (`PanelCard` in a `CardFrame`); the open row shows only the icon and the name, as the card's heading, and the card carries its figures, its line and its actions.
 - A manifest that could not be read: a `ProblemRow` per `problems` entry, after the apps.
 - The "more" line (`MoreLine`), words only, with `more.text`, only when `more` is present; it opens All apps (`Nav.go(View.all-apps, "")`).
@@ -154,12 +154,12 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 ### App panel (copies `Panel.tsx`, with `PanelHead`)
 
 - A card under the app's row (`PanelCard`), on the hub or on All apps; the row above it is its heading, and it has no title bar of its own.
-- From the top: the figures on a line of their own (`format::panel_figures`: "644 MB · 12% CPU", or "1.2 GB inside WSL · 3% CPU" when the app reports memory the PC does not see in its processes); what the app is doing (`format::row_line`) with its Start or Stop and Restart beside it (`ActionButton`s from `format::row_action`, `format::restart_action`); its detail, GPU, description and notes; the last 15 minutes (`Chart` from `format::chart`, `chart_words`) with "24 hours and 7 days", which opens this app's history card; Components (`ComponentRow` with `format::component_actions`).
-- Then "More" (`MoreRow`), closed whenever the card opens or another app's card takes its place: the app's other actions, Processes (`Table`, `format::table_row_label`), Open (`OpenLinks`, `Intent::OpenItem`), the app's settings under "In Traybay" (`ToggleRow`s: `enabled`, `autoStart`, `hosted`, then Memory warning) and its version.
+- From the top: the figures on a line of their own (`format::panel_figures`: "644 MB · 12% CPU", or "1.2 GB inside WSL · 3% CPU" when the app reports memory the PC does not see in its processes); what the app is doing (`format::row_line`) with its Start or Stop and Restart beside it (`ActionButton`s from `format::row_action`, `format::restart_action`); a detail or a note at the attention or problem level; the last 15 minutes as a 30 px `Chart` (`format::chart`) with no legend.
+- Then "More" (`MoreRow`), closed whenever the card opens or another app's card takes its place: the chart's legend (`chart_words`) with "24 hours and 7 days", which opens this app's history card; the app's detail, GPU, description and notes; Components (`ComponentRow` with `format::component_actions`); the app's other actions, Processes (`Table`, `format::table_row_label`), Open (`OpenLinks`, `Intent::OpenItem`), the app's settings under "In Traybay" (`ToggleRow`s: `enabled`, `autoStart`, `hosted`, then Memory warning) and its version.
 - Memory warning (D38, no counterpart today): a `ToggleRow` after Turned on, off by default; on, a row of toggle `SmallButton`s, 250 MB, 500 MB, 1 GB, 2 GB and 4 GB, with the app's suggestion (`suggestedWarningMb`) and the value in force added when they are not presets, and "suggested" under the suggestion.
   Turning it on takes the suggestion, else 1 GB; every change is `Intent::MemoryWarning`.
 - `ctx.app` names the app; the router closes the card when the app leaves the snapshot.
-- Compact opens the same card, with the same actions; there is no setting for it.
+- Compact opens the same card, with the same actions.
 
 ### Details (copies `Details.tsx`)
 
@@ -172,7 +172,7 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 
 - Settings: Back, "Settings", Close; the Traybay group (`ToggleRow`s for `notifications`, `checkUpdates`, `betaUpdates`, and Check now with `Intent::HostCommand("checkUpdates")`), "Shown in Traybay" (`hosted` per app), and the files links (settings file, Reload, folder, log).
   Start at sign-in shows its state from `settings.launchAtSignIn` and is disabled, with today's hint for a locked entry, only when another program made the entry (`signInForeign`); since the switch the native shell owns the entry (D47).
-- New, approved (D35): Compact, a switch (`Intent::Setting { key: "compact", .. }`, Normal by default), and Window height, a three-way choice Short (400, the default), Medium (500) and Tall (600) (`Intent::WindowHeight`).
+- New, approved (D35): View, a choice of Normal (the default) or Compact (`Intent::Setting { key: "compact", .. }`; two `ViewChoice` buttons that are one Tab stop, the arrow keys move between them), and Window height, a three-way choice Short (400, the default), Medium (500) and Tall (600) (`Intent::WindowHeight`).
   The shell applies both from the snapshot on every fill and reveal (`Theme.compact`, `Theme.height-limit`) and sizes the window; the view only draws them from `settings.compact` and `settings.windowHeight`.
   Window height is the window's height, not a limit: the window is that tall on every page and with any card open, and 85% of it with Compact rows (D63).
 - Settings and About are the two pages with Back; the window does not change height when either opens.
@@ -199,6 +199,7 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
 - Never write a colour, a font size or a radius in a view: use `Theme.bg`, `Theme.muted`, `Theme.text-small`, `Theme.radius-card` and the rest.
 - The window applies the theme (`Theme.dark`, `Theme.contrast`, `Theme.system`, `Theme.font-family`) every time it is revealed, and Compact and the height limit on every fill and reveal; a view never sets them.
 - Under High Contrast every token already maps to the system's colours as a browser does under `forced-colors`; test `Theme.contrast` in a view only where the CSS has a `forced-colors` rule for that part.
+- `Theme.motion` is how long a transition takes (180 ms, 0 with `Theme.reduce-motion`, which the shell sets on every reveal from Windows' animation setting and the tests always set); a card unfolds (`CardFrame.open`), the problems layer drops and a page slides in with it, and a transition never holds a click (D63).
 - `Theme.compact` is the Compact setting and `Theme.height-limit` the window-height setting (`height-short` 400, the default, `height-medium` 500, `height-tall` 600).
 - Gaps: `Theme.gutter` (10 px at the sides of banners and sections), `Theme.section-gap` (6 px), `Theme.banner-gap` (8 px).
   A list has padding 2px 6px 4px; rows go straight into it.
@@ -219,7 +220,7 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
   When it opens it asks the view's `ScrollArea` to show it (`Reveal`): the list scrolls the least distance that shows the card with its row, and the top of a card taller than the room.
 - `MoreRow`: the row inside a card that unfolds the rest ("More", with a chevron and its expanded state).
 - `RowList` (a stable `[RowData]` model, rows built by `view::rows::row_data`), `AppRow`, `ProblemRow` (a manifest that could not be read; one line in Compact), `MoreLine`.
-  An app row's text stops 10 px before its figures, or where they would be (today's empty grid column); a problem line wraps to two lines in Normal, as `.app .line.problem`; a row without an action keeps today's 26 px in Normal and a Compact button's 24 px in Compact, so Traybay's own figure lines up with the apps'.
+  A Normal app row is two lines: the name, the sparkline and the memory, then what the app is doing, which runs under the sparkline to the CPU figure; a line at the attention or problem level is never cut, it wraps and the row grows; a row without an action keeps today's 26 px in Normal and a Compact button's 24 px in Compact, so Traybay's own figure lines up with the apps'.
   An `AppRow` may carry an `extra` text button after its action (All apps' Pin or Unpin): the row's third part for the arrow keys, its hover and `rows::refocus`, as wide as `extra-widest` in every row so the figures line up; it is always drawn (`all_apps::tests::pin_is_always_there_and_a_press_on_the_row_opens_its_card`).
   A row stays hovered while the mouse is on one of its buttons, as today's `.app:hover`.
   A row whose card is open (`open`) shows only its icon and name, with the card's fill and square bottom corners; `expandable` gives it the expanded state a screen reader says.

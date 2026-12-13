@@ -380,8 +380,8 @@ mod tests {
         w.ui.hide().unwrap();
     }
 
-    /// Pin and Unpin are always drawn (the rows have no sparkline to hide
-    /// them, D63): a press on one, a touch with no hover first included,
+    /// Pin and Unpin are always drawn (buttons of their own beside the row,
+    /// not behind its sparkline, D63): a press on one, a touch with no hover first included,
     /// pins and opens nothing; a press on the row's words asks for its
     /// card, in place.
     #[cfg(debug_assertions)]

@@ -49,6 +49,12 @@ component HeightChoice inherits SmallButton {
     }
 }
 
+// One of View's two choices (Normal, Compact): a button of the group, which
+// the tests count by this name.
+component ViewChoice inherits SmallButton {
+    checkable: true;
+}
+
 // Today's version line (`<p class="say" style="margin: 4px 10px 0">`),
 // drawn as today's, that opens About: it takes the focus (its ring 2 px
 // round the words) and a click, Enter or Space.
@@ -221,10 +227,9 @@ export component SettingsView inherits VerticalLayout {
                         }
                     }
                     ActionsRow {
-                        v0 := SmallButton {
+                        v0 := ViewChoice {
                             text: "Normal";
                             tooltip: "Two lines for each app, with its chart";
-                            checkable: true;
                             checked: !SettingsModel.compact;
                             tab-stop: !SettingsModel.compact;
                             enabled: SettingsModel.window-enabled;
@@ -241,10 +246,9 @@ export component SettingsView inherits VerticalLayout {
                                 reject
                             }
                         }
-                        v1 := SmallButton {
+                        v1 := ViewChoice {
                             text: "Compact";
                             tooltip: "One line for each app, no chart";
-                            checkable: true;
                             checked: SettingsModel.compact;
                             tab-stop: SettingsModel.compact;
                             enabled: SettingsModel.window-enabled;
