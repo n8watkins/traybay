@@ -318,7 +318,9 @@ try {
 } finally {
   # Only a tray this script started that still runs (a run that failed),
   # checked by path and start time, never by id alone.
-  foreach ($known in @($trays)) { Stop-Known $known }
+  # ToArray, not @($trays): Windows PowerShell 5.1 fails to wrap an empty
+  # generic List in @() ("Argument types do not match").
+  foreach ($known in $trays.ToArray()) { Stop-Known $known }
   Stop-Fakes
   $report.finishedAt = (Get-Date).ToString("s")
   try {
