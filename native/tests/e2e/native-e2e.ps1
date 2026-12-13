@@ -253,6 +253,14 @@ function Press($e) {
     return
   }
   if ($e.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $p.Toggle(); return }
+  # A row, a tile or the status pill: a button that opens a card in place
+  # says whether it is open, and UI Automation then offers it as something
+  # to expand or collapse, not to invoke.
+  if ($e.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) {
+    $open = $p.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Expanded
+    try { if ($open) { $p.Collapse() } else { $p.Expand() } } catch { Log "note: pressing '$label' reported: $($_.Exception.Message)" }
+    return
+  }
   throw "'$label' cannot be pressed"
 }
 # The tree as text, for the artifact. Best effort: a failure here never hides

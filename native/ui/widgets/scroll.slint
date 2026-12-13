@@ -13,7 +13,7 @@
 // true`) or inside the ScrollArea (README, "Rules for every view");
 // `view::gallery::tests::tab_through` checks a view for it.
 import { Theme } from "../theme.slint";
-import { FocusProbe } from "base.slint";
+import { FocusProbe, Tip } from "base.slint";
 
 // A request to the view's ScrollArea to show a part of its content: its top
 // and bottom edges in the window, and a count that goes up with each
@@ -36,6 +36,11 @@ export component ScrollArea {
             : bottom > now + root.height ? bottom - root.height
             : now;
         fl.content-y = -max(0px, min(root.maximum, wanted));
+    }
+
+    // Back to the top (the window opened again on the page that shows).
+    public function to-top() {
+        fl.content-y = 0;
     }
 
     // The height the children want; the window is sized from it.
@@ -65,6 +70,11 @@ export component ScrollArea {
             height: root.height;
             content-width: root.width;
             content-height: max(root.height, root.content-height);
+            // The list moved under the pointer: a tooltip that shows does
+            // not follow its control out of the list.
+            changed content-y => {
+                Tip.shown = false;
+            }
 
             inner := VerticalLayout {
                 width: root.width;

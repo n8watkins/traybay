@@ -4,7 +4,7 @@
 // height-limit setting (the page's scroll area then scrolls), places it,
 // applies the theme, Compact and the height limit on every fill and reveal,
 // and drops it 10 s after it hides.
-import { Theme, Product, TooltipLayer, RowFocusExpiry } from "widgets.slint";
+import { Theme, Product, TooltipLayer, RowFocusExpiry, Tip } from "widgets.slint";
 import { Nav, View } from "nav.slint";
 import { HubView } from "views/hub.slint";
 import { AllAppsView } from "views/all-apps.slint";
@@ -77,6 +77,17 @@ export component FlyoutWindow inherits Window {
     }
 
     RowFocusExpiry { }
+
+    // Another view or card shows: a tooltip of what showed before goes with
+    // it (its control may be gone, with the pointer still where it was).
+    property <View> tip-view: Nav.view;
+    property <string> tip-id: Nav.id;
+    changed tip-view => {
+        Tip.shown = false;
+    }
+    changed tip-id => {
+        Tip.shown = false;
+    }
 
     TooltipLayer {
         x: 0;

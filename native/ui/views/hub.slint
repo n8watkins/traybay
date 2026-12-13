@@ -28,12 +28,22 @@ export component HubView inherits Rectangle {
     // The app whose card is open, "" for none; when it closes, the keyboard
     // focus is on its row again (it may have been inside the card).
     property <string> open-app: Nav.view == View.panel ? Nav.id : "";
+    // Not when the window opened again since (`Nav.visit`): the focus is at
+    // the window's top then, as on every open.
     property <string> last-app;
+    property <int> card-visit;
     changed open-app => {
-        if root.open-app == "" && root.last-app != "" && Nav.view == View.hub {
+        if root.open-app == "" && root.last-app != "" && Nav.view == View.hub && Nav.visit == root.card-visit {
             RowFocus.to-id(root.last-app, 0);
         }
         root.last-app = root.open-app;
+        root.card-visit = Nav.visit;
+    }
+    // The window opened again on this page: the list is at its top, as in a
+    // new window. (A card that opens with it asks to be shown afterwards.)
+    property <int> visit: Nav.visit;
+    changed visit => {
+        list.to-top();
     }
     // The same for the tiles' cards.
     property <bool> history-open: Nav.view == View.history;
@@ -41,14 +51,16 @@ export component HubView inherits Rectangle {
     property <int> summary-focus;
     property <int> own-focus;
     changed history-open => {
-        if !root.history-open && Nav.view == View.hub {
+        if !root.history-open && Nav.view == View.hub && Nav.visit == root.card-visit {
             root.summary-focus += 1;
         }
+        root.card-visit = Nav.visit;
     }
     changed details-open => {
-        if !root.details-open && Nav.view == View.hub {
+        if !root.details-open && Nav.view == View.hub && Nav.visit == root.card-visit {
             root.own-focus += 1;
         }
+        root.card-visit = Nav.visit;
     }
     property <bool> layer-shown: HubModel.layer-open && HubModel.alert != "";
     property <int> pill-focus;
@@ -137,7 +149,7 @@ export component HubView inherits Rectangle {
                 }
             }
         }
-        ScrollArea {
+        list := ScrollArea {
             VerticalLayout {
                 if root.history-open: VerticalLayout {
                     padding-left: Theme.gutter;
