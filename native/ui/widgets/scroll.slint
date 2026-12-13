@@ -117,7 +117,7 @@ export component ScrollArea {
         border-radius: Theme.scrollbar / 2;
         background: self.wide && !Theme.contrast ? Theme.hover : transparent;
         opacity: root.active || self.wide ? 1 : 0;
-        animate opacity { duration: 150ms; }
+        animate opacity { duration: Theme.reduce-motion ? 0ms : 150ms; }
 
         thumb := Rectangle {
             width: bar.wide ? Theme.scrollbar : 2px;
@@ -126,7 +126,7 @@ export component ScrollArea {
             y: root.maximum > 0 ? (bar.track - self.height) * (-fl.content-y / root.maximum) : 0px;
             border-radius: self.width / 2;
             background: Theme.contrast ? Theme.system.canvas-text : Theme.faint.with-alpha(bar.wide ? 0.7 : 0.5);
-            animate width, x { duration: 150ms; easing: ease-out; }
+            animate width, x { duration: Theme.reduce-motion ? 0ms : 150ms; easing: ease-out; }
         }
 
         bar-ta := TouchArea {

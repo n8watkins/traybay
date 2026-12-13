@@ -1,0 +1,15 @@
+{
+  "about": "The demo's scenes, in the order the build page tells its story: the window on one view of one sample. set_scene(id) shows one; the release's demo.json lists the ids. A scene names its sample (busy or trouble, the app's own fixtures in native/fixtures), whether an update is offered, whether the window is compact, the view (hub, all-apps, panel, details, history, settings, about) and the app of a panel or a history.",
+  "scenes": [
+    { "id": "hub", "title": "The hub", "fixture": "busy", "view": "hub" },
+    { "id": "panel", "title": "An app's panel", "fixture": "busy", "view": "panel", "app": "voicedock" },
+    { "id": "details", "title": "Status details", "fixture": "busy", "view": "details" },
+    { "id": "history", "title": "Resource history", "fixture": "busy", "view": "history", "app": "voicedock" },
+    { "id": "settings", "title": "Settings", "fixture": "busy", "view": "settings" },
+    { "id": "about", "title": "About", "fixture": "busy", "view": "about" },
+    { "id": "compact", "title": "Compact", "fixture": "busy", "view": "hub", "compact": true },
+    { "id": "warning", "title": "A memory warning", "fixture": "busy", "view": "panel", "app": "leadscraper" },
+    { "id": "update", "title": "An update", "fixture": "busy", "view": "hub", "update": true },
+    { "id": "trouble", "title": "An app that failed", "fixture": "trouble", "view": "hub" }
+  ]
+}

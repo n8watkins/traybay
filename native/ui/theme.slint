@@ -55,6 +55,10 @@ export global Theme {
     in-out property <bool> compact: false;
     // The font; the golden image tests set a font they bundle.
     in-out property <string> font-family: "Segoe UI Variable Text";
+    // No motion: the switch's knob and the scroll bar change at once. The
+    // web demo sets it from the browser's reduced-motion preference; the
+    // app on Windows leaves it off.
+    in-out property <bool> reduce-motion: false;
 
     // Colors. The neutrals, the accent and the chart colors are Pulse's
     // (its `Theme` in apps/native/ui/panel.slint), so the two tray apps read

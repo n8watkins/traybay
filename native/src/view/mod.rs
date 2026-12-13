@@ -36,8 +36,9 @@ pub mod action;
 #[allow(dead_code, reason = "the kit for the view lanes")]
 pub mod confirm;
 pub mod format;
-// Only where build.rs compiled the gallery (`ui/debug.slint`).
-#[cfg(debug_assertions)]
+// Only where build.rs compiled the gallery (`ui/debug.slint`); the web demo
+// compiles `ui/main.slint` alone.
+#[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
 pub mod gallery;
 #[allow(dead_code, reason = "the kit for the view lanes")]
 pub mod icons;

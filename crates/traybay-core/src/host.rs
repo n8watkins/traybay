@@ -43,7 +43,7 @@ use crate::pressure::Hysteresis;
 use crate::resolve;
 use crate::settings::{self, Channel};
 use crate::status_io::{self, ActionError, Http, Observation};
-use crate::supervisor::{AppRuntime, Context, Root, Stopping, level_of, list_order, mib};
+use crate::supervisor::{AppRuntime, Context, Root, Stopping, list_order, mib};
 use crate::update;
 use crate::util::round1;
 use crate::verify::{self, ProcessTable, Reported};
@@ -1913,26 +1913,12 @@ impl Host {
         };
 
         // The apps' level only: the PC's free memory never raises it (D34).
-        let mut level: LevelName = hosted
-            .iter()
-            .map(|a| level_of(a))
-            .max()
-            .unwrap_or(traybay_contract::status::Level::Off)
-            .into();
-        let mut reason = hosted
-            .iter()
-            .find(|a| {
-                a.level == level && matches!(level, LevelName::Attention | LevelName::Problem)
-            })
-            .map(|a| format!("{}: {}", a.name, a.summary));
-        if !self.problems.is_empty() && level < LevelName::Attention {
-            level = LevelName::Attention;
-            reason = Some(format!(
-                "{}: {}",
-                self.problems[0].file.display(),
-                self.problems[0].message
-            ));
-        }
+        let (mut level, mut reason) = crate::pins::level(
+            &hosted,
+            self.problems
+                .first()
+                .map(|p| format!("{}: {}", p.file.display(), p.message)),
+        );
         // A restart after a failure of the host itself stays visible for a while.
         let failed_at = self
             .failed_at
@@ -1941,13 +1927,7 @@ impl Host {
             level = LevelName::Problem;
             reason = Some(failure_reason(at));
         }
-        let headline = match level {
-            LevelName::Problem => "Problem",
-            LevelName::Attention => "Needs attention",
-            LevelName::Ok => "Healthy",
-            LevelName::Off | LevelName::Hidden => "Nothing running",
-        }
-        .to_string();
+        let headline = crate::pins::headline(level).to_string();
         // The tooltip drops notes from the end when the list needs room, so
         // N8's memory goes last: it is the first to give way (D34).
         let mut notes = Vec::new();

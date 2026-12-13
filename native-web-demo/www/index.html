@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traybay web demo</title>
+<style>
+  /* The page the tests drive, and what the build page at n8builds.dev does
+     with the demo: the canvas over a poster, a row of scenes, the looks. */
+  html, body { margin: 0; background: #e9ecef; font: 14px system-ui, sans-serif; color: #1b1b1b; }
+  @media (prefers-color-scheme: dark) { html, body { background: #0d1117; color: #e6edf3; } }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 12px 8px 0; }
+  nav button { font: inherit; padding: 4px 10px; }
+  /* The window at its real logical width (380 px); the demo sets the
+     canvas height to what the view asks, up to the height limit, as the
+     Windows shell sizes its window. On a narrow screen the frame scales
+     down with CSS. */
+  #frame { width: 380px; margin: 16px auto; transform-origin: top center; }
+  #canvas { display: block; outline: none; border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.18); }
+  /* Slint hands winit the window's layout limits, and the window has none
+     it can state (its size comes from the view's preferred height, set
+     from Rust as the Windows shell does), so winit writes a 1 px maximum
+     into the canvas's inline style. On Windows that limit only binds when
+     a person drags the frame; in the page it collapses the canvas. */
+  #canvas { min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; }
+</style>
+</head>
+<body>
+<nav id="scenes" aria-label="Scenes">
+  <button data-scene="hub">Hub</button>
+  <button data-scene="panel">Panel</button>
+  <button data-scene="details">Details</button>
+  <button data-scene="history">History</button>
+  <button data-scene="settings">Settings</button>
+  <button data-scene="about">About</button>
+  <button data-scene="compact">Compact</button>
+  <button data-scene="warning">Warning</button>
+  <button data-scene="update">Update</button>
+  <button data-scene="trouble">Trouble</button>
+</nav>
+<nav id="looks" aria-label="Looks">
+  <button data-look="system">System</button>
+  <button data-look="light">Light</button>
+  <button data-look="dark">Dark</button>
+  <button data-look="contrast">High contrast</button>
+</nav>
+<div id="frame"><canvas id="canvas" width="380" height="400"></canvas></div>
+<script type="module">
+  import init, { set_scene, set_look } from "./pkg/traybay_web_demo.js";
+  try {
+    await init();
+  } catch (e) {
+    // winit on the web leaves its event loop with an exception on purpose.
+    if (!String(e).includes("Using exceptions for control flow")) throw e;
+  }
+  for (const b of document.querySelectorAll("#scenes button")) {
+    b.addEventListener("click", () => set_scene(b.dataset.scene));
+  }
+  for (const b of document.querySelectorAll("#looks button")) {
+    b.addEventListener("click", () => set_look(b.dataset.look));
+  }
+  const frame = document.getElementById("frame");
+  const fit = () => {
+    const s = Math.min(1, (window.innerWidth - 16) / 380);
+    frame.style.transform = s < 1 ? `scale(${s})` : "";
+  };
+  fit();
+  addEventListener("resize", fit);
+</script>
+</body>
+</html>
