@@ -1,0 +1,91 @@
+# The native shell's memory on a branch against main's, measured with the
+# repo's own native/scripts/measure.ps1 on a Windows runner, never on a PC
+# someone uses. Started by hand (Actions, "Native memory", Run workflow, and
+# the branch to measure): it builds both release exes, measures each the
+# same way and prints both tables in the job's summary.
+name: Native memory
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: The branch to measure against main
+        required: true
+        type: string
+  # Temporary, for the pull request that adds this workflow (a workflow can
+  # only be started by hand once it is on main): removed before review.
+  pull_request:
+    paths:
+      - .github/workflows/native-memory.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-memory-${{ inputs.branch || github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Memory against main (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.branch || github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install # the version in rust-toolchain.toml
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: native-memory
+          workspaces: |
+            .
+            native
+      - name: The branch's exe and the fake app
+        shell: bash
+        run: |
+          cargo fetch --manifest-path native/Cargo.toml
+          cargo build --manifest-path native/Cargo.toml --release --locked
+          cargo build --release --locked -p traybay-conformance --bin traybay-fake-module
+          mkdir -p "$RUNNER_TEMP/exe/branch" && cp native/target/release/traybay.exe "$RUNNER_TEMP/exe/branch/"
+      - name: Main's exe
+        shell: bash
+        run: |
+          git worktree add "$RUNNER_TEMP/main" origin/main
+          cargo fetch --manifest-path "$RUNNER_TEMP/main/native/Cargo.toml"
+          cargo build --manifest-path "$RUNNER_TEMP/main/native/Cargo.toml" --release --locked --target-dir native/target-main
+          mkdir -p "$RUNNER_TEMP/exe/main" && cp native/target-main/release/traybay.exe "$RUNNER_TEMP/exe/main/"
+      # The figures are in measure.log as each one is taken, so the tables
+      # below are read from the log and a failure after the last figure does
+      # not lose them.
+      - name: Measure main, then the branch
+        shell: powershell
+        run: |
+          foreach ($side in "main", "branch") {
+            powershell -NoProfile -ExecutionPolicy Bypass -File native\scripts\measure.ps1 -Native "$env:RUNNER_TEMP\exe\$side\traybay.exe" -Fake target\release\traybay-fake-module.exe -Out "measure-out\$side"
+            Write-Host "measure.ps1 for $side ended with exit code $LASTEXITCODE"
+          }
+          exit 0
+      - name: Both tables
+        shell: powershell
+        run: |
+          $missing = @()
+          foreach ($side in "main", "branch") {
+            $log = "measure-out\$side\measure.log"
+            $lines = @()
+            if (Test-Path $log) { $lines = @(Get-Content $log | Where-Object { $_ -match "run |closed:|open:|hidden:|after drop|cycle |FAILED|WARNING" }) }
+            if (-not ($lines -match "open:")) { $missing += $side }
+            $table = @("### $side", '```') + $lines + @('```', "")
+            $table | ForEach-Object { Write-Host $_ }
+            $table | Add-Content -Encoding UTF8 $env:GITHUB_STEP_SUMMARY
+          }
+          if ($missing) { throw "no figures for: $($missing -join ', ')" }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-memory
+          path: measure-out/
+          retention-days: 7
+          if-no-files-found: ignore
