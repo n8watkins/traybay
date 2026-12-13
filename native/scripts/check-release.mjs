@@ -1,5 +1,6 @@
 // Since the switch (D47) what Windows users get is the native shell, and
-// nothing of the Tauri app or a WebView. This checks what decides that:
+// nothing of the 0.6.x Tauri app or a WebView; the Tauri app is deleted
+// (D71), and these checks keep it from coming back. They check:
 //
 // - .github/workflows/app-release.yml, its commands only (comments are
 //   ignored): it builds the native shell's release exe (no cargo features:
@@ -13,8 +14,9 @@
 // - .github/workflows/rc.yml: it too names the updater key only in a job in
 //   the environment `release`;
 // - both: they sign with the root's Tauri CLI (`node_modules/.bin/tauri`),
-//   which package.json pins to one exact version, verify against
-//   native/updater-key.pub, and use nothing from the Tauri app's folder;
+//   which package.json pins to one exact version (installed copies verify
+//   updates against the key in its format, D71), and verify against
+//   native/updater-key.pub;
 // - both: the feeds that installs from before the rename read stay frozen at
 //   R2 (D70): App release re-publishes R2's own latest.json, downloaded from
 //   the v0.9.0 release, and never writes it from the new feed; neither
@@ -135,14 +137,13 @@ export const APP_KEY_FILE = "native/updater-key.pub";
 /**
  * Problems with how a release workflow (App release, Release candidate) signs
  * and verifies: the signer is the root's pinned Tauri CLI
- * (`node_modules/.bin/tauri`, nothing from the Tauri app's folder), and the
- * signature is verified against native/updater-key.pub.
+ * (`node_modules/.bin/tauri`), and the signature is verified against
+ * native/updater-key.pub.
  */
 export function checkSigner(file, yaml) {
   const problems = [];
   const lines = commandLines(yaml);
   for (const line of lines) {
-    if (/(^|[\s"'=/])app\//.test(line)) problems.push(`${file} uses the Tauri app's folder, which no release needs: ${line.trim()}`);
     if (/--pubkey-conf\b/.test(line)) problems.push(`${file} verifies against a Tauri config instead of ${APP_KEY_FILE}: ${line.trim()}`);
     if (/\btauri\s+signer\b/.test(line) && !/(^|[\s"'=])node_modules\/\.bin\/tauri\s+signer\b/.test(line)) {
       problems.push(`${file} signs with a Tauri CLI other than the root's pinned one (node_modules/.bin/tauri): ${line.trim()}`);
@@ -360,9 +361,9 @@ function selfTest() {
     ["the old exe name", checkNativeCrate(goodToml.replace('name = "traybay"', 'name = "traybay-native"'), goodLock), 1],
     ["Tauri in the native tree", checkNativeCrate(goodToml, goodLock + '\n[[package]]\nname = "tauri"\n'), 1],
     ["a clean signer", checkSigner("app-release.yml", goodYaml), 0],
-    ["the Tauri app's signer", checkSigner("rc.yml", goodYaml.replace("node_modules/.bin/tauri", "app/ui/node_modules/.bin/tauri")), 2],
+    ["a signer from another folder", checkSigner("rc.yml", goodYaml.replace("node_modules/.bin/tauri", "tools/x/node_modules/.bin/tauri")), 1],
     ["a signer from npx", checkSigner("rc.yml", goodYaml.replace("node_modules/.bin/tauri", "npx tauri")), 1],
-    ["the key from the Tauri config", checkSigner("app-release.yml", goodYaml.replace("--pubkey native/updater-key.pub", "--pubkey-conf app/src-tauri/tauri.conf.json")), 3],
+    ["the key from a Tauri config", checkSigner("app-release.yml", goodYaml.replace("--pubkey native/updater-key.pub", "--pubkey-conf tauri.conf.json")), 2],
     ["verified against another key", checkSigner("app-release.yml", goodYaml.replace("native/updater-key.pub", "other.pub")), 1],
     ["the app's key through a variable", checkSigner("rc.yml", goodYaml.replace("--pubkey native/updater-key.pub", '--pubkey "$pubkey"') + "      - run: |\n          pubkey=native/updater-key.pub\n"), 0],
     ["an exact signer pin", checkSignerPin('{"devDependencies":{"@tauri-apps/cli":"2.12.4"}}'), 0],

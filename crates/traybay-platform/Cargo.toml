@@ -45,7 +45,7 @@ windows-sys = { version = "0.61.2", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
-# WinRT toasts (`ToastNotifier`): the version Tauri's tree already uses.
+# WinRT toasts (`ToastNotifier`).
 windows = { version = "0.62.2", features = [
   "Data_Xml_Dom",
   "UI_Notifications",

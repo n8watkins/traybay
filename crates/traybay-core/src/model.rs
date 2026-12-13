@@ -1,16 +1,12 @@
 //! What the host publishes: one [`HostSnapshot`], rebuilt on every tick and
 //! sent to the tray and the window only when it changed. The window is a view
-//! of it; it never computes state of its own. The TypeScript types in
-//! `app/ui/src/bindings/` are generated from these (`cargo test` writes them,
-//! CI fails when they are out of date).
+//! of it; it never computes state of its own.
 
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 /// The host's levels, worst last (spec section 6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[ts(export)]
 pub enum LevelName {
     Hidden,
     Off,
@@ -32,9 +28,8 @@ impl From<traybay_contract::status::Level> for LevelName {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct HostSnapshot {
     pub version: String,
     /// The worst level of every app in the hub.
@@ -69,9 +64,8 @@ pub struct HostSnapshot {
     pub update: UpdateView,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct MemoryView {
     /// Traybay plus every hosted app, in MiB. The PC's own memory is not
     /// Traybay's to show (D34).
@@ -82,9 +76,8 @@ pub struct MemoryView {
 }
 
 /// The apps outside the main view (unpinned and not in trouble), as one line.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct MoreView {
     /// At least 1.
     pub count: u32,
@@ -96,9 +89,8 @@ pub struct MoreView {
     pub text: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct TrayUsage {
     pub pid: u32,
     /// The tray process alone.
@@ -127,9 +119,8 @@ impl TrayUsage {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct HistoryView {
     pub interval_seconds: u32,
     /// The maximum memory of each step, in MiB.
@@ -138,9 +129,8 @@ pub struct HistoryView {
     pub cpu_percent: Vec<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct AppView {
     pub id: String,
     pub name: String,
@@ -196,9 +186,8 @@ pub struct AppView {
     pub notes: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct OutcomeView {
     pub action: String,
     /// `ok`, `already`, `refused` or `failed`.
@@ -206,9 +195,8 @@ pub struct OutcomeView {
     pub message: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[ts(export)]
 pub enum ActionKindView {
     Start,
     Stop,
@@ -216,9 +204,8 @@ pub enum ActionKindView {
     App,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct ActionView {
     pub id: String,
     pub label: String,
@@ -230,9 +217,8 @@ pub struct ActionView {
     pub confirm: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct ComponentView {
     pub id: String,
     pub name: String,
@@ -243,9 +229,8 @@ pub struct ComponentView {
     pub memory_mb: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct OpenView {
     /// `settings`, `logs`, `folder` or `readme`.
     pub key: String,
@@ -255,9 +240,8 @@ pub struct OpenView {
     pub exists: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct MenuView {
     pub label: String,
     /// `open-url`, `open-path` or `action`.
@@ -266,9 +250,8 @@ pub struct MenuView {
     pub exists: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct GpuView {
     pub mem_mb: Option<f64>,
     pub percent: Option<f64>,
@@ -276,9 +259,8 @@ pub struct GpuView {
     pub source: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct ProcessView {
     pub pid: u32,
     pub role: Option<String>,
@@ -294,18 +276,16 @@ pub struct ProcessView {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct ProblemView {
     pub file: String,
     pub id: Option<String>,
     pub message: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct SettingsView {
     pub launch_at_sign_in: bool,
     /// The sign-in entry exists but Traybay did not make it.
@@ -313,22 +293,21 @@ pub struct SettingsView {
     pub notifications: bool,
     pub update_channel: String,
     pub check_updates: bool,
-    /// Compact rows (one line per app) in the native window; the Tauri window
-    /// does not read it (D35).
+    /// Compact rows (one line per app) in the window (D35).
     pub compact: bool,
     /// The window's height limit: `short`, `medium` or `tall`.
     pub window_height: String,
     /// `window_height` in pixels (400, 500 or 600), so a shell does not
     /// repeat the mapping.
     pub window_height_px: u32,
-    /// The settings file has an error: defaults in use, nothing saved.
+    /// Why the settings file cannot be read, and what Traybay does about it
+    /// (D66): it runs on the last good copy, or holds; nothing is saved.
     pub error: Option<String>,
     pub file: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct UpdateView {
     pub channel: String,
     pub available: Option<String>,
@@ -346,9 +325,8 @@ pub struct UpdateView {
 }
 
 /// A warning or error from the tray log, for the status details.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct WarningView {
     /// Local time, `HH:MM`.
     pub at: String,

@@ -1203,3 +1203,20 @@ R2 (0.9.0) has run on the owner's PC without a fault (owner step 8), and the own
   The owner confirmed on 2026-12-13 that no PC but his ever ran the app under its old name, and his is on 0.9.0, so no copy takes that path.
 - **The name check** (`scripts/check-text.mjs`) now allows the old name only in history and in the Tauri app and the places that name its crate, until lane 5 deletes it; its section rule, used only by the installer's migration section, is gone.
 - **The Bridge job's 0.6.0 run**, which the R3 lane names as its proof, was removed by D54; R2's path from 0.6.0 was proven when R2 shipped and does not change here.
+
+## D71. The Tauri app is deleted; its CLI stays as the release signer (2026-12-13)
+
+The owner, on 2026-12-13: Traybay (and Pulse) will only ever be Windows native apps, so the Tauri app goes; it stays in the git history, and neither Tauri nor the old name is supported.
+The switch (D47) made the native app what users get, and the Tauri app had been kept only as a rollback build since (D46).
+
+- **Deleted:** `app/` (the Tauri crate, its window `app/ui`, their tests and `app/ui/package-lock.json`); the crate from the root workspace and its 428 packages from `Cargo.lock` (no other version changed); ts-rs, its derives in `traybay-core`'s model, `.cargo/config.toml` (only `TS_RS_EXPORT_DIR`) and a stray copy of the bindings at the repository root; `check:no-app`; the Tauri crate's version pattern in `.release.json`.
+  `release:check` is now `release-kit check`, `npm run lint`, `npm test` and `npm run build`, all of which a bare runner can run now that nothing needs WebKit (D28).
+- **CI:** the Window job (the old window's Vitest), the window build in Lint, Lint (Windows) and Test, the WebKit and GTK packages the root jobs installed for the Tauri crate, the e2e-feature clippy of the Tauri crate and the TypeScript bindings check are gone.
+- **Moved:** the window's header image, `app/src-tauri/icons/128x128.png`, to `native/icons/128x128.png` (byte for byte), which `native/build.rs`, `view::icons`, the title bar, the gallery and `tools/icons/make-icons.py` now name.
+  `make-icons.py` writes only `native/icons/`.
+- **The sample snapshots** in `native/fixtures/*.json` were generated from `app/ui/preview/fixtures.ts`; they are now the source, kept by hand.
+- **What stays, on purpose:** the Tauri CLI (`@tauri-apps/cli`, pinned to 2.12.4 in the root `package.json`, D67) signs every installer in App release and Release candidate, and the updater key keeps its format (`native/updater-key.pub`, minisign in Tauri's base64 form).
+  Every installed Traybay, and every 0.6.x install on its way to R2, verifies an update against that key and that signature form, so removing the signer or changing the key would stop installed copies from updating.
+  The feed's shape (`latest.json`, `traybay-windows.json`) is likewise the one Tauri's updater reads.
+  `native/scripts/check-release.mjs` still refuses `tauri build`, a Tauri or WebView crate in the native tree, and any other signer.
+- **Also kept:** `tray-icon` and `muda` in the native app (they come from the Tauri project's repositories but are plain crates, not Tauri), and the attribution in `native/installer/traybay.nsi` for the macros it took from Tauri's NSIS template (Apache-2.0 or MIT).

@@ -1,5 +1,5 @@
 //! What the tray menu and the window (`view::intent`) may ask for, as plain
-//! functions with the Tauri app's validation (app/src-tauri/src/commands.rs).
+//! functions with the same validation the 0.6.x app had.
 //! The window only ever passes ids and keys, never a path, a URL or a
 //! command line: each function turns them into a host command or into a
 //! target the snapshot or Traybay's own folders name (D18).
@@ -307,7 +307,7 @@ mod tests {
         assert!(set_setting("memoryNotifications", true, None).is_err());
     }
 
-    /// The keys are the Tauri app's (app/src-tauri/src/commands.rs) plus
+    /// The keys are the 0.6.x app's plus
     /// `pinned`, which only the native window shows (D32): a deliberate
     /// difference, not drift.
     #[test]

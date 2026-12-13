@@ -239,4 +239,4 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
 - Every control is in a bar (the title bar or the bottom bar, `in-bar: true`) or inside the view's `ScrollArea` (`tab_through` checks it).
   Room below a list's last row (padding, the flyout's 6 px) goes inside the `ScrollArea`, as today's, so the last row scrolls up to its own room above the bottom bar.
 - Do not use whole-PC memory (`memory.freeGb`, `memory.totalGb`, `memory.level`, `memory.system`): it is gone from Traybay (D34).
-- Show the real N8 icon (`view::icons::traybay()`, or `app/src-tauri/icons/128x128.png` in Slint) wherever the app's own icon shows.
+- Show the real N8 icon (`view::icons::traybay()`, or `native/icons/128x128.png` in Slint) wherever the app's own icon shows.

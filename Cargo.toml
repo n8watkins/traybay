@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "app/src-tauri"]
-# The native shell has a workspace and a lockfile of its own until it
-# replaces the Tauri app, so its dependencies never change what ships (D33).
+members = ["crates/*"]
+# The native app has a workspace and a lockfile of its own (D33), so its
+# dependencies and the libraries' stay apart.
 exclude = ["native"]
 
 [workspace.package]

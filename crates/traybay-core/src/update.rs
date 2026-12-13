@@ -1,8 +1,7 @@
 //! The update channel skeleton (plan section 10): which feed to read for the
 //! stable or beta channel, when to look, and whether the feed names a newer
-//! version. Installing is the shell's job (the native shell's updater, or
-//! Tauri's in the Tauri app, each checking the update's signature against
-//! Traybay's public key); the host keeps the install's progress for the
+//! version. Installing is the native app's job (its updater checks the
+//! update's signature against Traybay's public key); the host keeps the install's progress for the
 //! snapshot. Nothing is downloaded without a click, except by safe mode
 //! (D44).
 

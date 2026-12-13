@@ -1,5 +1,5 @@
-//! Installing updates in the native shell, the way the Tauri app's updater
-//! does (`app/src-tauri/src/updater.rs`, `tauri-plugin-updater` 2.14.1):
+//! Installing updates in the native shell, the way the 0.6.x app's updater
+//! did (`tauri-plugin-updater` 2.14.1), so the feeds and the key stay the same:
 //! the channel's feed, the NSIS setup it names, its minisign signature
 //! checked against the key built in, then the host stopped (so `host.lock`
 //! and the lease are released; apps keep running) and the setup started with
@@ -698,16 +698,6 @@ mod tests {
             file,
             format!("{TRAYBAY_KEY}\n").as_bytes(),
             "native/updater-key.pub is the key and one line break"
-        );
-        // The Tauri app's copy, which installs before 0.7 trust, until that
-        // app leaves the repository.
-        let conf: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(dir.join("../app/src-tauri/tauri.conf.json")).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(
-            conf["plugins"]["updater"]["pubkey"].as_str(),
-            Some(TRAYBAY_KEY)
         );
         if !cfg!(feature = "test-updates") {
             assert_eq!(PUBLIC_KEY, TRAYBAY_KEY);

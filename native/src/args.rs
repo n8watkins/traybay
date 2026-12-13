@@ -1,4 +1,5 @@
-//! Command-line options: the same as the Tauri app's (app/src-tauri/src/main.rs).
+//! Command-line options: the same as the 0.6.x app's, so its sign-in entry,
+//! shortcut and update restart keep working (D47).
 #![forbid(unsafe_code)]
 
 /// What Traybay was started with.

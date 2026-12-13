@@ -1,7 +1,5 @@
 //! The status as plain text, for Copy status in the status details: what a
-//! user pastes into a bug report. It began as a copy of the Tauri app's
-//! (`app/src-tauri/src/report.rs`), which says the old name and goes with
-//! that app (lane 5).
+//! user pastes into a bug report.
 #![forbid(unsafe_code)]
 
 use std::fmt::Write as _;
