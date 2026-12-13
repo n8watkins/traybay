@@ -1199,7 +1199,7 @@ R2 (0.9.0) has run on the owner's PC without a fault (owner step 8), and the own
   Such an install takes R2, which still carries the move, and R2 then takes the current release from `traybay-windows.json`.
   `beta.json` stays as D49 left it, untouched.
   `native/scripts/check-release.mjs` enforces both (`checkFrozenFeeds`, with self-tests), and v0.9.0 must never be deleted from GitHub.
-- **What this assumes:** 0.7.x (R0) and 0.7.0-rc.1 read `traybay-windows.json` and `traybay-beta-windows.json` first, so a copy still on one of those would update straight to R3 and skip the move (a fresh Traybay with default settings, and the old install left in place; nothing deleted).
-  Only the owner's PC ever ran them, and it is on 0.9.0, so no copy is expected to take that path.
+- **0.7.x needs no stepping stone:** 0.7.x (R0) and 0.7.0-rc.1 read `traybay-windows.json` and `traybay-beta-windows.json` first, so a copy still on one of those would update straight to R3 and skip the move (a fresh Traybay with default settings, and the old install left in place; nothing deleted).
+  The owner confirmed on 2026-12-13 that no PC but his ever ran the app under its old name, and his is on 0.9.0, so no copy takes that path.
 - **The name check** (`scripts/check-text.mjs`) now allows the old name only in history and in the Tauri app and the places that name its crate, until lane 5 deletes it; its section rule, used only by the installer's migration section, is gone.
 - **The Bridge job's 0.6.0 run**, which the R3 lane names as its proof, was removed by D54; R2's path from 0.6.0 was proven when R2 shipped and does not change here.
