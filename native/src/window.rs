@@ -425,6 +425,14 @@ impl Hub {
         let (l, t, r, b) = traybay_platform::window::frame_insets(hwnd).unwrap_or((0, 0, 0, 0));
         let frame = (spot.x - l, spot.y - t, width + l + r, height + t + b);
         if how != Place::Fit || self.placed != Some(frame) {
+            // Slint is told the size too. It made the window at the size
+            // its content asked for, and applies that size again after a
+            // size it was not told of; with one height for every view
+            // (D62) no later change of the content would put it right.
+            if let Some(ui) = self.session.ui.as_ref() {
+                ui.window()
+                    .set_size(slint::PhysicalSize::new(width as u32, height as u32));
+            }
             traybay_platform::window::set_rect(hwnd, frame.0, frame.1, frame.2, frame.3);
             self.placed = Some(frame);
         }

@@ -25,6 +25,11 @@ export component FlyoutWindow inherits Window {
     // The view's top has the keyboard focus (tests read it).
     out property <bool> top-focused: top.has-focus;
 
+    // The size Slint makes the native window at, before `window.rs` places
+    // it: the size it will have, not the size of what shows at that moment.
+    preferred-width: Theme.window-width;
+    preferred-height: root.content-height;
+
     title: Product.name;
     no-frame: true;
     always-on-top: true;
