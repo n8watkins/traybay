@@ -71,6 +71,7 @@ public static class W {
 
 # Write-Host, not the output stream: a function's output is its return value.
 function Log($text) { $line = "{0:HH:mm:ss} {1}" -f (Get-Date), $text; Write-Host $line; Add-Content (Join-Path $out "measure.log") $line }
+trap { Log "stopped: $($_.Exception.ToString())"; Log $_.ScriptStackTrace; break }
 function Check-Time { if (((Get-Date) - $started).TotalSeconds -gt $LimitSeconds) { throw "over the time limit of $LimitSeconds s" } }
 function Wait-Until($what, [scriptblock]$test, [int]$seconds) {
   $end = (Get-Date).AddSeconds($seconds)
@@ -265,7 +266,11 @@ function Measure-Run([string]$exe, [string]$tag, [hashtable]$envVars) {
   }
 
   Invoke-Copy $exe $home8 $envVars "--exit"
-  try { Wait-Process -Id $tray.id -Timeout 20 -ErrorAction Stop } catch { Log "  did not exit; stopped"; Stop-Known $tray }
+  # Wait-Process fails for a process that has already gone, so only a tray
+  # that still runs is waited for.
+  if (Same-Process $tray) {
+    try { Wait-Process -Id $tray.id -Timeout 20 -ErrorAction Stop } catch { if (Same-Process $tray) { Log "  did not exit; stopped"; Stop-Known $tray } }
+  }
   [void]$trays.Remove($tray)
   Stop-Fakes
   $log = Get-ChildItem (Join-Path $home8 "logs") -Filter "traybay*.log" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -313,9 +318,18 @@ try {
 } finally {
   # Only a tray this script started that still runs (a run that failed),
   # checked by path and start time, never by id alone.
-  foreach ($known in @($trays)) { Stop-Known $known }
+  # ToArray, not @($trays): Windows PowerShell 5.1 fails to wrap an empty
+  # generic List in @() ("Argument types do not match").
+  foreach ($known in $trays.ToArray()) { Stop-Known $known }
   Stop-Fakes
   $report.finishedAt = (Get-Date).ToString("s")
-  $report | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 (Join-Path $out "report.json")
-  Log "report: $(Join-Path $out 'report.json')"
+  try {
+    $report | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 (Join-Path $out "report.json")
+    Log "report: $(Join-Path $out 'report.json')"
+  } catch {
+    Log "report.json not written: $($_.Exception.ToString())"
+    Log $_.ScriptStackTrace
+    foreach ($k in @($report.Keys)) { try { $null = $report[$k] | ConvertTo-Json -Depth 8 } catch { Log "  part $k fails: $($_.Exception.Message)" } }
+    throw
+  }
 }
