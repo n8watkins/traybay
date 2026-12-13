@@ -3,3 +3,5 @@
 /www/pkg/
 /node_modules/
 /test-output/
+# Output of scripts/package-demo.mjs.
+/dist/

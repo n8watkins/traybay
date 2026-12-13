@@ -575,7 +575,7 @@ mod tests {
         assert_eq!(r.view(), View::AllApps);
     }
 
-    /// One height for the window (D62): the Window height setting, 85% of
+    /// One height for the window (D63): the Window height setting, 85% of
     /// it with Compact rows, whatever shows and however many apps there
     /// are; a card or another page never changes it. A page that came to
     /// show counts a visit (the focus goes to its top); a card does not.

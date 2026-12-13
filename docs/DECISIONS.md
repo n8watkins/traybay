@@ -1052,7 +1052,16 @@ It is a demo on sample data for Traybay's build page, never a product: Traybay s
 - **Lockfile:** the demo's `Cargo.lock` started from `native/Cargo.lock`, and every crate the two share must stay at the app's version; job Web demo fails otherwise, so the browser shows the Slint the app ships.
 - **CI:** job Web demo lints and builds the demo, then drives it in headless Chromium (`native-web-demo/test/demo.test.mjs`): every scene by `set_scene` and by real clicks, every control that needs Windows, the looks, less motion, and no console error.
 
-## D62. The window takes the look Traybay shares with Pulse: details open in place, in a window of one height (2026-12-13)
+## D62. A release tag packs the web demo as an artifact; where it is published is open (2026-12-13)
+
+On a release tag, workflow Web demo release builds the demo (D61) from the tag's source, runs its headless Chromium test, and packs it with `native-web-demo/scripts/package-demo.mjs` as the workflow artifact `traybay-web-demo-<tag>`.
+Job Web demo in CI runs the same packer on every pull request, so it is tested before a tag needs it.
+
+- **The pack:** `pkg/` (the wasm after `wasm-opt -Oz` and its JavaScript glue, with wasm-bindgen's `snippets/`), `poster-light.png` and `poster-dark.png` (the CI golden of the hub, which the page shows until the demo runs and when it cannot), `demo.json` (Traybay's version, the commit, Slint's version, every file's size raw, gzip and brotli with its SHA-256, the functions, scenes, looks, `data-` attributes and events), and `notices/` (a Slint attribution note, Slint's badge files unchanged, and Inter's SIL Open Font License 1.1).
+- **It publishes nothing:** it changes no installer, updater feed, release file or version, and uploads only to the run.
+  Where the build page gets the demo from is the owner's choice: an asset on the GitHub release, an R2 bucket, or a Pages deployment.
+
+## D63. The window takes the look Traybay shares with Pulse: details open in place, in a window of one height (2026-12-13)
 
 The owner compared three looks for the native window on a live preview and chose the one it shares with Pulse, then asked for two things on top of it: details that open in place, under what was clicked, and a window that does not change height while he moves around in it.
 This is the window's one look; there is no setting for it and no code of the looks that were not chosen.

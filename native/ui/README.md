@@ -1,8 +1,8 @@
 # Traybay's native window and widget kit
 
 The native window began as an exact copy of the web view window (`app/ui`), with the changes the owner approved on 2026-11-25 and 26.
-Since D62 it has the look Traybay shares with Pulse: a plain window, soft tiles, pills, and details that open in place as cards under what opened them, in a window that keeps one height.
-Where a spec below says "today's", it means the words and figures of the web view window, which the native window still uses unless D62 changed them.
+Since D63 it has the look Traybay shares with Pulse: a plain window, soft tiles, pills, and details that open in place as cards under what opened them, in a window that keeps one height.
+Where a spec below says "today's", it means the words and figures of the web view window, which the native window still uses unless D63 changed them.
 This folder holds the shell (one window and its navigation), the shared look (theme tokens and widgets), one stub per view, and the gallery that shows them all.
 Build views from these pieces only.
 
@@ -138,7 +138,7 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 - The problems layer: the reason on a card over the list, the rest dimmed behind it (`Theme.scrim`; nothing is dimmed under High Contrast, where the card has a border).
   Escape, its Close, a click outside it or a second press on the pill closes it, and the focus is on the pill again; "Open status details" goes on to that card.
 - One card at a time: opening one closes the one that showed; Escape or a second press on what opened it closes it, and the focus is on what opened it.
-- Approved differences from the web view window: the more line and the main-view filter (D32); Compact rows (D35); the look, the tiles, the cards in place and the problems layer (D62).
+- Approved differences from the web view window: the more line and the main-view filter (D32); Compact rows (D35); the look, the tiles, the cards in place and the problems layer (D63).
 
 ### Pinned apps: All apps (no counterpart today; approved 2026-11-25, D32)
 
@@ -174,7 +174,7 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
   Start at sign-in shows its state from `settings.launchAtSignIn` and is disabled, with today's hint for a locked entry, only when another program made the entry (`signInForeign`); since the switch the native shell owns the entry (D47).
 - New, approved (D35): Compact, a switch (`Intent::Setting { key: "compact", .. }`, Normal by default), and Window height, a three-way choice Short (400, the default), Medium (500) and Tall (600) (`Intent::WindowHeight`).
   The shell applies both from the snapshot on every fill and reveal (`Theme.compact`, `Theme.height-limit`) and sizes the window; the view only draws them from `settings.compact` and `settings.windowHeight`.
-  Window height is the window's height, not a limit: the window is that tall on every page and with any card open, and 85% of it with Compact rows (D62).
+  Window height is the window's height, not a limit: the window is that tall on every page and with any card open, and 85% of it with Compact rows (D63).
 - Settings and About are the two pages with Back; the window does not change height when either opens.
 - About: Back, "About Traybay", Close; today's version line (`Traybay <version>`, the end of `Settings.tsx`) on a view of its own, with the release page (`Intent::OpenHost(HostTarget::ReleasePage)`) when an update names one.
 
@@ -244,7 +244,7 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
 ## Behaviour the kit gives every view
 
 - Every open by the tray icon shows the hub, as today; the tray's status line opens the hub with the Status details card open.
-- The window keeps one height (D62): the Window height setting (400, 500 or 600), and 85% of it with Compact rows (340, 425, 510), on every page, with any card open and with any number of apps (`Session::content_height`, `FlyoutWindow.content-height`; `router::tests::the_window_keeps_one_height_and_a_card_is_no_visit`).
+- The window keeps one height (D63): the Window height setting (400, 500 or 600), and 85% of it with Compact rows (340, 425, 510), on every page, with any card open and with any number of apps (`Session::content_height`, `FlyoutWindow.content-height`; `router::tests::the_window_keeps_one_height_and_a_card_is_no_visit`).
   A page or a card that needs more scrolls inside it.
 - A new page puts the keyboard focus at its top, where a screen reader says its title (`Nav.title`, which the router sets), and Tab goes on to its first control.
   A card is not a new page (`Nav.visit` counts pages): the focus stays on what opened it, and its group is named for a screen reader.
