@@ -1074,7 +1074,7 @@ Job Web demo in CI runs the same packer on every pull request, so it is tested b
 - **Checked on every pull request:** job Web demo in CI runs the script with `--dry-run` on the real pack, which prints each key, content type and cache header and calls nothing, and runs `npm run test:publish` on the key list.
 - **For other apps:** the script takes `--app`, `--version`, `--dir` and `--bucket`, so Pulse copies it and the `publish` job and changes only the app name.
 
-## D63. What the native app and the releases need leaves the Tauri app's folder (2026-12-13)
+## D64. What the native app and the releases need leaves the Tauri app's folder (2026-12-13)
 
 The 2026-12-13 audit found that the Tauri app (`app/`), which D46, D47 and D56 say is deleted, is still built and tested on every run.
 It cannot simply go: the shipped app and the release workflows still read four things from it.
