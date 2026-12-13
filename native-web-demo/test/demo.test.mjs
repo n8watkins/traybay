@@ -3,8 +3,9 @@
 // need Traybay on Windows saying so, the looks, and no console error. Also
 // checks that the demo is built on the app's own Slint stack.
 //
-// Run after ./build-web-demo.sh: `npm test` (DEMO_PORT picks the port,
-// 3770 by default; DEMO_PICTURES names a folder for a picture of each step).
+// Run after ./build-web-demo.sh: `npm test` (DEMO_PORT picks the port, any
+// free one by default; DEMO_PICTURES names a folder for a picture of each
+// step).
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -13,7 +14,10 @@ import { chromium } from "playwright";
 import { serve } from "./serve.mjs";
 
 const DEMO = fileURLToPath(new URL("..", import.meta.url));
-const PORT = Number(process.env.DEMO_PORT ?? 3770);
+// A fixed default port collided with other servers on the same machine.
+const PORT = Number(process.env.DEMO_PORT ?? 0);
+/** The address `server` listens on. */
+const address = (server) => `http://127.0.0.1:${server.address().port}/`;
 const PICTURES = process.env.DEMO_PICTURES;
 
 /** Every `name` in a Cargo.lock, with its versions. */
@@ -82,7 +86,7 @@ describe("the demo in a browser", () => {
       if (m.type() === "error") errors.push(m.text());
     });
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.goto(address(server));
     await page.waitForSelector("#canvas[data-ready=true]", { timeout: 60_000 });
     if (PICTURES) mkdirSync(PICTURES, { recursive: true });
   });
@@ -103,7 +107,8 @@ describe("the demo in a browser", () => {
           return Object.entries(w).every(([k, v]) => d[k] === v);
         },
         want,
-        { timeout: 5_000 },
+        // Generous: on a busy machine a page took over 5 s to arrive.
+        { timeout: 15_000 },
       );
     } catch {
       assert.fail(`${what}: wanted ${JSON.stringify(want)}, have ${JSON.stringify(await state())}`);
@@ -332,7 +337,7 @@ describe("the demo in a browser", () => {
     await picture("tip-install");
   });
 
-  test("Compact and Normal glide the window to its new height", async () => {
+  test("Compact and Normal land the canvas on its new height in one step", async () => {
     await scene("settings");
     await until({ view: "settings" }, "settings");
     await wheel(300);
@@ -357,15 +362,15 @@ describe("the demo in a browser", () => {
       await page.mouse.click(box.x + x, box.y + y);
       return seen;
     };
+    // A canvas resized each frame is blank each frame (Slint resets it and
+    // draws on the next one), so the demo has one resize, not a glide.
     const between = (seen, a, b) => seen.filter((h) => h > Math.min(a, b) && h < Math.max(a, b));
-    // Compact: from 400 down to 340, through the heights between.
     const down = await heights(130, 135, 600);
-    assert.ok(between(down, 400, 340).length >= 3, `no glide to Compact: ${down.join(" ")}`);
+    assert.deepEqual(between(down, 400, 340), [], `Compact steps: ${down.join(" ")}`);
     assert.equal(down.at(-1), 340, `Compact ends at 340: ${down.join(" ")}`);
-    await picture("glide-compact");
-    // Normal: back up to 400 the same way.
+    await picture("land-compact");
     const up = await heights(55, 135, 600);
-    assert.ok(between(up, 340, 400).length >= 3, `no glide to Normal: ${up.join(" ")}`);
+    assert.deepEqual(between(up, 340, 400), [], `Normal steps: ${up.join(" ")}`);
     assert.equal(up.at(-1), 400, `Normal ends at 400: ${up.join(" ")}`);
   });
 
@@ -384,7 +389,7 @@ describe("the demo in a browser", () => {
 
 describe("less motion", () => {
   test("the demo stands still when the browser asks for less motion", async () => {
-    const server = await serve(`${DEMO}www`, PORT + 1);
+    const server = await serve(`${DEMO}www`, PORT && PORT + 1);
     const browser = await chromium.launch({ headless: true, args: ["--mute-audio", "--force-device-scale-factor=2"] });
     try {
       const context = await browser.newContext({
@@ -393,7 +398,7 @@ describe("less motion", () => {
         reducedMotion: "reduce",
       });
       const page = await context.newPage();
-      await page.goto(`http://127.0.0.1:${PORT + 1}/`);
+      await page.goto(address(server));
       await page.waitForSelector("#canvas[data-ready=true]", { timeout: 60_000 });
       await page.waitForTimeout(500);
       const first = await page.locator("#canvas").screenshot();

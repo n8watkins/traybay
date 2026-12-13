@@ -216,7 +216,7 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
 
 - `TitleBar`: the hub's (logo, "Traybay", the level pill as a button with `pill-opens`, Settings, Close) and a page's (`back`: the title at the left with no logo; with `back-arrow`, History, All apps and About, a back arrow before it and no Close; Settings has Close and the gear, drawn pressed in with `settings-active`, and a press on it leaves).
 - Colors: every color is a `Theme` token; one accent (`Theme.accent`) is every interactive thing (switches that are on, Done and Install, links, chosen choices and segments, the focus ring), green is only a level, and charts have memory in violet and the processor in `Theme.cpu`, the muted gray (D63).
-- A change of View or Window height glides the window to its new height (`session::Glide`, from the shell's `place`); every other change of the window is a page, a card or the layer, with `Theme.motion`.
+- A change of View or Window height glides the Windows window to its new height (`session::Glide`, from the shell's `place`); the web demo's canvas lands at once, as a canvas resized each frame stays blank (D63); every other change of the window is a page, a card or the layer, with `Theme.motion`.
 - `DoneBar`: a page's way out, "Done" across the foot of the window, the same on Settings, About, All apps and the Resource history, as Pulse's Settings has it; Escape does the same.
 - `BottomBar`: `links` as `BarLink`s.
 - `AlertLine`: the one line under the title bar when something is wrong and no row says so, in its `level`'s color; only what is wrong.

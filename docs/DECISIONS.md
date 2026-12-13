@@ -1131,7 +1131,9 @@ This is the window's one look; there is no setting for it and no code of the loo
   There is none where the user turned animations off in Windows (`traybay_platform::contrast::reduce_motion`, read on every reveal into `Theme.reduce-motion`), none in the tests and the golden pictures, and none in the web demo under the browser's reduce-motion preference.
   Every timer of it is a single shot that a press starts, so a hidden window runs none.
 - **A change of View or Window height glides (the owner, round 5: "should be more clear"):** the window eases to its new height over 240 ms (cubic ease-out, `session::Glide`), a step each frame (`GLIDE_STEP`, 16 ms), its bottom staying on the taskbar; the list inside grows or shrinks with it, and the chosen choice's fill fades from one button to the other (180 ms).
-  The native window is moved and sized by `SetWindowPos` at each step, as it is placed anyway, and the web demo's canvas the same way; showing, being placed again (a scale change) or starting a scene of the demo lands at once, and so does every step under `Theme.reduce-motion`.
+  The native window is moved and sized by `SetWindowPos` at each step, as it is placed anyway; showing or being placed again (a scale change) lands at once, and so does every step under `Theme.reduce-motion`.
+  The web demo's canvas does not glide: it lands on the new height at once.
+  Slint resets a canvas's drawing whenever its size changes and draws again only on the next frame, so a canvas resized each frame stayed blank for the whole glide (seen in the browser's own frames).
   The steps' timer runs only while the height is on its way and stops when the window hides.
   The rows do not morph between Normal and Compact: the setting is only in Settings, where no app row shows, and the hub is drawn in its new form when Done or Escape slides it back in.
 - **Start at sign-in** is in Settings only; the hub's bottom bar keeps History and Log.
