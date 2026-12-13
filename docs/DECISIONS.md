@@ -1116,7 +1116,7 @@ Any exit Traybay had not asked for counted as a crash (D14), and the contract ha
   These request files are Traybay's own, not part of the contract.
 - **Tests:** `crates/traybay-core/tests/fake_module.rs` reproduces the fault with the fake module's new `--quit-after-seconds` (a file app and an HTTP app that stop themselves stay stopped past the first restart time; it failed before the fix with "Exited; restarting in 5 s"), shows that an exit with code 0 and no word is still restarted after 5 s and then 30 s, and runs `--stop-app` and `--start-app` end to end; `status_io` unit tests pin which documents count, and `control` unit tests pin the request files.
 
-## D64. A crash names its exit code, and an app's error output is kept (2026-12-13)
+## D69. A crash names its exit code, and an app's error output is kept (2026-12-13)
 
 The 2026-12-13 audit found that when Traybay gave up on an app after four exits (D14), neither the row nor the log said why the app exited: no exit code, and the app's standard error went nowhere, so its last words (a panic, a missing file) were lost.
 

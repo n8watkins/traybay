@@ -1,4 +1,4 @@
-//! Each hosted app's error output, kept so a crash can be diagnosed (D64):
+//! Each hosted app's error output, kept so a crash can be diagnosed (D69):
 //! `logs\apps\<id>.log`.
 //!
 //! The app's standard error is this file itself, opened for appending and
@@ -9,7 +9,7 @@
 //! [`TRIM_ABOVE`] it keeps the last [`KEEP`] bytes, checked on every tick
 //! (one file-size read per running app). Files of apps not run for
 //! [`crate::logging::LOG_KEEP_DAYS`] days are removed when the host starts.
-//! Standard output is not kept (D64 says why).
+//! Standard output is not kept (D69 says why).
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};

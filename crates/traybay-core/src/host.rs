@@ -779,7 +779,7 @@ impl Host {
                 );
             }
             app.observation = observation;
-            // Keep a chatty app's error output small while it runs (D64): one
+            // Keep a chatty app's error output small while it runs (D69): one
             // file-size read per started app and tick.
             if app.root.as_ref().is_some_and(|r| r.child.is_some()) {
                 let file = app_log::path(&self.options.folders.logs, id);
@@ -824,7 +824,7 @@ impl Host {
                     info!("{id}: stopped itself on purpose; not restarted");
                 }
                 // Every unexpected exit names how it ended, in the log and in
-                // the app's kept error output (D64).
+                // the app's kept error output (D69).
                 Some(exit) => {
                     let words = crate::supervisor::exit_words(exit.status.as_ref());
                     crate::app_log::note(
@@ -1421,7 +1421,7 @@ impl Host {
                     folders.modules.display().to_string(),
                 ));
             }
-            // Its error output goes straight to a file of its own (D64); an
+            // Its error output goes straight to a file of its own (D69); an
             // app still starts when that file cannot be opened.
             let what = format!("{} {}", id, app.manifest().version);
             let stderr = match app_log::open_for_run(&folders.logs, id, &what, now) {

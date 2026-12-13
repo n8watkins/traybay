@@ -16,7 +16,7 @@ pub struct SpawnSpec<'a> {
     /// Extra environment variables.
     pub env: &'a [(String, String)],
     /// Where the program's standard error goes: a file opened for appending
-    /// (the host's capture of an app's error output, D64), or nowhere. A
+    /// (the host's capture of an app's error output, D69), or nowhere. A
     /// file, never a pipe: the program writes to disk directly, so it never
     /// waits on the host and the host needs no thread to read it. Standard
     /// input and output go nowhere.
