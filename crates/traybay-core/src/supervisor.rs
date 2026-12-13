@@ -19,7 +19,7 @@ use traybay_contract::action::Outcome;
 use traybay_contract::manifest::{
     ActionKind, Manifest, MenuItem, OpenTarget, Platform, StatusSource, StopKind,
 };
-use traybay_contract::status::{Level, State, Status};
+use traybay_contract::status::{State, Status};
 use traybay_platform::container::Container;
 use traybay_platform::gpu::GpuUse;
 
@@ -909,17 +909,6 @@ fn open_target(dir: Option<&Path>, target: &str) -> (String, bool) {
             (path.display().to_string(), exists)
         }
         _ => (target.to_string(), false),
-    }
-}
-
-/// The level of a view, for the overall level.
-pub fn level_of(view: &AppView) -> Level {
-    match view.level {
-        LevelName::Hidden => Level::Hidden,
-        LevelName::Off => Level::Off,
-        LevelName::Ok => Level::Ok,
-        LevelName::Attention => Level::Attention,
-        LevelName::Problem => Level::Problem,
     }
 }
 
