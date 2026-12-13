@@ -27,8 +27,7 @@ pub const SHOTS: &[super::router::Shot] = &[
     shot("busy", "busy"),
     shot("healthy", "healthy"),
     shot("trouble", "trouble"),
-    // The same in the tall window: all of it, Traybay's own row included,
-    // as today's window (no height limit) shows it.
+    // The same in the tall window: all of it.
     super::router::Shot {
         height: 600,
         ..shot("trouble-tall", "trouble")
@@ -49,9 +48,25 @@ pub const SHOTS: &[super::router::Shot] = &[
         stage: Some(stage_long_failure),
         ..shot("long-failure", "trouble")
     },
+    // The pill was pressed while something is wrong: the layer says what,
+    // over the dimmed list.
     super::router::Shot {
-        stage: Some(stage_sign_in_foreign),
-        ..shot("sign-in-foreign", "healthy")
+        stage: Some(stage_layer),
+        ..shot("layer", "busy")
+    },
+    super::router::Shot {
+        stage: Some(stage_layer),
+        ..shot("layer-problem", "trouble")
+    },
+    // What is wrong is said by no row: the line under the title bar.
+    super::router::Shot {
+        stage: Some(stage_alert_line),
+        ..shot("alert-line", "healthy")
+    },
+    super::router::Shot {
+        compact: true,
+        stage: Some(stage_layer),
+        ..shot("compact-layer", "busy")
     },
     super::router::Shot {
         compact: true,
@@ -107,10 +122,17 @@ fn stage_long_failure(stage: &mut super::router::Stage) {
     );
 }
 
-/// A sign-in entry that another program made: the box is disabled.
+/// The pill was pressed: the layer with what is wrong shows.
 #[cfg(debug_assertions)]
-fn stage_sign_in_foreign(stage: &mut super::router::Stage) {
-    stage.snapshot.settings.sign_in_foreign = true;
+fn stage_layer(stage: &mut super::router::Stage) {
+    *stage.after = Some(|ui| ui.hub().set_layer_open(true));
+}
+
+/// Something is wrong that no app's row says (the settings file).
+#[cfg(debug_assertions)]
+fn stage_alert_line(stage: &mut super::router::Stage) {
+    stage.snapshot.level = LevelName::Attention;
+    stage.snapshot.reason = Some("The settings file could not be read".into());
 }
 
 /// Shown while the hub has no app at all.
@@ -341,25 +363,58 @@ mod tests {
     use slint::ComponentHandle;
 
     #[test]
-    fn the_tray_row_says_this_app_with_its_private_and_window_memory() {
+    fn the_own_tile_says_its_private_memory_and_its_windows_in_words() {
         let mut s = fixture("busy");
         s.tray.private_mb = Some(13.4);
         s.tray.rss_mb = 40.0;
         s.tray.window_mb = 120.0;
         s.tray.window_private_mb = Some(88.2);
-        let row = tray_row(&s.tray, "Traybay");
-        assert_eq!(row.id, TRAY_ID);
-        assert_eq!(row.line, "This app");
-        assert_eq!(row.memory, "13 MB");
-        assert_eq!(row.sub, "window 88 MB");
-        assert_eq!(row.label, "Traybay, This app, 13 MB, window 88 MB");
-        assert_eq!(row.level, Level::Ok);
-        // Without a window, and without a private figure, as today.
+        let tile = own_tile(&s.tray, "Traybay");
+        assert_eq!(tile.value, "13 MB");
+        assert_eq!(tile.label, "Traybay itself, 13 MB, its window 88 MB");
+        // Without a window, and without a private figure.
         s.tray.window_mb = 0.0;
         s.tray.private_mb = None;
-        let row = tray_row(&s.tray, "Traybay");
-        assert_eq!(row.memory, "40 MB");
-        assert_eq!(row.sub, "");
+        let tile = own_tile(&s.tray, "Traybay");
+        assert_eq!(tile.value, "40 MB");
+        assert_eq!(tile.label, "Traybay itself, 40 MB");
+    }
+
+    #[test]
+    fn the_summed_history_lines_the_apps_up_at_their_newest_step() {
+        let mut s = fixture("busy");
+        for app in &mut s.apps {
+            app.history = None;
+        }
+        assert!(summed_history(&s).is_empty());
+        let history = |memory: &[f64]| {
+            Some(traybay_core::model::HistoryView {
+                interval_seconds: 10,
+                memory_mb: memory.to_vec(),
+                cpu_percent: vec![0.0; memory.len()],
+            })
+        };
+        s.apps[0].history = history(&[1.0, 2.0, 3.0]);
+        s.apps[1].history = history(&[10.0]);
+        assert_eq!(summed_history(&s), [1.0, 2.0, 13.0]);
+    }
+
+    /// The flag that leaves the line under the title bar out is Rust's: an
+    /// app of the main view at the attention or problem level that the
+    /// reason names, or a manifest problem, which has its own row.
+    #[test]
+    fn a_row_carries_the_alert_only_when_it_says_it() {
+        let busy = fixture("busy");
+        assert!(busy.reason.is_some(), "the busy fixture has a warning");
+        assert!(alert_carried(&busy), "Lead Scraper's row says it");
+        let mut other = busy.clone();
+        other.reason = Some("The settings file could not be read".into());
+        assert!(!alert_carried(&other), "no row says this one");
+        let mut healthy = fixture("healthy");
+        assert!(!alert_carried(&healthy), "nothing is wrong");
+        // An app that is named but fine does not carry it.
+        healthy.reason = Some(format!("{} is odd", healthy.apps[0].name));
+        assert!(!alert_carried(&healthy));
     }
 
     #[test]
@@ -392,9 +447,9 @@ mod tests {
     }
 
     /// The README's keyboard test on a hub whose list scrolls: the bars'
-    /// controls (Settings, Close, the summary, the sign-in box, History,
-    /// Log) never move the list; every row, its button and the more line
-    /// take the focus inside it.
+    /// controls (the pill, Settings, Close, the two tiles, History, Log)
+    /// never move the list; every row and its button take the focus inside
+    /// it.
     #[cfg(debug_assertions)]
     #[test]
     fn tab_goes_through_the_bars_and_the_scrolling_list() {
@@ -403,69 +458,91 @@ mod tests {
         let shot = SHOTS.iter().find(|s| s.state == "scroll").unwrap();
         let stops = tab_through(View::Hub, shot);
         assert!(stops.bottom > 0.0, "the list scrolls: {stops:?}");
-        assert_eq!(stops.in_bars, 6, "{stops:?}");
-        // Twelve apps with a button each, then Traybay's row.
-        assert_eq!(stops.in_list, 25, "{stops:?}");
+        assert_eq!(stops.in_bars, 7, "{stops:?}");
+        // Twelve apps with a button each.
+        assert_eq!(stops.in_list, 24, "{stops:?}");
     }
 
-    /// The summary is never cut beside the pill ("Needs attention" is the
-    /// widest), in every shot, with the test font and, on Windows, with the
-    /// real Segoe UI; nor with a two-digit memory.
+    /// The two tiles say the memory of all the apps and of the tray app
+    /// itself in every shot, each with its words in full for the tooltip
+    /// and a screen reader, and follow the figures.
     #[cfg(debug_assertions)]
     #[test]
-    fn the_summary_fits_beside_the_pill_on_one_line() {
+    fn the_tiles_say_their_figures_in_every_shot() {
         use super::super::gallery::{Font, Look, view_window};
-        use crate::ui::{TitleProbe, View};
-        use slint::ComponentHandle;
-        fn wide(stage: &mut super::super::router::Stage) {
-            let s = &mut stage.snapshot;
-            s.level = traybay_core::model::LevelName::Attention;
-            s.pinned_running = 12;
-            s.pinned_total = 12;
-            s.memory.n8_mb = 13_400.0;
+        use crate::ui::View;
+        for shot in SHOTS {
+            let w = view_window(View::Hub, shot, Look::Light, Font::Test).unwrap();
+            let hub = w.ui.hub();
+            assert!(!hub.get_summary().is_empty(), "{}", shot.state);
+            assert!(
+                hub.get_summary_label().contains(hub.get_summary().as_str()),
+                "{}: \"{}\" says \"{}\"",
+                shot.state,
+                hub.get_summary_label(),
+                hub.get_summary()
+            );
+            assert!(hub.get_own().ends_with(" MB"), "{}", shot.state);
+            assert!(
+                hub.get_own_label().starts_with("Traybay itself, "),
+                "{}: {}",
+                shot.state,
+                hub.get_own_label()
+            );
+            w.ui.hide().unwrap();
         }
-        let worst = super::super::router::Shot {
-            stage: Some(wide),
-            ..shot("wide", "busy")
-        };
-        let fonts: &[Font] = if cfg!(windows) {
-            &[Font::Test, Font::System]
-        } else {
-            &[Font::Test]
-        };
-        for font in fonts {
-            for shot in SHOTS.iter().chain([&worst]) {
-                let w = view_window(View::Hub, shot, Look::Light, *font).unwrap();
-                w.draw().unwrap();
-                assert!(!w.ui.hub().get_summary().is_empty(), "{}", shot.state);
-                assert!(
-                    !w.ui.global::<TitleProbe>().get_summary_cut(),
-                    "{} ({font:?}): \"{}\" is cut beside \"{}\"",
-                    shot.state,
-                    w.ui.hub().get_summary(),
-                    w.ui.hub().get_level_text()
-                );
-                w.ui.hide().unwrap();
-            }
-        }
-    }
-
-    /// Hovering the summary shows its words in full, which follow the
-    /// figures while the tooltip is up; a click still opens Status details.
-    #[cfg(debug_assertions)]
-    #[test]
-    fn the_summarys_tooltip_says_it_in_full_and_follows_the_figures() {
-        use super::super::gallery::{Font, Look, advance, view_window};
-        use crate::ui::{Nav, Tip, View};
-        use slint::platform::{Key, PointerEventButton, WindowEvent};
-        use slint::{ComponentHandle, LogicalPosition, SharedString};
         let busy = SHOTS.iter().find(|s| s.state == "busy").unwrap();
         let mut w = view_window(View::Hub, busy, Look::Light, Font::Test).unwrap();
+        assert_eq!(w.ui.hub().get_summary(), "1.9 GB");
+        assert_eq!(
+            w.ui.hub().get_summary_label(),
+            "3 of 4 running · 1.9 GB in all"
+        );
+        assert!(
+            !w.ui.hub().get_summary_spark_line().is_empty(),
+            "the apps' last 15 minutes together"
+        );
+        let mut snapshot = w.snapshot.clone();
+        snapshot.pinned_running = 4;
+        snapshot.pinned_text = "4 of 4 running".into();
+        snapshot.memory.n8_mb = 2_150.0;
+        snapshot.memory.text = "2.1 GB in all".into();
+        w.router.fill(&w.ui, &snapshot);
+        assert_eq!(w.ui.hub().get_summary(), "2.1 GB");
+        assert_eq!(
+            w.ui.hub().get_summary_label(),
+            "4 of 4 running · 2.1 GB in all"
+        );
+        w.ui.hide().unwrap();
+    }
+
+    /// A press and release at a point of the window.
+    #[cfg(debug_assertions)]
+    fn click(w: &super::super::gallery::ViewWindow, x: f32, y: f32) {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let position = slint::LogicalPosition::new(x, y);
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            },
+        ] {
+            w.window.dispatch_event(event);
+        }
         w.draw().unwrap();
-        // The summary is the bars' leftmost control (Settings and Close
-        // follow it; the bottom bar's are lower down).
+    }
+
+    /// Where the pill is: the title bar's leftmost control.
+    #[cfg(debug_assertions)]
+    fn pill_at(w: &super::super::gallery::ViewWindow) -> (f32, f32) {
+        use slint::platform::{Key, WindowEvent};
         let probe = w.ui.focus_probe();
-        let mut at: Option<LogicalPosition> = None;
+        let mut at: Option<(f32, f32)> = None;
         for _ in 0..30 {
             let text: SharedString = Key::Tab.into();
             w.window
@@ -473,83 +550,145 @@ mod tests {
             w.window.dispatch_event(WindowEvent::KeyReleased { text });
             w.draw().unwrap();
             let (x, top) = (probe.get_focused_x(), probe.get_focused_top());
-            if probe.get_focused_in_bar() && top < 40.0 && at.is_none_or(|a| x + 4.0 < a.x) {
-                let middle = (top + probe.get_focused_bottom()) / 2.0;
-                at = Some(LogicalPosition::new(x + 4.0, middle));
+            if probe.get_focused_in_bar() && top < 30.0 && at.is_none_or(|a| x + 4.0 < a.0) {
+                at = Some((x + 4.0, (top + probe.get_focused_bottom()) / 2.0));
             }
         }
-        let at = at.expect("the title bar has controls");
-        w.window
-            .dispatch_event(WindowEvent::PointerMoved { position: at });
+        at.expect("the title bar has controls")
+    }
+
+    /// Details open in place: a click on a tile, on the pill while nothing
+    /// is wrong, or on a row asks for that card; a click on what is open
+    /// asks to go back, which closes it.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_tiles_the_pill_and_a_row_open_their_cards_and_close_them() {
+        use super::super::gallery::{Font, Look, view_window};
+        use crate::ui::{Nav, View};
+        let healthy = SHOTS.iter().find(|s| s.state == "healthy").unwrap();
+        let mut w = view_window(View::Hub, healthy, Look::Light, Font::Test).unwrap();
         w.draw().unwrap();
-        advance(std::time::Duration::from_millis(700));
-        w.draw().unwrap();
-        let tip = w.ui.global::<Tip>();
-        assert!(tip.get_shown(), "the tooltip shows");
-        assert_eq!(tip.get_text(), "3 of 4 running · 1.9 GB in all");
-        // New figures while it is up: its words follow.
-        let mut snapshot = w.snapshot.clone();
-        snapshot.pinned_running = 4;
-        snapshot.pinned_text = "4 of 4 running".into();
-        snapshot.memory.n8_mb = 2_150.0;
-        snapshot.memory.text = "2.1 GB in all".into();
-        w.router.fill(&w.ui, &snapshot);
-        w.draw().unwrap();
-        assert_eq!(w.ui.hub().get_summary(), "2.1 GB");
-        assert!(tip.get_shown());
-        assert_eq!(tip.get_text(), "4 of 4 running · 2.1 GB in all");
-        // A click opens Status details, as before.
-        let went = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let went = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let backs = Rc::new(std::cell::Cell::new(0));
         let log = went.clone();
         w.ui.global::<Nav>()
             .on_go(move |view, id| log.borrow_mut().push((view, id.to_string())));
-        for event in [
-            WindowEvent::PointerPressed {
-                position: at,
-                button: PointerEventButton::Left,
-            },
-            WindowEvent::PointerReleased {
-                position: at,
-                button: PointerEventButton::Left,
-            },
+        let count = backs.clone();
+        w.ui.global::<Nav>()
+            .on_back(move || count.set(count.get() + 1));
+        let pill = pill_at(&w);
+        // The tiles are under the title bar, side by side.
+        let (memory, own) = ((100.0, 62.0), (280.0, 62.0));
+        click(&w, memory.0, memory.1);
+        click(&w, own.0, own.1);
+        click(&w, pill.0, pill.1);
+        let first = w.ui.hub().get_rows().row_data(0).unwrap().id.to_string();
+        click(&w, 100.0, 122.0);
+        assert_eq!(
+            *went.borrow(),
+            [
+                (View::History, String::new()),
+                (View::Details, String::new()),
+                (View::Details, String::new()),
+                (View::Panel, first.clone()),
+            ]
+        );
+        assert_eq!(backs.get(), 0);
+        assert!(!w.ui.hub().get_layer_open(), "nothing is wrong: no layer");
+        // Each one open: the same click closes it.
+        let snapshot = w.snapshot.clone();
+        for (view, id, at) in [
+            (View::History, "", memory),
+            (View::Details, "", own),
+            (View::Details, "", pill),
+            (View::Panel, first.as_str(), (100.0, 122.0)),
         ] {
-            w.window.dispatch_event(event);
+            let before = backs.get();
+            w.router.open_at(View::Hub, "");
+            assert!(w.router.go(view, id));
+            w.router.fill(&w.ui, &snapshot);
+            w.draw().unwrap();
+            assert_eq!(w.ui.global::<Nav>().get_page(), View::Hub, "{view:?}");
+            click(&w, at.0, at.1);
+            assert_eq!(backs.get(), before + 1, "{view:?} closes on its click");
         }
+        assert_eq!(went.borrow().len(), 4, "no card was asked for twice");
+        w.ui.hide().unwrap();
+    }
+
+    /// While something is wrong the pill opens the layer that says what,
+    /// over the list; Escape, its Close and a click outside close it. A row
+    /// that says it already leaves the line under the title bar out.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_pill_opens_what_is_wrong_as_a_layer_that_closes() {
+        use super::super::gallery::{Font, Look, view_window};
+        use crate::ui::{Nav, View};
+        use slint::platform::{Key, WindowEvent};
+        let busy = SHOTS.iter().find(|s| s.state == "busy").unwrap();
+        let w = view_window(View::Hub, busy, Look::Light, Font::Test).unwrap();
         w.draw().unwrap();
-        assert!(!tip.get_shown(), "a click hides the tooltip");
-        assert_eq!(*went.borrow(), [(View::Details, String::new())]);
+        let hub = w.ui.hub();
+        assert!(!hub.get_alert().is_empty());
+        assert!(hub.get_alert_carried(), "Lead Scraper's row says it");
+        let went = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let log = went.clone();
+        w.ui.global::<Nav>()
+            .on_go(move |view, id| log.borrow_mut().push((view, id.to_string())));
+        let pill = pill_at(&w);
+        let height = w.window.size().height as f32;
+        click(&w, pill.0, pill.1);
+        assert!(hub.get_layer_open(), "the pill opens the layer");
+        assert!(went.borrow().is_empty(), "and no card");
+        // Escape closes it (the layer took the focus).
+        let text: SharedString = Key::Escape.into();
+        w.window
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        w.window.dispatch_event(WindowEvent::KeyReleased { text });
+        w.draw().unwrap();
+        assert!(!hub.get_layer_open(), "Escape closes the layer");
+        // A click outside it, on the dimmed list, closes it and presses
+        // nothing under it.
+        click(&w, pill.0, pill.1);
+        assert!(hub.get_layer_open());
+        click(&w, 100.0, height - 60.0);
+        assert!(!hub.get_layer_open(), "a click outside closes the layer");
+        assert!(went.borrow().is_empty(), "the row under it was not pressed");
+        // A second click on the pill closes it too.
+        click(&w, pill.0, pill.1);
+        click(&w, pill.0, pill.1);
+        assert!(!hub.get_layer_open());
+        w.ui.hide().unwrap();
+
+        // The line shows only when no row says what is wrong.
+        let line = SHOTS.iter().find(|s| s.state == "alert-line").unwrap();
+        let w = view_window(View::Hub, line, Look::Light, Font::Test).unwrap();
+        assert!(!w.ui.hub().get_alert_carried());
+        assert_eq!(
+            w.ui.hub().get_alert(),
+            "The settings file could not be read"
+        );
         w.ui.hide().unwrap();
     }
 
     /// At the default height the trouble hub is taller than the window:
-    /// Traybay's own row is below the fold, not gone. Tab reaches it and the
-    /// list scrolls to it; every shot fills it.
+    /// Tab reaches every row and the list scrolls to it.
     #[cfg(debug_assertions)]
     #[test]
-    fn traybays_own_row_is_in_every_shot_and_reachable_below_the_fold() {
+    fn the_trouble_hub_scrolls_and_tab_reaches_every_row() {
         use super::super::gallery::tests::tab_through;
-        use super::super::gallery::{Font, Look, view_window};
         use crate::ui::View;
-        for shot in SHOTS {
-            let w = view_window(View::Hub, shot, Look::Light, Font::Test).unwrap();
-            let tray = w.ui.hub().get_tray();
-            assert_eq!(tray.id, TRAY_ID, "{}", shot.state);
-            assert_eq!(tray.line, "This app", "{}", shot.state);
-            assert!(!tray.name.is_empty(), "{}", shot.state);
-            w.ui.hide().unwrap();
-        }
         let shot = SHOTS.iter().find(|s| s.state == "trouble").unwrap();
         let stops = tab_through(View::Hub, shot);
         assert!(stops.bottom > 0.0, "the trouble hub scrolls: {stops:?}");
-        // The update banner's two buttons, three apps, the two whose button
-        // can be pressed (Restarting disables N8 Hotkeys' Stop; the problem
-        // row takes no focus), then Traybay's row.
-        assert_eq!(stops.in_list, 8, "{stops:?}");
+        // The update banner's two buttons, three apps, and the two whose
+        // button can be pressed (Restarting disables N8 Hotkeys' Stop; the
+        // problem row takes no focus).
+        assert_eq!(stops.in_list, 7, "{stops:?}");
     }
 
     /// A row's button runs the action its row drew, by the action's id, and
-    /// none while the PowerShell tray manages the apps. The sign-in box's
-    /// tooltip is today's.
+    /// none for a row without one.
     #[cfg(debug_assertions)]
     #[test]
     fn a_rows_button_runs_the_action_it_shows_by_id() {
@@ -589,16 +728,6 @@ mod tests {
         );
         assert_eq!(act_intent("voicedock", ""), None);
         w.ui.hide().unwrap();
-
-        let foreign = SHOTS.iter().find(|s| s.state == "sign-in-foreign").unwrap();
-        let w = view_window(View::Hub, foreign, Look::Light, Font::Test).unwrap();
-        let hub = w.ui.hub();
-        assert!(!hub.get_sign_in_enabled());
-        assert_eq!(
-            hub.get_sign_in_tooltip(),
-            "Another program made the sign-in entry; Traybay leaves it alone"
-        );
-        w.ui.hide().unwrap();
     }
 
     /// A refresh keeps the keyboard focus on the bottom bar's links: they
@@ -621,18 +750,16 @@ mod tests {
             w.window.dispatch_event(WindowEvent::KeyReleased { text });
             w.draw().unwrap();
         };
-        // Tab to the bottom bar: the sign-in box, then History.
+        // Tab to the bottom bar: History is its first link.
         let mut in_foot = 0;
         for _ in 0..40 {
             tab(&w);
             if probe.get_focused_in_bar() && probe.get_focused_top() > height - 40.0 {
                 in_foot += 1;
-                if in_foot == 2 {
-                    break;
-                }
+                break;
             }
         }
-        assert_eq!(in_foot, 2, "Tab reached History");
+        assert_eq!(in_foot, 1, "Tab reached History");
         let history_x = probe.get_focused_x();
         // A new snapshot arrives while History has the focus.
         let snapshot = w.snapshot.clone();

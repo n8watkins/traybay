@@ -810,7 +810,7 @@ mod tests {
     }
 
     #[test]
-    fn rows_show_memory_measured_plus_reported_and_say_when_most_is_in_wsl() {
+    fn rows_show_memory_measured_plus_reported_with_the_cpu_under_it() {
         assert_eq!(
             row_figures(&app("voicedock", "busy")),
             Some(Figures {
@@ -822,10 +822,18 @@ mod tests {
             row_figures(&app("leadscraper", "busy")),
             Some(Figures {
                 memory: "1.2 GB".into(),
-                sub: "in WSL".into()
+                sub: "3% CPU".into()
             })
         );
         assert_eq!(row_figures(&app("n8commentary", "busy")), None);
+        // Where the memory is, the card says in words.
+        assert_eq!(
+            panel_figures(&app("leadscraper", "busy")),
+            "1.2 GB inside WSL · 3% CPU"
+        );
+        assert_eq!(panel_figures(&app("voicedock", "busy")), "643 MB · 12% CPU");
+        assert_eq!(sentence_case("ready"), "Ready");
+        assert_eq!(sentence_case(""), "");
     }
 
     #[test]

@@ -24,7 +24,7 @@ use super::icons::Icons;
 use super::router::{self, Ctx, Models, Router, Shot, Stage};
 use super::theme::{self, Choice, NIGHT_SKY};
 use super::{about, all_apps, details, history, hub, panel, settings};
-use crate::ui::{FlyoutWindow, Gallery, Theme, View};
+use crate::ui::{FlyoutWindow, Gallery, Nav, Theme, View};
 
 /// The sample note of the Banners family (`ui/gallery.slint` spells it out):
 /// a banner with a link that shows more words.
@@ -221,6 +221,11 @@ pub struct ViewWindow {
     pub router: Router,
     #[allow(dead_code, reason = "for the views' tests")]
     pub snapshot: HostSnapshot,
+    /// The card it opened on was drawn once it had scrolled into view.
+    settled: std::cell::Cell<bool>,
+    /// A picture of the whole view, as tall as the view (a height limit no
+    /// window has); otherwise the window, at the height the shell gives it.
+    whole: bool,
 }
 
 pub fn view_window(view: View, shot: &Shot, look: Look, font: Font) -> Result<ViewWindow, String> {
@@ -245,11 +250,13 @@ pub fn view_window(view: View, shot: &Shot, look: Look, font: Font) -> Result<Vi
     let mut router = Router::default();
     router.open_at(view, shot.app);
     let mut warnings = Vec::new();
+    let mut after = None;
     if let Some(stage) = shot.stage {
         stage(&mut Stage {
             snapshot: &mut snapshot,
             warnings: &mut warnings,
             confirms: &mut router.confirms,
+            after: &mut after,
         });
     }
     router.warnings = Some(warnings);
@@ -259,11 +266,16 @@ pub fn view_window(view: View, shot: &Shot, look: Look, font: Font) -> Result<Vi
     theme::apply_settings(&theme, &snapshot.settings);
     router::wire(&ui);
     router.fill(&ui, &snapshot);
+    if let Some(after) = after {
+        after(&ui);
+    }
     Ok(ViewWindow {
         ui,
         window,
         router,
         snapshot,
+        settled: std::cell::Cell::new(false),
+        whole: shot.height > 600,
     })
 }
 
@@ -293,11 +305,31 @@ impl ViewWindow {
             renderer.render(&mut scratch, now.width as usize);
         });
         let limit = ui.global::<Theme>().get_height_limit();
-        let logical = ui.get_content_height().clamp(80.0, limit.max(80.0));
+        let wanted = if self.whole {
+            ui.get_natural_height()
+        } else {
+            ui.get_content_height()
+        };
+        let logical = wanted.clamp(80.0, limit.max(80.0));
         let height = (logical * scale).ceil() as u32;
         window.set_size(slint::PhysicalSize::new(width, height));
         slint::platform::update_timers_and_animations();
         let mut pixels = vec![Rgb8Pixel::new(0, 0, 0); (width * height) as usize];
+        // A card that opened asks the list to show it a moment after it is
+        // laid out (`CardFrame`): the picture is of the list once it did,
+        // with its scrollbar at rest again.
+        let nav = ui.global::<Nav>();
+        if nav.get_view() != nav.get_page() && !self.settled.replace(true) {
+            for step in [0, 10, 1500] {
+                CLOCK.with(|c| c.set(c.get() + std::time::Duration::from_millis(step)));
+                slint::platform::update_timers_and_animations();
+                window.request_redraw();
+                window.draw_if_needed(|renderer| {
+                    renderer.render(&mut pixels, width as usize);
+                });
+            }
+            slint::platform::update_timers_and_animations();
+        }
         window.request_redraw();
         window.draw_if_needed(|renderer| {
             renderer.render(&mut pixels, width as usize);

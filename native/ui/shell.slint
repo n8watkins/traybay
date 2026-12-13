@@ -12,18 +12,16 @@ import { SettingsView } from "views/settings.slint";
 import { AboutView } from "views/about.slint";
 
 export component FlyoutWindow inherits Window {
-    // The window's height, in logical pixels, before the height limit. One
-    // rule for every view (D60): the window is as tall as the hub with no
-    // card open, and at least `floor`; it keeps that height while a card
-    // opens in the list and on every other page, whose content scrolls
-    // inside it. Rust (`view::router`) holds the hub's height in `held`
-    // from the moment anything but the plain hub shows.
-    out property <length> content-height: max(root.floor, root.held > 0px ? root.held : frame.preferred-height);
-    // What the view that shows would take by itself.
+    // The window's height, in logical pixels. One rule for every view
+    // (D60): the Window height setting (400, 500 or 600), and 85% of it
+    // with Compact rows (340, 425, 510). It does not follow the content: a
+    // card opens inside the list, which scrolls, every other page scrolls
+    // inside the same height, and the window's edges stay where they are
+    // while apps start, stop and report.
+    out property <length> content-height: Theme.compact ? Theme.height-limit * 0.85 : Theme.height-limit;
+    // What the view that shows would take by itself (the gallery's
+    // pictures of a whole view).
     out property <length> natural-height: frame.preferred-height;
-    in-out property <length> held;
-    // Room for the title bar, the tiles, a row and most of its card.
-    property <length> floor: Theme.compact ? 340px : 440px;
     // The view's top has the keyboard focus (tests read it).
     out property <bool> top-focused: top.has-focus;
 
@@ -40,14 +38,13 @@ export component FlyoutWindow inherits Window {
     // A card that opens or closes on the page that shows is not a new view:
     // the focus stays where it is (on the row or the tile that was
     // pressed).
-    property <View> focused-page: View.hub;
-    property <bool> was-card;
+    // (`Nav.visit` counts the pages that came to show.)
+    property <int> focused-visit: -1;
     public function focus-top() {
-        if !(Nav.page == root.focused-page && (Nav.view != Nav.page || root.was-card)) {
+        if Nav.visit != root.focused-visit {
             top.focus();
         }
-        root.focused-page = Nav.page;
-        root.was-card = Nav.view != Nav.page;
+        root.focused-visit = Nav.visit;
     }
 
     top := FocusScope {

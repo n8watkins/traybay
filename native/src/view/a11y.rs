@@ -177,7 +177,7 @@ fn tab_stops_match_the_controls_a_screen_reader_lists() {
 
 /// How many of the first five shots of each view do not scroll: the number the
 /// tab-stop test must check, so a regression that skips more fails it.
-const CHECKED: usize = 25;
+const CHECKED: usize = 23;
 
 /// Copy status announces its result: a polite live region with real bounds
 /// (a zero-size node can be dropped by UI Automation), empty until there is a

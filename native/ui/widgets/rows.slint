@@ -213,19 +213,21 @@ component RowMain {
                 // One line, cut with an ellipsis; the full text is the
                 // row's tooltip. A problem wraps to two lines first
                 // (`.app .line.problem`: `-webkit-line-clamp: 2`).
-                if root.tone != Tone.problem: Label {
+                // Open, the row is its card's heading: the card under it
+                // says the line in full and the figures.
+                if root.tone != Tone.problem && !root.expanded: Label {
                     text: root.line;
                     font-size: Theme.text-small;
                     color: Theme.tone-color(root.tone);
                 }
-                if root.tone == Tone.problem: WrapLabel {
+                if root.tone == Tone.problem && !root.expanded: WrapLabel {
                     text: root.line;
                     font-size: Theme.text-small;
                     color: Theme.tone-color(root.tone);
                     max-lines: 2;
                 }
             }
-            if !root.compact && root.memory != "": HorizontalLayout {
+            if !root.compact && root.memory != "" && !root.expanded: HorizontalLayout {
                 alignment: end;
                 horizontal-stretch: 0;
                 // `.fig`: 12px, line-height 1.25, at least 50 px wide and
@@ -263,7 +265,7 @@ component RowMain {
                     max-width: self.preferred-width;
                 }
                 Label {
-                    text: root.line;
+                    text: root.expanded ? "" : root.line;
                     font-size: Theme.text-small;
                     color: Theme.tone-color(root.tone);
                     horizontal-stretch: 1;
@@ -271,7 +273,7 @@ component RowMain {
                 }
             }
             // The approved Compact rows: memory at the body size, weight 700.
-            if root.compact && root.memory != "": Label {
+            if root.compact && root.memory != "" && !root.expanded: Label {
                 text: root.memory;
                 font-weight: Theme.weight-heavy;
                 horizontal-alignment: right;

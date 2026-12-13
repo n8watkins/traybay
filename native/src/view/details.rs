@@ -396,7 +396,11 @@ mod tests {
         let app = &s.apps[0];
         let row = app_row(app);
         assert_eq!(row.cells.row_data(0).unwrap().as_str(), app.name);
-        assert_eq!(row.cells.row_data(1).unwrap().as_str(), app.state);
+        // The contract's state ("ready"), written as a word of the window.
+        assert_eq!(
+            row.cells.row_data(1).unwrap().as_str(),
+            format::sentence_case(&app.state)
+        );
         assert!(row.label.starts_with(&format!("App {}, State ", app.name)));
         let mut stopped = app.clone();
         stopped.running = false;

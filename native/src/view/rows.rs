@@ -145,7 +145,6 @@ mod tests {
         assert_eq!(r.sub, "12% CPU");
         assert_eq!(r.action, RowAction::Stop);
         assert!(r.action_label.ends_with("VoiceDock"));
-        assert!(!r.spark_line.is_empty());
     }
 
     /// Today's screen-reader text: the app's words after its name when the

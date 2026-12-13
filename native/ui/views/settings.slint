@@ -219,7 +219,7 @@ export component SettingsView inherits VerticalLayout {
                 VerticalLayout {
                     accessible-role: groupbox;
                     accessible-label: "Window height";
-                    accessible-description: "How tall the window grows before the list scrolls";
+                    accessible-description: "How tall the window is; the list scrolls inside it";
 
                     VerticalLayout {
                         padding-left: 12px;
@@ -229,7 +229,7 @@ export component SettingsView inherits VerticalLayout {
                             text: "Window height";
                         }
                         WrapLabel {
-                            text: "How tall the window grows before the list scrolls";
+                            text: "How tall the window is; the list scrolls inside it";
                             font-size: Theme.text-small;
                             color: Theme.muted;
                         }
@@ -302,7 +302,7 @@ export component SettingsView inherits VerticalLayout {
                     padding-top: 12px + 6px;
                     padding-bottom: 10px + 12px;
                     SayLine {
-                        text: "Each app's panel has its other settings.";
+                        text: "Each app's card has its other settings, under More.";
                     }
                 }
             }

@@ -42,10 +42,19 @@ pub const SHOTS: &[super::router::Shot] = &[
         height: 600,
         ..super::router::Shot::of("busy-tall", "busy")
     },
-    // Every section in view: a height no setting has, for the picture only.
+    // The whole card as it opens, its More row closed: a height no setting
+    // has, for the picture only.
     super::router::Shot {
         app: "voicedock",
         height: WHOLE,
+        ..super::router::Shot::of("card", "busy")
+    },
+    // Every section in view: More was pressed (as in every whole picture
+    // below).
+    super::router::Shot {
+        app: "voicedock",
+        height: WHOLE,
+        stage: Some(open_more),
         ..super::router::Shot::of("whole", "busy")
     },
     // Stop asks for a second click (an app's own action that confirms):
@@ -66,12 +75,14 @@ pub const SHOTS: &[super::router::Shot] = &[
     super::router::Shot {
         app: "leadscraper",
         height: WHOLE,
+        stage: Some(open_more),
         ..super::router::Shot::of("alert", "busy")
     },
     // Failed, with problem components and no history.
     super::router::Shot {
         app: "voicedock",
         height: WHOLE,
+        stage: Some(open_more),
         ..super::router::Shot::of("trouble", "trouble")
     },
     // Busy with an action, notes, a GPU line, a long name and a long
@@ -114,6 +125,7 @@ pub const SHOTS: &[super::router::Shot] = &[
 #[cfg(debug_assertions)]
 fn stage_wrap(stage: &mut super::router::Stage) {
     use traybay_core::model::{ActionKindView, ActionView};
+    open_more(stage);
     let app = voicedock(stage);
     let action = |id: &str, label: &str, per_component: bool| ActionView {
         id: id.into(),
@@ -137,13 +149,22 @@ fn stage_wrap(stage: &mut super::router::Stage) {
 
 #[cfg(debug_assertions)]
 fn stage_memory_on(stage: &mut super::router::Stage) {
+    open_more(stage);
     let app = voicedock(stage);
     app.memory_warning_mb = app.suggested_warning_mb;
 }
 
 #[cfg(debug_assertions)]
 fn stage_unpinned(stage: &mut super::router::Stage) {
+    open_more(stage);
     voicedock(stage).pinned = false;
+}
+
+/// The card's More row was pressed: the rest of the card shows (the view
+/// keeps that, and closes it again when the card opens anew).
+#[cfg(debug_assertions)]
+fn open_more(stage: &mut super::router::Stage) {
+    *stage.after = Some(|ui| ui.panel().set_more_open(true));
 }
 
 /// The height limit of the pictures that show the whole panel: more than
@@ -154,6 +175,7 @@ const WHOLE: u32 = 1400;
 
 #[cfg(debug_assertions)]
 fn stage_armed(stage: &mut super::router::Stage) {
+    open_more(stage);
     let now = Instant::now();
     for (action, component) in [("stop", None), ("engine.stop", Some("kokoro"))] {
         stage
@@ -178,6 +200,7 @@ fn voicedock<'a>(stage: &'a mut super::router::Stage) -> &'a mut AppView {
 
 #[cfg(debug_assertions)]
 fn stage_full(stage: &mut super::router::Stage) {
+    open_more(stage);
     let app = voicedock(stage);
     app.name = "VoiceDock Studio Edition With A Very Long Name".into();
     app.pending = Some("Restarting".into());
@@ -717,10 +740,11 @@ mod tests {
         let lines = say(&ls);
         assert_eq!(lines[0].text, ls.alert.as_deref().unwrap());
         assert_eq!(lines[0].tone, crate::ui::Tone::Attention);
+        // Its memory is inside WSL: the figures say so in words.
         assert!(
+            texts(&lines).iter().any(|l| l.contains(" inside WSL · ")),
+            "{:?}",
             texts(&lines)
-                .iter()
-                .any(|l| l.ends_with("reported inside WSL"))
         );
     }
 
@@ -873,6 +897,7 @@ mod tests {
         let shot = Shot {
             app: "voicedock",
             height: WHOLE,
+            stage: Some(open_more),
             ..Shot::of("focus", "busy")
         };
         let mut w = view_window(crate::ui::View::Panel, &shot, Look::Light, Font::Test).unwrap();
@@ -1041,6 +1066,7 @@ mod tests {
         let shot = Shot {
             app: "voicedock",
             height: WHOLE,
+            stage: Some(open_more),
             ..Shot::of("memory-focus", "busy")
         };
         let mut w = view_window(crate::ui::View::Panel, &shot, Look::Light, Font::Test).unwrap();
@@ -1079,9 +1105,14 @@ mod tests {
             stops.push(s);
         }
         w.ui.hide().unwrap();
-        // The list's last six stops: the switch, then 250 MB to 4 GB.
-        let last = stops.iter().rposition(|s| s.2).unwrap();
-        let switch = last - MEMORY_PRESETS.len();
+        // The card's last six stops before its version line: the switch,
+        // then 250 MB to 4 GB on one line (the rows under the card follow).
+        let n = MEMORY_PRESETS.len();
+        let first = (1..=stops.len() - n)
+            .rev()
+            .find(|&i| stops[i..i + n].iter().all(|s| s.2 && s.1 == stops[i].1))
+            .unwrap_or_else(|| panic!("no line of {n} choices: {stops:?}"));
+        let (switch, last) = (first - 1, first + n - 1);
         assert!(stops[switch].2, "{stops:?}");
         // Each choice sits right of the one before, on one line under the switch.
         for k in switch + 2..=last {

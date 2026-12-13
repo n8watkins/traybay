@@ -21,6 +21,10 @@ export global Nav {
     // "Settings", the app's name), for the screen reader when the view opens
     // (Rust sets it on every fill).
     in-out property <string> title;
+    // Counts the times a page came to show (Rust adds one): the window's
+    // focus goes to the page's top then, and stays where it is while a
+    // card opens or closes on the page that shows.
+    in-out property <int> visit;
     // Open a view; `id` names the app for a panel or an app's history.
     callback go(view: View, id: string);
     callback back();

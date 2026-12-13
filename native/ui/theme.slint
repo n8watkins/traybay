@@ -73,8 +73,9 @@ export global Theme {
     // A switch that is on.
     out property <color> switch-on: contrast ? system.highlight : dark ? #34d399 : #15803d;
     out property <color> on-switch: contrast ? system.highlight-text : dark ? #06281b : #ffffff;
-    // What dims the list behind the hub's layer.
-    out property <color> scrim: contrast ? system.canvas : dark ? #0d0f0ec7 : #ffffffc7;
+    // What dims the list behind the hub's layer. High Contrast has no dim:
+    // the list stays as it is and the layer's own border sets it apart.
+    out property <color> scrim: contrast ? transparent : dark ? #0d0f0ec7 : #ffffffc7;
     out property <color> hover: contrast ? transparent : dark ? #ffffff0d : #0000000a;
     out property <color> press: contrast ? transparent : dark ? #ffffff14 : #00000012;
     out property <color> ok: contrast ? system.canvas-text : dark ? #6ccb8f : #0f7b45;

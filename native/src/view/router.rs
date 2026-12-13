@@ -34,27 +34,11 @@ pub trait Models {
     fn theme(&self) -> Theme<'_>;
     fn nav(&self) -> Nav<'_>;
     fn product(&self) -> Product<'_>;
-    /// The height the view that shows would take by itself, in logical
-    /// pixels; `None` where there is no window to size (the gallery).
-    fn natural_height(&self) -> Option<f32> {
-        None
-    }
-    /// Holds the window at `height` (the hub's, while a card or another
-    /// page shows); 0 lets the hub size it again.
-    fn hold_height(&self, _height: f32) {}
-    /// The height the window is held at, 0 when it is not.
-    fn held_height(&self) -> f32 {
-        0.0
-    }
 }
 
 macro_rules! models {
     ($t:ty) => {
-        models!($t, {});
-    };
-    ($t:ty, { $($more:tt)* }) => {
         impl Models for $t {
-            $($more)*
             fn hub(&self) -> HubModel<'_> {
                 self.global()
             }
@@ -94,17 +78,7 @@ macro_rules! models {
         }
     };
 }
-models!(FlyoutWindow, {
-    fn natural_height(&self) -> Option<f32> {
-        Some(self.get_natural_height())
-    }
-    fn hold_height(&self, height: f32) {
-        self.set_held(height);
-    }
-    fn held_height(&self) -> f32 {
-        self.get_held()
-    }
-});
+models!(FlyoutWindow);
 #[cfg(debug_assertions)]
 models!(Gallery);
 
@@ -175,6 +149,10 @@ pub struct Stage<'a> {
     /// The armed actions: `confirms.press(confirm::key(app, action, None),
     /// true, Instant::now())` shows that action armed.
     pub confirms: &'a mut Confirms,
+    /// What the view itself keeps and a person sets by a click (the layer
+    /// with what is wrong, a card's More row): set here, it runs on the
+    /// window's models once the view is filled.
+    pub after: &'a mut Option<fn(&dyn Models)>,
 }
 
 /// The views that are cards, opened in place on a page (`Router::page`).
@@ -198,6 +176,11 @@ pub struct Router {
     /// The view (and app) the last fill filled, so the next fill knows
     /// whether the view just arrived (`Ctx::arrived`); `None` after an open.
     shown: Option<(View, Option<String>)>,
+    /// The page the last fill showed; `None` after an open. A fill that
+    /// shows another counts a visit (`Nav.visit`), and the window's focus
+    /// goes to the page's top; a card that opens or closes on the page that
+    /// shows is no visit, and the focus stays on the row or tile pressed.
+    page_shown: Option<View>,
     /// Fixed recent warnings (a golden picture's); `None`: the source's
     /// (`session::Source::warnings`, the log's in the app).
     pub warnings: Option<Vec<WarningView>>,
@@ -212,6 +195,7 @@ impl Default for Router {
             confirms: Confirms::default(),
             icons: Icons::default(),
             shown: None,
+            page_shown: None,
             warnings: None,
         }
     }
@@ -287,6 +271,7 @@ impl Router {
         self.back.clear();
         self.confirms.clear();
         self.shown = None;
+        self.page_shown = None;
     }
 
     /// A new window (the old one was dropped): its icons are loaded again and
@@ -296,6 +281,7 @@ impl Router {
         self.icons = Icons::new(self.icons.source());
         self.confirms.clear();
         self.shown = None;
+        self.page_shown = None;
     }
 
     /// The snapshot no longer has an app the router remembers: a panel (or
@@ -354,22 +340,17 @@ impl Router {
         arrived
     }
 
-    /// The title a screen reader hears when the view opens (the title bar's
-    /// words; `Nav.title`).
+    /// The title a screen reader hears when the page opens (its title bar's
+    /// words; `Nav.title`). A card has no title bar: it is a group named
+    /// in its page ("VoiceDock", "Status details", "Resource history"), and
+    /// the title stays its page's.
     pub fn title(&self, snapshot: &HostSnapshot) -> String {
-        match self.view {
-            View::Hub => super::PRODUCT.into(),
+        match self.page(snapshot) {
             View::AllApps => "All apps".into(),
-            View::Panel => self
-                .app
-                .as_deref()
-                .and_then(|id| snapshot.apps.iter().find(|a| a.id == id))
-                .map(|a| a.name.clone())
-                .unwrap_or_default(),
-            View::Details => "Status details".into(),
             View::Settings => "Settings".into(),
             View::About => format!("About {}", super::PRODUCT),
-            View::History => "Resource history".into(),
+            // The hub (a card is never a page).
+            View::Hub | View::Panel | View::Details | View::History => super::PRODUCT.into(),
         }
     }
 
@@ -380,28 +361,14 @@ impl Router {
     pub fn fill(&mut self, ui: &dyn Models, snapshot: &HostSnapshot) -> bool {
         let fell_back = self.forget_gone(snapshot);
         let page = self.page(snapshot);
-        let plain_hub = self.view == View::Hub;
-        // One height for the window (D60): the hub's with no card open. It
-        // is held from the moment anything else shows, and the hub sizes
-        // the window again when it shows plain.
-        if plain_hub {
-            ui.hold_height(0.0);
-        } else if ui.held_height() <= 0.0 {
-            if self.shown.as_ref().map(|(view, _)| *view) != Some(View::Hub) {
-                // Nothing to measure yet (a new window that opens on a card
-                // or a page): the plain hub first.
-                ui.nav().set_page(View::Hub);
-                ui.nav().set_view(View::Hub);
-                self.fill_page(View::Hub, ui, snapshot, false);
-            }
-            if let Some(height) = ui.natural_height() {
-                ui.hold_height(height);
-            }
-        }
         ui.nav().set_page(page);
         ui.nav().set_view(self.view);
         ui.nav().set_id(self.app.as_deref().unwrap_or_default().into());
         ui.nav().set_title(self.title(snapshot).into());
+        if self.page_shown != Some(page) {
+            self.page_shown = Some(page);
+            ui.nav().set_visit(ui.nav().get_visit().wrapping_add(1));
+        }
         let arrived = self.arrives();
         if page != self.view {
             // A card: the page it is on is filled too.
@@ -558,14 +525,127 @@ mod tests {
         assert!(r.forget_gone(&gone));
         assert_eq!(r.view(), View::Hub);
 
+        r.go(View::AllApps, "");
         r.go(View::Panel, "voicedock");
-        r.go(View::History, "traybay");
-        r.go(View::Details, "");
-        assert!(!r.forget_gone(&gone), "the details need no app");
+        r.go(View::Settings, "");
+        assert!(!r.forget_gone(&gone), "Settings needs no app");
         r.back();
-        assert_eq!((r.view(), r.app()), (View::History, Some("traybay")));
+        assert_eq!(r.view(), View::AllApps, "the gone app's card was dropped");
         r.back();
-        assert_eq!(r.view(), View::Hub, "the gone panel was dropped");
+        assert_eq!(r.view(), View::Hub);
+    }
+
+    /// The cards open in place, one at a time: another card takes the place
+    /// of the one that shows, so Back and Escape close it and never walk
+    /// back through cards; each is on its page.
+    #[test]
+    fn a_card_takes_the_place_of_the_card_that_shows() {
+        let s = fixture("busy");
+        let mut r = Router::default();
+        assert_eq!(r.page(&s), View::Hub);
+        assert!(r.go(View::Panel, "voicedock"));
+        assert_eq!(r.page(&s), View::Hub, "under its row in the hub");
+        assert!(r.go(View::Details, ""));
+        assert!(r.go(View::History, ""));
+        assert!(r.go(View::History, "voicedock"), "one app's history");
+        assert!(r.go(View::Panel, "n8hotkeys"));
+        assert_eq!((r.view(), r.app()), (View::Panel, Some("n8hotkeys")));
+        assert_eq!(r.page(&s), View::Hub);
+        assert_eq!(r.escape(), Escape::Back, "Escape closes the card");
+        assert_eq!((r.view(), r.app()), (View::Hub, None));
+        assert_eq!(r.escape(), Escape::Hide, "then hides the window");
+        // The same card asked again is no change (the view closes it with
+        // Back when its row is pressed again).
+        assert!(r.go(View::Details, ""));
+        assert!(!r.go(View::Details, ""));
+        // A page from a card, and back: the card shows again.
+        assert!(r.go(View::Settings, ""));
+        assert_eq!(r.page(&s), View::Settings);
+        r.back();
+        assert_eq!((r.view(), r.page(&s)), (View::Details, View::Hub));
+        // In All apps a card is under its row there.
+        r.open_at(View::Hub, "");
+        r.go(View::AllApps, "");
+        r.go(View::Panel, "voicedock");
+        assert_eq!(r.page(&s), View::AllApps);
+        r.go(View::Panel, "n8hotkeys");
+        assert_eq!(r.page(&s), View::AllApps, "the next card too");
+        r.back();
+        assert_eq!(r.view(), View::AllApps);
+    }
+
+    /// One height for the window (D60): the Window height setting, 85% of
+    /// it with Compact rows, whatever shows and however many apps there
+    /// are; a card or another page never changes it. A page that came to
+    /// show counts a visit (the focus goes to its top); a card does not.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_window_keeps_one_height_and_a_card_is_no_visit() {
+        use super::super::gallery::{Font, Look, view_window};
+        use slint::ComponentHandle;
+        for (fixture, compact, height, expected) in [
+            ("busy", false, 400, 400.0),
+            ("busy", false, 500, 500.0),
+            ("busy", false, 600, 600.0),
+            ("busy", true, 400, 340.0),
+            ("busy", true, 500, 425.0),
+            ("busy", true, 600, 510.0),
+            // No app, and more apps than fit: the same.
+            ("empty", false, 400, 400.0),
+            ("compactTall", false, 400, 400.0),
+            ("compactTall", true, 600, 510.0),
+        ] {
+            let shot = Shot {
+                height,
+                compact,
+                ..Shot::of("height", fixture)
+            };
+            let mut w = view_window(View::Hub, &shot, Look::Light, Font::Test).unwrap();
+            let s = w.snapshot.clone();
+            let what = format!("{fixture}, compact: {compact}, {height}");
+            let hub = w.ui.get_content_height();
+            assert_eq!(hub, expected, "{what}");
+            // The picture is the window: as tall as that.
+            assert_eq!(w.draw().unwrap().height, expected as u32, "{what}");
+            let Some(app) = s.apps.first().map(|a| a.id.clone()) else {
+                w.ui.hide().unwrap();
+                continue;
+            };
+            let nav = w.ui.nav();
+            for (view, id) in [
+                (View::Panel, app.as_str()),
+                (View::Details, ""),
+                (View::History, ""),
+                (View::Settings, ""),
+                (View::About, ""),
+                (View::AllApps, ""),
+            ] {
+                w.router.open_at(View::Hub, "");
+                w.router.fill(&w.ui, &s);
+                assert_eq!(w.ui.get_content_height(), hub, "{what}: the hub again");
+                let visits = nav.get_visit();
+                assert!(w.router.go(view, id));
+                w.router.fill(&w.ui, &s);
+                assert_eq!(nav.get_view(), view);
+                assert_eq!(w.ui.get_content_height(), hub, "{what}: {view:?}");
+                assert_eq!(
+                    nav.get_visit() != visits,
+                    !is_card(view),
+                    "{what}: {view:?} is a visit only as a page"
+                );
+                // A refill changes nothing.
+                w.router.fill(&w.ui, &s);
+                assert_eq!(w.ui.get_content_height(), hub, "{what}: {view:?} refilled");
+                assert_eq!(w.draw().unwrap().height, expected as u32, "{what}: {view:?}");
+            }
+            w.ui.hide().unwrap();
+            // A window that opens on a card (the tray's status line opens
+            // the status details) has the same height.
+            let w = view_window(View::Details, &shot, Look::Light, Font::Test).unwrap();
+            assert_eq!(w.ui.get_content_height(), hub, "{what}: opened on a card");
+            assert_eq!(w.ui.nav().get_page(), View::Hub);
+            w.ui.hide().unwrap();
+        }
     }
 
     /// A view arrives on its first fill (today's views mount then: History
@@ -643,12 +723,23 @@ mod tests {
         let s = fixture("busy");
         let mut r = Router::default();
         assert_eq!(r.title(&s), "Traybay");
+        // A card is in its page: the title stays the page's.
+        for (view, id) in [
+            (View::Panel, "voicedock"),
+            (View::Details, ""),
+            (View::History, ""),
+        ] {
+            r.go(view, id);
+            assert_eq!(r.title(&s), "Traybay", "{view:?}");
+        }
+        r.go(View::Settings, "");
+        assert_eq!(r.title(&s), "Settings");
+        r.go(View::About, "");
+        assert_eq!(r.title(&s), "About Traybay");
+        r.open_at(View::AllApps, "");
+        assert_eq!(r.title(&s), "All apps");
         r.go(View::Panel, "voicedock");
-        assert_eq!(r.title(&s), "VoiceDock");
-        r.go(View::Details, "");
-        assert_eq!(r.title(&s), "Status details");
-        r.go(View::History, "");
-        assert_eq!(r.title(&s), "Resource history");
+        assert_eq!(r.title(&s), "All apps");
     }
 
     /// The view files' types reach Rust through one chain of `export *`
