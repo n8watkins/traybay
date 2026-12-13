@@ -136,7 +136,10 @@ fn stage_hidden(stage: &mut super::router::Stage) {
 
 #[cfg(debug_assertions)]
 fn stage_error(stage: &mut super::router::Stage) {
-    stage.snapshot.settings.error = Some("expected a value at line 3 column 1".into());
+    stage.snapshot.settings.error = Some(
+        "expected a value at line 3 column 1; running on the last good copy of it, and nothing is saved until it is fixed and reloaded"
+            .into(),
+    );
 }
 
 /// The three choices of the window's height: the preset's name, its words
@@ -409,8 +412,8 @@ mod tests {
             "Another program made this sign-in entry; Traybay leaves it alone"
         );
         assert_eq!(
-            error_line("bad"),
-            "Settings file: bad. Defaults are in use and nothing is saved until it is fixed."
+            error_line("bad at line 3; running on the last good copy of it"),
+            "Settings file: bad at line 3; running on the last good copy of it."
         );
     }
 
