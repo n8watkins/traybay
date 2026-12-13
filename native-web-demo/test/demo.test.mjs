@@ -117,6 +117,7 @@ describe("the demo in a browser", () => {
   };
   /** A real click at (x, y) in the window's logical pixels; `y` below 0 counts from the bottom. */
   const click = async (x, y) => {
+    if (y < 0) await settled();
     const box = await canvas().boundingBox();
     const top = y < 0 ? box.height + y : y;
     await page.mouse.click(box.x + x, box.y + top);
@@ -131,6 +132,18 @@ describe("the demo in a browser", () => {
   /** `set_scene`, as the page calls it. */
   const scene = async (id) => {
     await page.evaluate(async (s) => (await import("./pkg/traybay_web_demo.js")).set_scene(s), id);
+    await settled();
+  };
+  /** Until the canvas keeps its height: the demo fits it to the view after
+   * a frame, and a click measured from the bottom needs the new height. */
+  const settled = async () => {
+    let last = -1;
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(100);
+      const { height } = await state();
+      if (height === last) return;
+      last = height;
+    }
   };
   /** A control that needs Traybay on Windows: its tip says so. */
   const saysWindows = async (what, words) => {
