@@ -217,11 +217,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
     slint::run_event_loop()
 }
 
-/// After every frame: the canvas fits the view again. A view's preferred
-/// height is known for sure only once Slint has laid out and drawn what a
-/// fill changed (a view's parts are made as it shows), so the size read
-/// right after a fill can be the last view's. The first frame also tells
-/// the page the demo is ready.
+/// After every frame: the canvas has the window's height again (it changes
+/// with Compact rows and the Window height setting, which a click in
+/// Settings changes). The first frame also tells the page the demo is
+/// ready.
 fn fit_after_frames() {
     with(|s| {
         let Some(ui) = &s.session.ui else { return };
@@ -366,8 +365,8 @@ impl Shell {
         self.shown();
     }
 
-    /// After a fill: the canvas fits the view once Slint has laid it out,
-    /// on the next turn, as the Windows shell fits its window.
+    /// After a fill: the canvas has the window's height on the next turn,
+    /// as the Windows shell fits its window.
     fn shown(&mut self) {
         mark(
             "view",
@@ -376,8 +375,8 @@ impl Shell {
         slint::Timer::single_shot(Duration::ZERO, || with(|s| s.place()));
     }
 
-    /// The canvas as the window: 380 wide, as tall as the view wants up to
-    /// the height limit (Settings, Window height).
+    /// The canvas as the window: 380 wide, and one height whatever shows
+    /// (Settings, Window height; 85% of it with Compact rows).
     fn place(&self) {
         let (Some(ui), Some(height)) = (&self.session.ui, self.session.content_height()) else {
             return;
