@@ -54,6 +54,10 @@ export global Theme {
     in-out property <bool> compact: false;
     // The font; the golden image tests set a font they bundle.
     in-out property <string> font-family: "Segoe UI Variable Text";
+    // No motion: the switch's knob and the scroll bar change at once. The
+    // web demo sets it from the browser's reduced-motion preference; the
+    // app on Windows leaves it off.
+    in-out property <bool> reduce-motion: false;
 
     // Colours (style.css :root and its dark block).
     out property <color> bg: contrast ? system.canvas : dark ? #202020 : #f9f9f9;

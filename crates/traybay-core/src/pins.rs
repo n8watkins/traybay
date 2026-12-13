@@ -88,6 +88,36 @@ pub struct Counts {
     pub more: Option<MoreView>,
 }
 
+/// The hub's level and its reason, from every app in the hub (not only the
+/// pinned ones): the apps' worst level, and the first app at it when that is
+/// attention or a problem. The PC's free memory never raises it (D34); a
+/// manifest `problem` raises it to attention at least, as its reason.
+pub fn level(hub: &[&AppView], problem: Option<String>) -> (LevelName, Option<String>) {
+    let mut level = hub.iter().map(|a| a.level).max().unwrap_or(LevelName::Off);
+    let mut reason = hub
+        .iter()
+        .find(|a| a.level == level && matches!(level, LevelName::Attention | LevelName::Problem))
+        .map(|a| format!("{}: {}", a.name, a.summary));
+    if let Some(problem) = problem
+        && level < LevelName::Attention
+    {
+        level = LevelName::Attention;
+        reason = Some(problem);
+    }
+    (level, reason)
+}
+
+/// The headline for a level: "Healthy", "Needs attention", "Problem" or
+/// "Nothing running".
+pub fn headline(level: LevelName) -> &'static str {
+    match level {
+        LevelName::Problem => "Problem",
+        LevelName::Attention => "Needs attention",
+        LevelName::Ok => "Healthy",
+        LevelName::Off | LevelName::Hidden => "Nothing running",
+    }
+}
+
 /// The memory a row shows for an app: what Traybay measures plus what the app
 /// reports for processes it cannot see (inside WSL).
 pub fn row_mb(app: &AppView) -> f64 {

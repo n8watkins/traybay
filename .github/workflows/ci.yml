@@ -546,12 +546,77 @@ jobs:
           key: release-check
       - run: npm run release:check
 
+  # The web demo (native-web-demo/, D61): the app's own window compiled to
+  # WebAssembly on sample data. Lint, build, then headless Chromium drives
+  # every scene by set_scene and by real clicks, checks that what needs
+  # Traybay on Windows says so and that nothing logs an error, and fails when
+  # the demo's Slint or any crate it shares with the app is not at
+  # native/Cargo.lock's version.
+  web-demo:
+    name: Web demo
+    needs: changes
+    if: needs.changes.outputs.checks == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: native-web-demo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native-web-demo/package-lock.json
+      - run: rustup toolchain install # the version in rust-toolchain.toml
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: web-demo
+          workspaces: native-web-demo
+          cache-bin: true
+      # wasm-bindgen's CLI must be the version of the wasm-bindgen crate in
+      # the demo's lock; wasm-opt is binaryen's release (Ubuntu's is older
+      # than the wasm features Rust emits now).
+      - name: wasm-bindgen and wasm-opt
+        env:
+          BINARYEN: version_133
+        run: |
+          version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3 }' Cargo.lock)
+          if [ "$(wasm-bindgen --version 2>/dev/null)" != "wasm-bindgen $version" ]; then
+            cargo install wasm-bindgen-cli --version "$version" --locked
+          fi
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/binaryen.tar.gz" \
+            "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN/binaryen-$BINARYEN-x86_64-linux.tar.gz"
+          tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-$BINARYEN/bin" >> "$GITHUB_PATH"
+      - run: cargo fmt --check
+      - name: Resolve the demo's lock for Traybay's own crates
+        run: cargo fetch --target wasm32-unknown-unknown
+      - run: cargo clippy --release --target wasm32-unknown-unknown --locked -- -D warnings
+      - run: ./build-web-demo.sh
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: The demo in headless Chromium
+        run: npm test
+        env:
+          DEMO_PICTURES: ${{ runner.temp }}/web-demo-pictures
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-demo-pictures
+          path: ${{ runner.temp }}/web-demo-pictures/
+          retention-days: 7
+          if-no-files-found: ignore
+
   # The only required check: passes when every job above passed or was
   # skipped on purpose by its lane.
   result:
     name: CI result
     if: always()
-    needs: [changes, kit, lint, lint-windows, test, ui, native, native-e2e, native-update, release-check]
+    needs: [changes, kit, lint, lint-windows, test, ui, native, native-e2e, native-update, release-check, web-demo]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
