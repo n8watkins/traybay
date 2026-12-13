@@ -1136,3 +1136,27 @@ It stays.
 - **It adds no trust.** The folder is inside the user's own data folder, next to `modules`: whoever can put a program there can already write a manifest whose `installDir` points anywhere (audit finding T1), and the location step is the same one a program in `installDir` passes.
 - **Where it is written down:** the comment on `Folders::tools`.
   When Traybay installs tools itself (uv for script apps was the plan), this folder is where they go.
+
+## D66. A settings file that cannot be read changes nothing (2026-12-13)
+
+The 2026-12-13 audit (finding S1) found that a `settings.json` Traybay could not read (a typo, a wrong value type, a newer `schemaVersion`, a read error) made it act on the defaults before anyone saw the error.
+The default "Start at sign-in" is off, so the sign-in entry was removed, and every app's own "start with Traybay: off" was gone, so its manifest's `autoStartDefault` started it.
+The rule now: a broken settings file must change nothing.
+
+- **The last good copy:** `settings.last-good.json`, next to `settings.json`, is the file byte for byte as it last read or was saved.
+  The host writes it atomically after each load without an error (only when it differs) and after each save; `settings::load` itself never writes.
+- **A file that cannot be read, with a last good copy:** Traybay runs on that copy, the sign-in entry and every app's "start with Traybay" included.
+  This is the usual case, since every start of this version leaves a copy.
+- **With no last good copy** (the first start of this version, or the copy deleted or unreadable too): the host holds.
+  It leaves the sign-in entry as it is and shows the switch as the entry is, and it starts no app on its own; an app is not marked as handled, so a reload that reads applies "start with Traybay" then.
+  What the user starts or stops by hand still works.
+  The rest runs on the defaults while it holds, including which apps the lease lists as hosted, because those change nothing that outlives the error.
+- **A newer `schemaVersion`** is the same case with its own message ("schemaVersion 2 is newer than this Traybay reads (1)").
+  A later version writes its own last good copy too, so after going back a version the copy is usually newer as well, and Traybay holds.
+- **What the user sees:** a problem row for the settings file, first among the problem rows, with the error and what Traybay does about it, and the tray at "Needs attention" with the same reason; the Settings page keeps its error line and its controls stay off.
+  The type is now read straight from the text, so a wrong value names its line as a syntax error does (`"keepDays": -1` reads "invalid value: integer `-1`, expected u32 at line 3 column 29"); before, only a syntax error named its line.
+- **Nothing is written over the file** while it cannot be read, as before; "Reload settings" reads it again and, once it reads, applies it without a restart.
+- **A hand edit is no longer undone by the next click (finding S2):** before a save, the host compares the file with the text it last read or saved, and when they differ it reads the file again first, so the click's change goes on top of the edit.
+  When the edited file does not read, the click changes nothing and the error shows.
+  The file is still not watched; a hand edit applies at the next click or "Reload settings".
+- **Unknown keys in `startup`, `updates`, `history` and an app's `budget` are kept on save (finding S3)**, as they already were at the top level, in `memory` and in each app.

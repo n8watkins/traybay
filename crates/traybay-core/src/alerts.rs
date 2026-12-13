@@ -330,6 +330,7 @@ mod tests {
             max_mb: Some(2000),
             cpu_warn_percent: Some(80),
             sustain_seconds: Some(15),
+            ..Default::default()
         };
         let b = Budget::resolve(Some(&manifest()), Some(&user));
         assert_eq!(
