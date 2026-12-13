@@ -102,9 +102,6 @@ fn stage_warnings(stage: &mut super::router::Stage) {
     ];
 }
 
-/// The columns' names a screen reader says.
-const TITLES: [&str; 5] = ["App", "State", "Memory", "CPU", "Since"];
-
 fn kv(key: &str, value: String) -> KeyValue {
     KeyValue {
         key: key.into(),
