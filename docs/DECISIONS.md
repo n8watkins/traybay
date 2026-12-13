@@ -1110,6 +1110,24 @@ The rule now: a broken settings file must change nothing.
   The file is still not watched; a hand edit applies at the next click or "Reload settings".
 - **Unknown keys in `startup`, `updates`, `history` and an app's `budget` are kept on save (finding S3)**, as they already were at the top level, in `memory` and in each app.
 
+## D67. What the native app and the releases need leaves the Tauri app's folder (2026-12-13)
+
+The 2026-12-13 audit found that the Tauri app (`app/`), which D46, D47 and D56 say is deleted, is still built and tested on every run.
+It cannot simply go: the shipped app and the release workflows still read four things from it.
+This is the first of two pull requests; the second deletes `app/`.
+(D66 is the settings fix's.)
+
+- **The icons.** `icon.ico` (the exe's, the installer's and the uninstaller's icon) and the 14 tray images (`tray/dark-<size>.png`, `tray/light-<size>.png`, embedded by `native/src/badge.rs`) move to `native/icons/` with `git mv`, byte for byte, so the exe and the tray are unchanged; `tools/icons/make-icons.py` writes them there.
+  `128x128.png`, the window's own icon, stays in `app/src-tauri/icons/` until the window lanes that use it have merged, and moves with the second pull request.
+- **The updater's public key** is `native/updater-key.pub`: the base64 string of `plugins.updater.pubkey` in `tauri.conf.json`, byte for byte, then one line break (the text check requires a final newline; the reader trims it).
+  App release and Release candidate verify every signature against it (`scripts/verify-updater-signature.mjs --pubkey`, which now reads a key file; a dry run passes the throwaway key's `.pub` file the same way).
+  A native test and a script test require the file to be exactly `TRAYBAY_KEY`, the key the app builds in, and that line break.
+- **The signer** is `@tauri-apps/cli` as a root devDependency at exactly 2.12.4, the version and lockfile integrity `app/ui` had, so the signature format does not change.
+  The release workflows install it with `npm ci --ignore-scripts` at the root and sign with `node_modules/.bin/tauri signer sign --app-version`; job Native update signs its test setups with the same CLI.
+  Dependabot leaves it alone: a person moves it, after a dry run of both release workflows.
+- **Enforced:** `native/scripts/check-release.mjs` refuses, in App release and Release candidate, any other signer, `--pubkey-conf`, anything under `app/`, and a workflow that never verifies against `native/updater-key.pub`; it also requires the exact pin in `package.json`.
+- **The release scripts' tests** (`scripts/*.test.mjs`) run in job Lint, which installs the root's dependencies, rather than in job Window, which goes with `app/`.
+
 ## D68. An app that exits on purpose says so, and installers can ask Traybay to stop an app (2026-12-13)
 
 On 2026-12-13 the owner updated N8 Hotkeys.

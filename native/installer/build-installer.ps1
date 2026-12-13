@@ -14,7 +14,7 @@
 
   -Makensis  path to makensis.exe (default: one on PATH, NSIS's own folder, or the one Tauri downloaded)
   -Version   semver x.y.z, with a prerelease or build part such as 0.7.0-rc.1 (default: the root workspace version in Cargo.toml)
-  -Icon      the icon file (default: the Tauri app's, which installs before the rename used too)
+  -Icon      the icon file (default: native\icons\icon.ico, the exe's own)
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
@@ -56,7 +56,7 @@ if ($Version -notmatch '^(\d+\.\d+\.\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)
 $version4 = "$($Matches[1]).0"
 # What Tauri's template adds to the installed size: the exe's size in kB.
 $sizeKb = [int][math]::Floor((Get-Item -LiteralPath $Exe).Length / 1024)
-if (-not $Icon) { $Icon = Join-Path $repo "app\src-tauri\icons\icon.ico" }
+if (-not $Icon) { $Icon = Join-Path $repo "native\icons\icon.ico" }
 if (-not (Test-Path -LiteralPath $Icon)) { throw "icon not found: $Icon" }
 
 $name = "Traybay"

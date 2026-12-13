@@ -12,6 +12,9 @@
 //   HTTP, a test key);
 // - .github/workflows/rc.yml: it too names the updater key only in a job in
 //   the environment `release`;
+// - both: they sign with the root's Tauri CLI (`node_modules/.bin/tauri`),
+//   which package.json pins to one exact version, verify against
+//   native/updater-key.pub, and use nothing from the Tauri app's folder;
 // - native/installer/traybay.nsi: the installer carries one file of ours, the
 //   exe, installed as traybay.exe;
 // - native/Cargo.toml and native/Cargo.lock: the exe is named traybay and
@@ -123,6 +126,40 @@ export function checkSigningJobs(file, yaml, mustSign = true) {
   return problems;
 }
 
+/** The key file every release signature is verified against: the key the app builds in. */
+export const APP_KEY_FILE = "native/updater-key.pub";
+
+/**
+ * Problems with how a release workflow (App release, Release candidate) signs
+ * and verifies: the signer is the root's pinned Tauri CLI
+ * (`node_modules/.bin/tauri`, nothing from the Tauri app's folder), and the
+ * signature is verified against native/updater-key.pub.
+ */
+export function checkSigner(file, yaml) {
+  const problems = [];
+  const lines = commandLines(yaml);
+  for (const line of lines) {
+    if (/(^|[\s"'=/])app\//.test(line)) problems.push(`${file} uses the Tauri app's folder, which no release needs: ${line.trim()}`);
+    if (/--pubkey-conf\b/.test(line)) problems.push(`${file} verifies against a Tauri config instead of ${APP_KEY_FILE}: ${line.trim()}`);
+    if (/\btauri\s+signer\b/.test(line) && !/(^|[\s"'=])node_modules\/\.bin\/tauri\s+signer\b/.test(line)) {
+      problems.push(`${file} signs with a Tauri CLI other than the root's pinned one (node_modules/.bin/tauri): ${line.trim()}`);
+    }
+  }
+  const verifies = lines.filter((line) => /verify-updater-signature\.mjs\b/.test(line) || /^pubkey=/.test(line.trim()));
+  if (!verifies.some((line) => line.includes(APP_KEY_FILE))) {
+    problems.push(`${file} never verifies a signature against the app's key (${APP_KEY_FILE})`);
+  }
+  return problems;
+}
+
+/** Problems with the signer's pin in the root package.json: one exact version, so the signature format cannot drift. */
+export function checkSignerPin(packageJson) {
+  const version = JSON.parse(packageJson).devDependencies?.["@tauri-apps/cli"];
+  if (version === undefined) return ["package.json has no @tauri-apps/cli devDependency, the signer the release workflows use"];
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return [`package.json pins @tauri-apps/cli as "${version}", not one exact version`];
+  return [];
+}
+
 /** Problems in app-release.yml's text. */
 export function checkReleaseWorkflow(yaml) {
   const problems = [];
@@ -218,8 +255,8 @@ function selfTest() {
     "    steps:",
     "      - env:",
     "          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}",
-    '        run: app/ui/node_modules/.bin/tauri signer sign --app-version "$VERSION" "release/Traybay_${VERSION}_x64-setup.exe"',
-    "      - run: node scripts/verify-updater-signature.mjs --file a --sig a.sig --pubkey-conf app/src-tauri/tauri.conf.json --version 1.0.0",
+    '        run: node_modules/.bin/tauri signer sign --app-version "$VERSION" "release/Traybay_${VERSION}_x64-setup.exe"',
+    "      - run: node scripts/verify-updater-signature.mjs --file a --sig a.sig --pubkey native/updater-key.pub --version 1.0.0",
     "",
   ].join("\n");
   const goodNsi = '!define MAIN_BINARY "traybay"\nSection\n  File "/oname=${MAIN_BINARY}.exe.new" "${EXE_SRC}"\nSectionEnd\n';
@@ -272,6 +309,15 @@ function selfTest() {
     ["an installer with no file", checkInstaller('!define MAIN_BINARY "traybay"\n; File "/oname=${MAIN_BINARY}.exe" "${EXE_SRC}"\n'), 1],
     ["the old exe name", checkNativeCrate(goodToml.replace('name = "traybay"', 'name = "traybay-native"'), goodLock), 1],
     ["Tauri in the native tree", checkNativeCrate(goodToml, goodLock + '\n[[package]]\nname = "tauri"\n'), 1],
+    ["a clean signer", checkSigner("app-release.yml", goodYaml), 0],
+    ["the Tauri app's signer", checkSigner("rc.yml", goodYaml.replace("node_modules/.bin/tauri", "app/ui/node_modules/.bin/tauri")), 2],
+    ["a signer from npx", checkSigner("rc.yml", goodYaml.replace("node_modules/.bin/tauri", "npx tauri")), 1],
+    ["the key from the Tauri config", checkSigner("app-release.yml", goodYaml.replace("--pubkey native/updater-key.pub", "--pubkey-conf app/src-tauri/tauri.conf.json")), 3],
+    ["verified against another key", checkSigner("app-release.yml", goodYaml.replace("native/updater-key.pub", "other.pub")), 1],
+    ["the app's key through a variable", checkSigner("rc.yml", goodYaml.replace("--pubkey native/updater-key.pub", '--pubkey "$pubkey"') + "      - run: |\n          pubkey=native/updater-key.pub\n"), 0],
+    ["an exact signer pin", checkSignerPin('{"devDependencies":{"@tauri-apps/cli":"2.12.4"}}'), 0],
+    ["a caret signer pin", checkSignerPin('{"devDependencies":{"@tauri-apps/cli":"^2.12.4"}}'), 1],
+    ["no signer", checkSignerPin('{"devDependencies":{}}'), 1],
     ["a WebView in the native tree", checkNativeCrate(goodToml, goodLock + '\n[[package]]\nname = "wry"\n\n[[package]]\nname = "webview2-com-sys"\n'), 2],
   ];
   let failed = 0;
@@ -296,6 +342,9 @@ if (process.argv.includes("--self-test")) {
   const workflows = readdirSync(join(root, ".github", "workflows")).filter((name) => /\.ya?ml$/.test(name) && name !== "app-release.yml");
   const problems = [
     ...checkReleaseWorkflow(read(".github/workflows/app-release.yml")),
+    ...checkSigner("app-release.yml", read(".github/workflows/app-release.yml")),
+    ...checkSigner("rc.yml", read(".github/workflows/rc.yml")),
+    ...checkSignerPin(read("package.json")),
     ...workflows.flatMap((name) => checkSigningJobs(name, read(`.github/workflows/${name}`), name === "rc.yml")),
     ...checkInstaller(read("native/installer/traybay.nsi")),
     ...checkNativeCrate(read("native/Cargo.toml"), read("native/Cargo.lock")),

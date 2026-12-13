@@ -62,6 +62,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The release scripts' tests, with the Tauri CLI the release workflows
+      # sign with (the root's pinned devDependency, installed above).
+      - name: The release scripts' tests
+        run: node --test scripts/*.test.mjs
       - name: Linux packages for the tray and the WebView
         if: runner.os == 'Linux'
         # The package mirrors' DNS fails now and then: retry the whole step.
@@ -175,7 +179,7 @@ jobs:
 
   # The old window's view models and keyboard (Vitest), which include the
   # check that the JSON fixtures in native/fixtures match what the app/ui
-  # generator writes, and the release scripts' tests. No browser: the old
+  # generator writes. No browser: the old
   # window's pictures (Playwright) are no longer made per pull request.
   ui:
     name: Window
@@ -198,8 +202,6 @@ jobs:
         working-directory: app/ui
       - run: npm test
         working-directory: app/ui
-      # The release scripts' tests (the Tauri CLI they sign with is installed above).
-      - run: node --test scripts/*.test.mjs
 
   # The native shell (traybay-native, D33): lint and tests on Windows and Linux
   # (the Linux run compiles and tests the non-Windows stubs), and on Windows a
@@ -436,8 +438,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: app/ui/package-lock.json
-      - run: npm ci --prefix app/ui
+      # The Tauri CLI the release workflows sign with (the root's pinned devDependency).
+      - run: npm ci
       - run: rustup toolchain install # the version in rust-toolchain.toml
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -451,8 +453,8 @@ jobs:
       - name: Two throwaway updater keys
         shell: bash
         run: |
-          app/ui/node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/throwaway.key"
-          app/ui/node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/other.key"
+          node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/throwaway.key"
+          node_modules/.bin/tauri signer generate --ci -w "$RUNNER_TEMP/other.key"
       # This version and the next two patches, each a test build with its own
       # version (the root workspace's, which the exe reports). The tree is put
       # back afterwards.
@@ -492,7 +494,7 @@ jobs:
             pwsh -NoProfile -File native/installer/build-installer.ps1 -Exe "$RUNNER_TEMP/exe/$version/traybay.exe" \
               -Out "$RUNNER_TEMP/setups/$version" -TestName "Traybay Update CI" -Version "$version" -Makensis "$MAKENSIS"
           done
-          sign() { app/ui/node_modules/.bin/tauri signer sign -f "$1" -p "" --app-version "$2" "$3"; }
+          sign() { node_modules/.bin/tauri signer sign -f "$1" -p "" --app-version "$2" "$3"; }
           setup() { ls "$RUNNER_TEMP/setups/$1/"*-setup.exe; }
           sign "$RUNNER_TEMP/throwaway.key" "$update" "$(setup "$update")"
           sign "$RUNNER_TEMP/throwaway.key" "$rescue" "$(setup "$rescue")"
