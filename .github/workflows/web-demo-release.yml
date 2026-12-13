@@ -1,0 +1,64 @@
+# The web demo for Traybay's build page at n8builds.dev (D61, D62): on a
+# release tag, the demo is built from that tag's source, tested in headless
+# Chromium, and packed (native-web-demo/scripts/package-demo.mjs) as a
+# workflow artifact: pkg/ (the wasm after wasm-opt -Oz and its JS glue), the
+# poster (the CI golden of the hub, light and dark), demo.json and the
+# license notices. It publishes nothing: where the artifact goes is the
+# owner's call (D62).
+name: Web demo release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  pack:
+    name: Pack the web demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: native-web-demo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native-web-demo/package-lock.json
+      - run: rustup toolchain install # the version in rust-toolchain.toml
+      - run: rustup target add wasm32-unknown-unknown
+      # As job Web demo in ci.yml: wasm-bindgen's CLI at the lock's version,
+      # binaryen's own release for wasm-opt.
+      - name: wasm-bindgen and wasm-opt
+        env:
+          BINARYEN: version_133
+        run: |
+          version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3 }' Cargo.lock)
+          cargo install wasm-bindgen-cli --version "$version" --locked
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/binaryen.tar.gz" \
+            "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN/binaryen-$BINARYEN-x86_64-linux.tar.gz"
+          tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-$BINARYEN/bin" >> "$GITHUB_PATH"
+      - run: ./build-web-demo.sh
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
+      # A demo that does not work is not packed.
+      - name: The demo in headless Chromium
+        run: npm test
+      - name: Pack
+        run: node scripts/package-demo.mjs "$RUNNER_TEMP/traybay-web-demo"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traybay-web-demo-${{ github.ref_name }}
+          path: ${{ runner.temp }}/traybay-web-demo/
+          if-no-files-found: error
+          retention-days: 90
