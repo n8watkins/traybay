@@ -1081,8 +1081,15 @@ The owner compared three looks for the native window on a live preview and chose
 This is the window's one look; there is no setting for it and no code of the looks that were not chosen.
 
 - **The look:** a plain window, soft tiles and cards, pills for states, a muted link with a chevron for the way to more (`Theme`, `SummaryTile`, `CardFrame`, `PillButton`, `ActionButton`, `QuietLink`, `MoreRow`).
-  The sizes, gaps and type are the ones the window had; the colors and radii are the family's.
-  Under High Contrast every token still maps to the system's colors, and nothing is dimmed.
+  The sizes, gaps and type are the ones the window had; the neutrals, memory's violet and the radii are the family's.
+  Under High Contrast every token still maps to the system's colors.
+- **One blue (the owner, round 5: "I don't like the super bright green ... and also a light blue"):** one accent is every interactive thing: a switch that is on, Done and Install, links, the chosen segment and choice, the focus ring (`Theme.accent`, the one place it is set).
+  It is #2563eb in light and the lighter #3b82f6 of the same hue in dark, where links and the focus ring must read on the dark window: 5.17:1 and 5.23:1 against the window, 4.68:1 and 4.78:1 against a card, with white words on it in light (5.17:1) and dark words in dark (5.23:1; white would be 3.68:1).
+  A switch that is on has a white knob on it (5.17:1 and 3.68:1, over the 3:1 a control's parts need); under High Contrast it is Highlight, as before.
+  Pulse's green switches went: green is only a level (a running app's dot, "Healthy").
+  The charts keep memory in violet; the processor's dashed line and its "CPU, max" words are the muted gray (`Theme.cpu` is `Theme.muted`), so the window has one blue, which means "press here", and one chart color.
+  A chosen segment (History's range) is filled with the accent like any chosen toggle, where it was raised in white on its track.
+- **The status layer dims the list under High Contrast too:** the scrim is the system's window color at 80%, so the list fades back behind the layer in the system's own colors as it does in light and dark (round 4 left the list at full strength, and the layer's text read as mixed with the rows beside it).
 - **Cards in place:** an app's details open as a card under its row, joined to it.
   One card shows at a time, Escape or a second press on what opened it closes it, and the keyboard focus stays on what opened it.
   A card's "More" row unfolds what is needed less often (the app's other actions, its processes, what it opens, its settings, its version), so a card opens short.
@@ -1096,8 +1103,10 @@ This is the window's one look; there is no setting for it and no code of the loo
   The pill always opens one status layer over the list: each thing that is wrong on a line of its own (and a count on the pill when there are several), the recent warnings with the app's name, and Copy status; "Status" in the tray icon's menu opens the same layer.
   When an app started is in its card, under More.
   The Resource history is a page, from History in the bottom bar and from an app's card: a card at the top of the list had nothing left to hang from, and a page gives the charts the whole window.
-- **One way to leave a page (the owner: as Pulse does it):** a page has its title at the left with no Back arrow, and "Done" across the foot of the window, as Pulse's Settings has; Escape does the same.
-  On Settings the gear stays in the title bar, drawn pressed in, and a press on it leaves too.
+- **Leaving a page (the owner: as Pulse does it, then round 5):** every page has "Done" across the foot of the window, as Pulse's Settings has; Escape does the same.
+  History, All apps and About have a back arrow at the top left, beside their title, which does what Done does, and no X at the top right: the owner read the X on the Resource history as "close the window" ("I feel like it should be a back button"), and on those pages it was the window's Hide.
+  Settings has no back arrow: its gear stays in the title bar, drawn pressed in, and a press on it leaves, as it entered (an earlier complaint was a way out of Settings at the left); it keeps Hide beside the gear, as the hub has it.
+  About opened from Settings goes back to Settings, by the arrow, Done or Escape alike.
 - **One height:** the window is as tall as the Window height setting says (Short 400, Medium 500, Tall 600 logical pixels), and 85% of that with Compact rows (340, 425, 510), on every page, with any card open and with any number of apps.
   Compact is for a smaller window, so it takes a share of the same setting and not a second setting.
   The height the tiles took went to the list.
@@ -1121,9 +1130,13 @@ This is the window's one look; there is no setting for it and no code of the loo
   Each takes 180 ms with an ease-out curve (`Theme.motion`), and none holds a click: what is under a card that is closing, or behind a layer that is leaving, takes the click at once.
   There is none where the user turned animations off in Windows (`traybay_platform::contrast::reduce_motion`, read on every reveal into `Theme.reduce-motion`), none in the tests and the golden pictures, and none in the web demo under the browser's reduce-motion preference.
   Every timer of it is a single shot that a press starts, so a hidden window runs none.
+- **A change of View or Window height glides (the owner, round 5: "should be more clear"):** the window eases to its new height over 240 ms (cubic ease-out, `session::Glide`), a step each frame (`GLIDE_STEP`, 16 ms), its bottom staying on the taskbar; the list inside grows or shrinks with it, and the chosen choice's fill fades from one button to the other (180 ms).
+  The native window is moved and sized by `SetWindowPos` at each step, as it is placed anyway, and the web demo's canvas the same way; showing, being placed again (a scale change) or starting a scene of the demo lands at once, and so does every step under `Theme.reduce-motion`.
+  The steps' timer runs only while the height is on its way and stops when the window hides.
+  The rows do not morph between Normal and Compact: the setting is only in Settings, where no app row shows, and the hub is drawn in its new form when Done or Escape slides it back in.
 - **Start at sign-in** is in Settings only; the hub's bottom bar keeps History and Log.
   The state it could show in the hub (another program made the sign-in entry, so Traybay leaves it alone) is shown where the setting is: the switch is locked with that reason under its name (`settings::tests`, golden `view-settings/sign-in-foreign`).
-- **Words:** an app whose memory is inside WSL says "1.2 GB inside WSL · 3% CPU" in its card, and its row shows its CPU where every other row does (it said "in WSL" there); a worded button ("Stop" in the app's own row) has no tooltip that only says its name again.
+- **Words:** an app whose memory is inside WSL says "1.2 GB inside WSL · 3% CPU" in its card, and its row shows its CPU where every other row does (it said "in WSL" there); a button with words ("Stop" in the app's own row and card, a card's "Open folder") has no tooltip that only says them again (`SmallButton.tip`, `ActionButton`).
 - **What it costs:** the software renderer and Segoe UI stay (D41), no font or image was added besides one small glyph, and two glyphs left with the sign-in box.
   The memory of the hidden app and of the open window is measured against main on a Windows runner by the manually started workflow `Native memory` (`native/scripts/measure.ps1`), never on a PC someone is using.
 

@@ -9,8 +9,9 @@ export component AboutView inherits VerticalLayout {
     TitleBar {
         title: "About " + Product.name;
         back: true;
-        close-clicked => {
-            Nav.close();
+        back-arrow: true;
+        back-clicked => {
+            Nav.back();
         }
     }
     ScrollArea {

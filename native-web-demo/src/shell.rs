@@ -175,6 +175,8 @@ pub struct Shell {
     scenes: Vec<Scene>,
     ticker: slint::Timer,
     tip: slint::Timer,
+    /// The next step of the canvas's glide to a new height (`place`).
+    glide: slint::Timer,
 }
 
 /// Starts the window, on the hub, in the browser's look.
@@ -199,6 +201,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         scenes: scenes(),
         ticker: slint::Timer::default(),
         tip: slint::Timer::default(),
+        glide: slint::Timer::default(),
     };
     SHELL.with(|cell| *cell.borrow_mut() = Some(shell));
     session::install(reach);
@@ -299,6 +302,8 @@ impl Shell {
         if let Some(ui) = &self.session.ui {
             session::arrived(ui);
         }
+        // A scene starts as it is, at its height: no glide from the last.
+        self.place_eased(false);
         mark("scene", &scene.id);
         self.shown();
     }
@@ -376,15 +381,31 @@ impl Shell {
     }
 
     /// The canvas as the window: 380 wide, and one height whatever shows
-    /// (Settings, Window height; 85% of it with Compact rows).
-    fn place(&self) {
-        let (Some(ui), Some(height)) = (&self.session.ui, self.session.content_height()) else {
+    /// (Settings, Window height; 85% of it with Compact rows). A new height
+    /// glides there as the Windows shell's window does (`Session::
+    /// window_height`), a step each frame; a new scene lands on it.
+    fn place(&mut self) {
+        self.place_eased(true);
+    }
+
+    fn place_eased(&mut self, ease: bool) {
+        let now = crate::view::Instant::now();
+        let Some(height) = self.session.window_height(now, ease) else {
             return;
         };
-        let size = slint::LogicalSize::new(WIDTH, height);
+        let Some(ui) = &self.session.ui else { return };
+        let size = slint::LogicalSize::new(WIDTH, height.round());
         let window = ui.window();
         if window.size().to_logical(window.scale_factor()) != size {
             window.set_size(size);
+        }
+        if self.session.gliding(now) {
+            self.glide
+                .start(slint::TimerMode::SingleShot, session::GLIDE_STEP, || {
+                    with(|s| s.place())
+                });
+        } else {
+            self.glide.stop();
         }
     }
 

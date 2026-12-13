@@ -191,11 +191,19 @@ component GalleryPage inherits VerticalLayout {
                     level: Level.problem;
                     level-text: "Stopped: crashed";
                 }
-                State { text: "Other views"; }
+                State { text: "Other views: a page left by going back; Settings"; }
                 TitleBar {
                     compact: false;
                     title: "All apps";
                     back: true;
+                    back-arrow: true;
+                }
+                TitleBar {
+                    compact: false;
+                    title: "Settings";
+                    back: true;
+                    show-settings: true;
+                    settings-active: true;
                 }
                 State { text: "Compact"; }
                 TitleBar {

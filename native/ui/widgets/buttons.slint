@@ -146,7 +146,7 @@ export component ActionButton {
         // With its word showing ("Stop", in the app's own row or card) a
         // tooltip that only says the button's name again is left out; the
         // glyph alone keeps it.
-        tooltip: root.worded && root.tooltip == root.label ? "" : root.tooltip;
+        tooltip: root.worded && (root.tooltip == root.label || root.tooltip == root.text) ? "" : root.tooltip;
         in-bar: root.in-bar;
         ring-radius: root.side / 2;
         demo-hover: root.demo-hover;
@@ -284,8 +284,8 @@ export component QuietLink {
 }
 
 // The track of a segmented control (Pulse's `Seg`): put the choices in it
-// as toggle `SmallButton`s with `segment: true`; the chosen one is raised on
-// the track. The buttons keep their own keyboard behavior and their state
+// as toggle `SmallButton`s with `segment: true`; the chosen one is filled
+// with the accent on the track. The buttons keep their own keyboard behavior and their state
 // for a screen reader; give the group its `label`.
 export component SegmentTrack {
     in property <string> label;
@@ -310,8 +310,8 @@ export component SegmentTrack {
 }
 
 // A small text button (`.small-btn`): plain, primary, or a toggle whose
-// chosen state looks primary (a memory warning's values, `aria-pressed`) or,
-// with `segment`, is raised on a `SegmentTrack`.
+// chosen state looks primary (a memory warning's values, `aria-pressed`, and
+// a segment of a `SegmentTrack`): the one accent of every chosen thing.
 // Armed, it reads "Confirm" in the problem colour.
 export component SmallButton {
     in property <string> text;
@@ -328,8 +328,8 @@ export component SmallButton {
     in property <bool> checkable;
     in property <bool> checked;
     // One choice on a `SegmentTrack`: muted words and no line of its own;
-    // chosen, it is raised on the track in the window's color (the same
-    // weight, so choosing never changes a segment's width).
+    // chosen, it is filled with the accent (the same weight, so choosing
+    // never changes a segment's width).
     in property <bool> segment;
     // The longest text this button shows in any state or row ("Unpin" for
     // Pin and Unpin): it is at least as wide as that, so buttons in a column
@@ -343,11 +343,11 @@ export component SmallButton {
     in property <bool> demo-hover;
     in property <bool> demo-pressed;
     in property <bool> demo-focus;
-    // Under High Contrast a tile raised on a track cannot be told from the
-    // track, so the chosen segment is filled with Highlight, as any chosen
-    // toggle is.
-    property <bool> filled: root.primary || (root.checkable && root.checked && (!root.segment || Theme.contrast));
-    property <bool> raised: root.segment && root.checked && !Theme.contrast;
+    // A chosen toggle, a segment too, is filled with the accent (Highlight
+    // under High Contrast), as Done is: one color for what is chosen.
+    property <bool> filled: root.primary || (root.checkable && root.checked);
+    // A tooltip that only says the button's words again is left out.
+    property <string> tip: root.tooltip == root.text ? "" : root.tooltip;
     callback clicked();
     callback navigate(event: KeyEvent) -> EventResult;
     callback focus-changed(has-focus: bool);
@@ -359,7 +359,7 @@ export component SmallButton {
     forward-focus: p;
     accessible-role: button;
     accessible-label: root.label;
-    accessible-description: root.tooltip;
+    accessible-description: root.tip;
     accessible-enabled: root.enabled;
     accessible-checkable: root.checkable;
     accessible-checked: root.checked;
@@ -391,7 +391,7 @@ export component SmallButton {
         mouse: root.mouse;
         tab-stop: root.tab-stop;
         in-bar: root.in-bar;
-        tooltip: root.tooltip;
+        tooltip: root.tip;
         demo-hover: root.demo-hover;
         demo-pressed: root.demo-pressed;
         demo-focus: root.demo-focus;
@@ -416,10 +416,12 @@ export component SmallButton {
             // Under High Contrast a disabled button is never filled: its
             // words and border in GrayText on the window's colour.
             background: root.filled && (root.enabled || !Theme.contrast) ? Theme.accent
-                : root.raised ? Theme.bg
                 : p.hovered ? Theme.hover
                 : root.segment ? transparent
                 : Theme.bg;
+            // A choice that changes (View, Window height, a range) fades
+            // from one button to the other, so the eye follows it.
+            animate background { duration: root.checkable ? Theme.motion : 0ms; }
             opacity: Theme.faded(root.enabled, 0.45);
 
             // 3px 10px inside a 1px border.

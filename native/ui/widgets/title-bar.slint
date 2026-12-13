@@ -28,11 +28,16 @@ export struct BarAction {
 
 // The title bar. The hub's has the Traybay icon, "Traybay" and the level
 // pill, a button; a panel's has Back, the app's small icon, its name
-// (elided) and its pill; other views Back and their title.
+// (elided) and its pill; Settings its title, its gear drawn pressed in and
+// Hide; History, All apps and About a back arrow and their title.
 export component TitleBar {
     in property <string> title: Product.name;
-    // Back instead of the logo.
+    // A page's bar: no logo, and the title may shorten.
     in property <bool> back;
+    // A page left by going back (History, All apps, About): a back arrow
+    // at the left, beside the title, and no Hide at the right, which would
+    // read as closing the window. Settings has its gear for that instead.
+    in property <bool> back-arrow;
     // An app's small icon after Back (a panel).
     in property <bool> show-icon;
     in property <AppMark> icon;
@@ -58,6 +63,7 @@ export component TitleBar {
     in property <bool> demo-close-hover;
     callback settings-clicked();
     callback close-clicked();
+    callback back-clicked();
     callback pill-clicked();
 
     accessible-role: window-title-bar;
@@ -70,9 +76,24 @@ export component TitleBar {
         padding-top: root.compact ? 8px : 12px;
         padding-bottom: root.compact ? 6px : 8px;
         padding-right: root.compact ? 8px : 10px;
-        padding-left: root.compact ? 12px : 14px;
-        spacing: root.compact ? 8px : 10px;
+        // With the back arrow its glyph sits where a title starts, the
+        // button's own room round it.
+        padding-left: root.back-arrow ? (root.compact ? 6px : 8px) : root.compact ? 12px : 14px;
+        spacing: root.back-arrow ? 6px : root.compact ? 8px : 10px;
 
+        if root.back-arrow: VerticalLayout {
+            alignment: center;
+            IconButton {
+                glyph: GlyphName.back;
+                label: "Back";
+                tooltip: "Back";
+                compact: false;
+                in-bar: true;
+                clicked => {
+                    root.back-clicked();
+                }
+            }
+        }
         if !root.back: VerticalLayout {
             alignment: center;
             Image {
@@ -149,7 +170,7 @@ export component TitleBar {
                 }
             }
         }
-        VerticalLayout {
+        if !root.back-arrow: VerticalLayout {
             alignment: center;
             IconButton {
                 glyph: GlyphName.close;

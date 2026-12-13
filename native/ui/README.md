@@ -143,7 +143,7 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 
 ### Pinned apps: All apps (no counterpart today; approved 2026-11-25, D32)
 
-- Title bar: "All apps", Close; Done at the foot.
+- Title bar: the back arrow and "All apps"; Done at the foot.
 - Two groups, "In the main view" and "Not in the main view" (`GroupHeading`), from `format::all_apps_groups(apps)`: every app `pins::in_hub` keeps, by `inMainView`, in the snapshot's order; a group with no app is left out.
 - Each row is an `AppRow` with its Start or Stop as in the hub, and a Pin or Unpin action (`Intent::Setting { key: "pinned", .. }`): Unpin on a pinned app, Pin on an unpinned one.
   An app pulled into the main view by trouble is in the first group with Pin.
@@ -178,11 +178,11 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
   The shell applies both from the snapshot on every fill and reveal (`Theme.compact`, `Theme.height-limit`) and sizes the window; the view only draws them from `settings.compact` and `settings.windowHeight`.
   Window height is the window's height, not a limit: the window is that tall on every page and with any card open, and 85% of it with Compact rows (D63).
 - Settings and About are pages with Done; the window does not change height when either opens.
-- About: "About Traybay", Close, Done at the foot, the logo beside the version, and "Right now" (what Traybay costs and the pressure it last sent, `about::facts`); today's version line (`Traybay <version>`, the end of `Settings.tsx`) on a view of its own, with the release page (`Intent::OpenHost(HostTarget::ReleasePage)`) when an update names one.
+- About: the back arrow and "About Traybay", Done at the foot (both return to where About was opened from), the logo beside the version, and "Right now" (what Traybay costs and the pressure it last sent, `about::facts`); today's version line (`Traybay <version>`, the end of `Settings.tsx`) on a view of its own, with the release page (`Intent::OpenHost(HostTarget::ReleasePage)`) when an update names one.
 
 ### History (copies `History.tsx`)
 
-- A page (`HistoryView`, with `HistoryCard` inside): History in the bottom bar opens it, and "24 hours and 7 days" in an app's card opens it for that app; Done or Escape leaves it.
+- A page (`HistoryView`, with `HistoryCard` inside): History in the bottom bar opens it, and "24 hours and 7 days" in an app's card opens it for that app; the back arrow beside its title, Done or Escape leaves it.
 - The range buttons "24 hours" and "7 days" (toggle `SmallButton`s in a `SegmentTrack`), then one section per app: `HistoryOf::All` (every app shown in Traybay, then Traybay), or one app when `ctx.app` names it (from the app's card, with "History of every app" to widen it).
 - Each section: the app's icon and name (`SectionHeading` `plain`), then "Reading" until the reply, the `Chart` and its legend, or "Nothing recorded in the last 24 hours." / "7 days."
 - Read with `intent::history` when the view arrives (`ctx.arrived`, as `History.tsx` reads on mount) and when the range changes, not on every fill; drop a reply whose `of` or `range` is not what shows.
@@ -214,7 +214,9 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
 
 ## Widgets
 
-- `TitleBar`: the hub's (logo, "Traybay", the level pill as a button with `pill-opens`, Settings, Close) and a page's (`back`: the title at the left with no logo and no arrow, Close; on Settings the gear too, drawn pressed in with `settings-active`, and a press on it leaves).
+- `TitleBar`: the hub's (logo, "Traybay", the level pill as a button with `pill-opens`, Settings, Close) and a page's (`back`: the title at the left with no logo; with `back-arrow`, History, All apps and About, a back arrow before it and no Close; Settings has Close and the gear, drawn pressed in with `settings-active`, and a press on it leaves).
+- Colors: every color is a `Theme` token; one accent (`Theme.accent`) is every interactive thing (switches that are on, Done and Install, links, chosen choices and segments, the focus ring), green is only a level, and charts have memory in violet and the processor in `Theme.cpu`, the muted gray (D63).
+- A change of View or Window height glides the window to its new height (`session::Glide`, from the shell's `place`); every other change of the window is a page, a card or the layer, with `Theme.motion`.
 - `DoneBar`: a page's way out, "Done" across the foot of the window, the same on Settings, About, All apps and the Resource history, as Pulse's Settings has it; Escape does the same.
 - `BottomBar`: `links` as `BarLink`s.
 - `AlertLine`: the one line under the title bar when something is wrong and no row says so, in its `level`'s color; only what is wrong.

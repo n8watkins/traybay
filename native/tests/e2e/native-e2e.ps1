@@ -360,6 +360,10 @@ $Unique = @{
   hub = "^Test app one, "; settings = "^Notifications$"
   about = "^Traybay \d"; allApps = "^In the main view$"; history = "^Range$"
 }
+# The pages left by going back: a Back arrow at the top left and no Hide
+# button (an X at the top right reads as closing the window). The hub and
+# Settings keep Hide; Settings leaves by its gear, drawn pressed in.
+$BackArrow = @("about", "allApps", "history")
 # An app's details and the status layer open in place on the hub: a group
 # with a name, and something only it has. The hub stays the page.
 $Group = [Windows.Automation.ControlType]::Group
@@ -400,15 +404,17 @@ function Expect-View($win, $key, $name) {
   Wait-Until "the $key view" {
     try {
       $isHub = $key -eq "hub"
+      $arrow = $BackArrow -contains $key
       (Find-Els $win "^$([regex]::Escape($title))$" -NotButtons) -and (Find-Els $win $Unique[$key]) -and
-        ($isHub -eq [bool](Find-Button $win "^Settings$")) -and ($isHub -ne [bool](Find-Button $win "^Done$"))
+        ($isHub -eq [bool](Find-Button $win "^Settings$")) -and ($isHub -ne [bool](Find-Button $win "^Done$")) -and
+        ($arrow -eq [bool](Find-Button $win "^Back$")) -and ($arrow -ne [bool](Find-Button $win "^Hide Traybay"))
     } catch { $null }
   } 10 | Out-Null
   Check-Height "the $key page"
   Dump-Tree $win $name
   Shot (Window-Handle) $name
 }
-function Back-To-Hub($win) { Press (Wait-Button $win "^Done$"); Wait-Hub $win }
+function Back-To-Hub($win, $by = "^Done$") { Press (Wait-Button $win $by); Wait-Hub $win }
 
 # ---- the run ---------------------------------------------------------------
 $tray = Join-Path $Work "bin\traybay.exe"
@@ -497,7 +503,8 @@ try {
     Press (Wait-Button $win "^7 days$")
     Wait-Until "the 7 days range to be on" { (Toggle-State $win "7 days") -eq [Windows.Automation.ToggleState]::On } 10 | Out-Null
     Shot (Window-Handle) "history-week"
-    Back-To-Hub $win
+    # The Back arrow beside the title leaves it, as Done does.
+    Back-To-Hub $win "^Back$"
   }
 
   Step "Settings opens, a setting toggles and it goes back" {
@@ -519,10 +526,22 @@ try {
     Wait-Until "the switch to change back" { (Toggle-State $win "Notifications") -eq $before } 10 | Out-Null
     Wait-Until "settings.json to say notifications is $wasOn again" { $s = Settings; $s -and ($s.notifications -is [bool]) -and ($s.notifications -eq $wasOn) } 10 | Out-Null
     $report.settings += "; and back to $wasOn"
+    # View: Compact, and the window glides to 85% of its height (it is the
+    # one change of height the window makes); Normal, and it glides back.
+    $full = $script:windowHeight
+    Press (Scroll-To-Button $win "^Compact$")
+    Wait-Until "settings.json to say compact" { $s = Settings; $s -and ($s.compact -eq $true) } 10 | Out-Null
+    Wait-Until "the window at its Compact height" { $r = Bounds (Window-Handle); [Math]::Abs(($r.B - $r.T) - [Math]::Round($full * 0.85)) -le 1 } 10 | Out-Null
+    Shot (Window-Handle) "settings-compact"
+    Press (Scroll-To-Button $win "^Normal$")
+    Wait-Until "settings.json to say Normal" { $s = Settings; $s -and ($s.compact -ne $true) } 10 | Out-Null
+    Wait-Until "the window at its full height again" { $r = Bounds (Window-Handle); [Math]::Abs(($r.B - $r.T) - $full) -le 1 } 10 | Out-Null
+    $report.settings += "; Compact took the window to 85% of its height and Normal back"
     # About, from the line at the bottom of Settings.
     Press (Scroll-To-Button $win "^Traybay( \d|$)")
     Expect-View $win "about" "about"
-    Press (Wait-Button $win "^Done$")
+    # About's Back arrow returns to Settings, where it was opened.
+    Press (Wait-Button $win "^Back$")
     Expect-View $win "settings" "settings-again"
     # The gear, drawn pressed in on Settings, leaves it.
     Press (Wait-Button $win "^Close Settings$")

@@ -122,8 +122,9 @@ export component HistoryView inherits VerticalLayout {
     TitleBar {
         title: "Resource history";
         back: true;
-        close-clicked => {
-            Nav.close();
+        back-arrow: true;
+        back-clicked => {
+            Nav.back();
         }
     }
     ScrollArea {

@@ -54,6 +54,9 @@ pub struct Hub {
     wait: slint::Timer,
     retire: slint::Timer,
     trim: slint::Timer,
+    /// The next step of a glide to a new height (`place`); runs only while
+    /// the height is on its way.
+    glide: slint::Timer,
     /// Where the window says it opened or closed (`Command::WindowOpen`).
     host: Option<Sender<Command>>,
     /// The window opened on a view: put the focus at its top once shown.
@@ -78,6 +81,7 @@ impl Hub {
             wait: slint::Timer::default(),
             retire: slint::Timer::default(),
             trim: slint::Timer::default(),
+            glide: slint::Timer::default(),
             host: None,
             pending_focus: false,
             placed: None,
@@ -220,6 +224,13 @@ impl Hub {
         }
     }
 
+    /// The next step of the window's glide to a new height, while it shows.
+    fn glide_step(&mut self) {
+        if self.life.visible() {
+            self.place(Place::Fit);
+        }
+    }
+
     /// The display scale changed under a shown window.
     pub fn rescaled(&mut self) {
         if self.life.visible() {
@@ -241,6 +252,7 @@ impl Hub {
                     self.wait.stop();
                     self.retire.stop();
                     self.trim.stop();
+                    self.glide.stop();
                 }
                 Step::Create => match create() {
                     Ok(ui) => {
@@ -267,6 +279,7 @@ impl Hub {
                 }
                 Step::Reveal { activate } => self.reveal_native(activate),
                 Step::Hide => {
+                    self.glide.stop();
                     if let Some(hwnd) = self.hwnd {
                         traybay_platform::window::hide(hwnd);
                     }
@@ -387,7 +400,12 @@ impl Hub {
     /// visible on a real desktop (D36).
     fn place(&mut self, how: Place) {
         let log = how == Place::Reveal;
-        let (Some(hwnd), Some(content)) = (self.hwnd, self.session.content_height()) else {
+        let now = Instant::now();
+        // A new height while the window shows (View or Window height in
+        // Settings) is reached by a glide, a step each frame; showing, or
+        // placed again, it lands at once.
+        let content = self.session.window_height(now, how == Place::Fit);
+        let (Some(hwnd), Some(content)) = (self.hwnd, content) else {
             return;
         };
         let test = test_anchor(std::env::var("TRAYBAY_ANCHOR").ok().as_deref());
@@ -438,6 +456,14 @@ impl Hub {
             }
             traybay_platform::window::set_rect(hwnd, frame.0, frame.1, frame.2, frame.3);
             self.placed = Some(frame);
+        }
+        if self.session.gliding(now) {
+            self.glide
+                .start(slint::TimerMode::SingleShot, session::GLIDE_STEP, || {
+                    crate::shell::with(|s| s.hub.glide_step())
+                });
+        } else {
+            self.glide.stop();
         }
         if log {
             info!(

@@ -14,8 +14,9 @@ export component AllAppsView inherits VerticalLayout {
     TitleBar {
         title: "All apps";
         back: true;
-        close-clicked => {
-            Nav.close();
+        back-arrow: true;
+        back-clicked => {
+            Nav.back();
         }
     }
     ScrollArea {
