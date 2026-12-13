@@ -1,6 +1,6 @@
 //! Requests from another program to the running host: `traybay --stop-app
 //! <id>` and `traybay --start-app <id>`, for installers that replace an
-//! app's files (D63).
+//! app's files (D68).
 //!
 //! A request is a file `requests/<nonce>.json` in the runtime folder, written
 //! atomically. The host takes it on its next tick (about once a second),

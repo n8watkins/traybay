@@ -102,7 +102,7 @@ fn main() {
         single::send(&instance_name(&folders), request, wait);
         return;
     }
-    // `--stop-app <id>` and `--start-app <id>` (installers, D63) ask the
+    // `--stop-app <id>` and `--start-app <id>` (installers, D68) ask the
     // running copy of this home and wait for its answer, from any exe and
     // without the log, as `--exit` does; with none running nothing changes.
     if let Some((op, app)) = app_request(&args) {
