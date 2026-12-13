@@ -461,6 +461,129 @@ fn counts_hidden_children_and_restarts_after_a_crash() {
     });
 }
 
+/// N8 Hotkeys on 2026-12-13: its installer stopped it with its own `--stop`,
+/// and Traybay restarted the old program 5 s later, racing the copy of the
+/// new one. An app that says it is exiting on purpose (a last status with
+/// `exiting: true`, spec 5.5) is stopped, not crashed: it is not restarted,
+/// whatever its status transport, and Start runs it again.
+#[test]
+fn an_app_that_stops_itself_on_purpose_is_not_restarted() {
+    let tray = Tray::start();
+    let port = free_port().to_string();
+    tray.write_manifest(
+        "quitfile",
+        fake_manifest(
+            "quitfile",
+            json!({ "type": "file", "intervalSeconds": 1 }),
+            &[
+                "--status",
+                "file",
+                "--interval-seconds",
+                "1",
+                "--quit-after-seconds",
+                "3",
+            ],
+            json!({ "autoStartDefault": true }),
+        ),
+    );
+    tray.write_manifest(
+        "quithttp",
+        fake_manifest(
+            "quithttp",
+            json!({ "type": "http", "url": format!("http://127.0.0.1:{port}/traybay/v3/status"), "intervalSeconds": 1, "timeoutMs": 1000 }),
+            &[
+                "--status",
+                "http",
+                "--port",
+                &port,
+                "--interval-seconds",
+                "1",
+                "--quit-after-seconds",
+                "3",
+            ],
+            json!({ "autoStartDefault": true }),
+        ),
+    );
+    for id in ["quitfile", "quithttp"] {
+        tray.wait_app(id, "the app to be ready", |a| a.state == "ready");
+    }
+    for id in ["quitfile", "quithttp"] {
+        let app = tray.wait_app(id, "the app to stop itself", |a| !a.running);
+        assert!(
+            !app.summary.starts_with("Exited; restarting"),
+            "{id}: a stop on purpose is not a crash: {}",
+            app.summary
+        );
+    }
+    // A crash would be restarted after 5 s (D14): wait past that.
+    std::thread::sleep(Duration::from_secs(8));
+    for id in ["quitfile", "quithttp"] {
+        let app = tray.wait_app(id, "the app's row", |_| true);
+        assert!(!app.running, "{id} was started again");
+        assert_eq!(app.state, "stopped", "{id}");
+        assert_eq!(app.level, LevelName::Off, "{id}");
+        assert!(!app.should_run, "{id}");
+        assert_eq!(app.summary, "Installed but not running", "{id}");
+    }
+    // Start runs it again.
+    tray.action("quitfile", "start", None);
+    tray.wait_app("quitfile", "the app to run again", |a| a.state == "ready");
+}
+
+/// An exit the app did not announce stays a crash, even with exit code 0,
+/// and is restarted with D14's delays: 5 s, then 30 s.
+#[test]
+fn an_exit_without_the_signal_is_a_crash_even_with_code_0() {
+    let tray = Tray::start();
+    tray.write_manifest(
+        "quietexit",
+        fake_manifest(
+            "quietexit",
+            json!({ "type": "file", "intervalSeconds": 1 }),
+            &[
+                "--status",
+                "file",
+                "--interval-seconds",
+                "1",
+                "--crash-after-seconds",
+                "3",
+                "--exit-code",
+                "0",
+            ],
+            json!({ "autoStartDefault": true }),
+        ),
+    );
+    let first = ready_root(&tray, "quietexit", "the app to be ready", |_| true);
+    let app = tray.wait_app("quietexit", "the first restart to be planned", |a| {
+        a.summary.starts_with("Exited; restarting")
+    });
+    let planned_at = Instant::now();
+    assert_eq!(app.level, LevelName::Attention);
+    assert!(app.should_run, "a crash keeps the app wanted");
+    let delay = restart_delay(&app.summary);
+    assert!((4..=5).contains(&delay), "{}", app.summary);
+    let second = ready_root(&tray, "quietexit", "the app to run again", |p| p != first);
+    assert!(
+        planned_at.elapsed() >= Duration::from_secs(4),
+        "restarted after {:?}",
+        planned_at.elapsed()
+    );
+    let app = tray.wait_app("quietexit", "the second restart to be planned", |a| {
+        a.summary.starts_with("Exited; restarting") && !a.processes.iter().any(|p| p.pid == second)
+    });
+    let delay = restart_delay(&app.summary);
+    assert!((28..=30).contains(&delay), "{}", app.summary);
+}
+
+/// The seconds in "Exited; restarting in N s".
+fn restart_delay(summary: &str) -> i64 {
+    summary
+        .trim_start_matches("Exited; restarting in ")
+        .trim_end_matches(" s")
+        .parse()
+        .unwrap_or_else(|_| panic!("not a planned restart: {summary}"))
+}
+
 #[test]
 fn rejects_a_process_the_app_does_not_own() {
     let tray = Tray::start();
