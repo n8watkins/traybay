@@ -49,7 +49,7 @@ pub const MAX_ENTRIES: usize = 64;
 
 const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
 
-const TRAYBAY_PNG: &[u8] = include_bytes!("../../../app/src-tauri/icons/128x128.png");
+const TRAYBAY_PNG: &[u8] = include_bytes!("../../icons/128x128.png");
 
 /// The default tile's colors: dark enough for white initials at 4.5:1 or
 /// better, clear of both themes' surfaces, apart from each other (CIELAB

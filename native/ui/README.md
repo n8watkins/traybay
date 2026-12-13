@@ -1,6 +1,6 @@
 # Traybay's native window and widget kit
 
-The native window began as an exact copy of the web view window (`app/ui`), with the changes the owner approved on 2026-11-25 and 26.
+The native window began as an exact copy of the Tauri app's web view window (its `app/ui` folder, removed by D71), with the changes the owner approved on 2026-11-25 and 26.
 Since D63 it has the look Traybay shares with Pulse: a plain window, soft cards, pills, and details that open in place as cards under what opened them, in a window that keeps one height.
 Where a spec below says "today's", it means the words and figures of the web view window, which the native window still uses unless D63 changed them.
 This folder holds the shell (one window and its navigation), the shared look (theme tokens and widgets), one stub per view, and the gallery that shows them all.
@@ -86,7 +86,7 @@ Ask the shell lane for anything in the kit:
 ## What a view may ask for: `view::intent`
 
 Views pass only ids and keys, never a path, a URL or a command line.
-The shell turns them into a host command, or into a target the snapshot or Traybay's own folders name, with the Tauri app's validation (`commands.rs`), and refuses anything else.
+The shell turns them into a host command, or into a target the snapshot or Traybay's own folders name, with the checks of `commands.rs`, and refuses anything else.
 Every function here may be called straight from a Slint callback: the work runs on the shell's next turn.
 A reply comes back on the UI thread to a closure that gets the window's models (`&dyn Models`); it fills the view's model and calls nothing on the shell.
 
@@ -112,7 +112,7 @@ Navigation is `Nav.go(View, id)`, `Nav.back()` and `Nav.close()` in Slint.
 
 ## The views
 
-Each lane copies one of today's files (`app/ui/src/views/`) and its helpers in `model.ts` and `format.ts` (ported in `view::format`).
+Each view began as a copy of one of the web view window's files (its `src/views/`, gone with the Tauri app, D71) and its helpers in `model.ts` and `format.ts` (ported in `view::format`).
 "Today's" means the shipped window as it draws on 2026-11-26; where a spec says otherwise, the spec wins.
 Fixtures for shots: `busy`, `healthy`, `trouble`, `watching`, `updating`, `updateFailed`, `empty`, `pinned` and `compactTall` in `native/fixtures/`.
 Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as today's preview reads them); `gallery::fixture` makes them absolute, so a shot shows the real icons with no stage of its own.
@@ -192,7 +192,7 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 
 The window says the product's name from one constant, `view::PRODUCT` in Rust, which `router::wire` copies to `Product.name` for Slint on every window (the gallery's `fill` too).
 The owner decided to rename the product Traybay at the native switch: for the window that is the one line of `PRODUCT`.
-Use `Product.name` (Slint) or `view::PRODUCT` (Rust) wherever today's words name the product ("In Traybay", "Start with Traybay", "About Traybay"), never the literal; keep the literal where the words name the old PowerShell tray ("Your PowerShell Traybay ...") or the installed Tauri app.
+Use `Product.name` (Slint) or `view::PRODUCT` (Rust) wherever today's words name the product ("In Traybay", "Start with Traybay", "About Traybay"), never the literal; keep the literal where the words name the old PowerShell tray ("Your PowerShell Traybay ...").
 `router::tests::the_product_name_is_one_constant` fails on a literal anywhere else in the views, the widgets and the kit's modules.
 The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the window and not covered yet.
 
@@ -267,4 +267,4 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
 - Every control is in a bar (the title bar or the bottom bar, `in-bar: true`) or inside the view's `ScrollArea` (`tab_through` checks it).
   Room below a list's last row (padding, the flyout's 6 px) goes inside the `ScrollArea`, as today's, so the last row scrolls up to its own room above the bottom bar.
 - Do not use whole-PC memory (`memory.freeGb`, `memory.totalGb`, `memory.level`, `memory.system`): it is gone from Traybay (D34).
-- Show the real N8 icon (`view::icons::traybay()`, or `app/src-tauri/icons/128x128.png` in Slint) wherever the app's own icon shows.
+- Show the real N8 icon (`view::icons::traybay()`, or `native/icons/128x128.png` in Slint) wherever the app's own icon shows.

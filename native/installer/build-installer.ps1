@@ -12,7 +12,7 @@
   # (TRAYBAY_TEST_SETUP_KEEPS_APP):
   ... -TestName "Traybay CI" -Version 9.9.9 -Exe <any exe>
 
-  -Makensis  path to makensis.exe (default: one on PATH, NSIS's own folder, or the one Tauri downloaded)
+  -Makensis  path to makensis.exe (default: one on PATH or NSIS's own folder)
   -Version   semver x.y.z, with a prerelease or build part such as 0.7.0-rc.1 (default: the root workspace version in Cargo.toml)
   -Icon      the icon file (default: native\icons\icon.ico, the exe's own)
 #>
@@ -39,8 +39,7 @@ if (-not $Makensis) {
 if (-not $Makensis) {
     $candidates = @(
         "C:\Program Files (x86)\NSIS\makensis.exe",
-        "C:\Program Files\NSIS\makensis.exe",
-        (Join-Path $env:LOCALAPPDATA "tauri\NSIS\makensis.exe")
+        "C:\Program Files\NSIS\makensis.exe"
     )
     $Makensis = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 }

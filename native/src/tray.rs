@@ -1,6 +1,6 @@
-//! The tray icon and its native menu, built from the host's snapshot: a port
-//! of the Tauri app's tray (app/src-tauri/src/tray.rs) to `tray-icon` and
-//! `muda`, with the same items, order, labels and states. The menu's shape
+//! The tray icon and its native menu, built from the host's snapshot, on
+//! `tray-icon` and `muda`, with the same items, order, labels and states as
+//! the 0.6.x app's. The menu's shape
 //! is rebuilt only when it changes (an app or action appears or goes);
 //! otherwise only the texts and states that changed are updated, so a menu
 //! the user has open does not flicker (D17). The icon's art follows the

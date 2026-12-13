@@ -8,10 +8,9 @@ Needs Pillow (only to make these files; the app has no Python at run time).
 Nothing is redrawn (D30, D51); traybay-icon.png, the owner's icon, is only cut
 out, resized and, for the light taskbar, has one flat color swapped:
 
-- The app icon (icon.ico, icon.png, 32x32.png, 128x128.png, 128x128@2x.png and
-  the hub's own icon, app/ui/src/assets/n8tray.png) is the mark on the
-  source's own near-black, cropped so the mark fills the tile, with rounded
-  corners made transparent.
+- The app icon (native/icons/icon.ico, and native/icons/128x128.png, the
+  window's header image) is the mark on the source's own near-black, cropped
+  so the mark fills the tile, with rounded corners made transparent.
 - The tray images are the mark alone, the near-black keyed out to transparent
   (the art is two flat colors over near-black, so alpha follows the pixel's
   brightness and the color is the flat color of its part), cropped tight to
@@ -19,8 +18,7 @@ out, resized and, for the light taskbar, has one flat color swapped:
   native/icons/tray/light-<size>.png for a light one, where the pale square is made dark
   navy and the blue tray shape is kept. Each size is made at its own size from
   the full-resolution art, with the mark's straight edges moved to whole
-  pixels so they stay crisp; the app picks the size the taskbar asks for. tray.png and
-  tray-light.png are the 64 px ones, for the Tauri app.
+  pixels so they stay crisp; the app picks the size the taskbar asks for.
 """
 
 from pathlib import Path
@@ -29,12 +27,10 @@ from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-ICONS = ROOT / "app/src-tauri/icons"
-# What the native app builds in: the exe's and the installer's icon, and the
-# tray's art.
+# What the native app builds in: the exe's and the installer's icon, the
+# window's header image and the tray's art.
 NATIVE = ROOT / "native/icons"
 TRAY = NATIVE / "tray"
-HUB = ROOT / "app/ui/src/assets/n8tray.png"
 
 SOURCE = HERE / "traybay-icon.png"
 
@@ -194,22 +190,16 @@ def resized(art: Image.Image, size: int) -> Image.Image:
 
 def main() -> None:
     app = app_tile()
-    ICONS.mkdir(parents=True, exist_ok=True)
-    for name, size in (("32x32.png", 32), ("128x128.png", 128), ("128x128@2x.png", 256), ("icon.png", 512)):
-        resized(app, size).save(ICONS / name)
+    NATIVE.mkdir(parents=True, exist_ok=True)
+    resized(app, 128).save(NATIVE / "128x128.png")
     # Each .ico entry is made at its own size, not shrunk from the largest.
     images = [resized(app, s) for s in ICO_SIZES]
-    NATIVE.mkdir(parents=True, exist_ok=True)
     images[-1].save(
         NATIVE / "icon.ico",
         sizes=[(s, s) for s in ICO_SIZES],
         append_images=images[:-1],
         bitmap_format="png",
     )
-    # The hub shows Traybay's own icon next to the apps' tiles (spec 3.11)
-    # at up to 32 CSS px; 64 covers 200 percent.
-    HUB.parent.mkdir(parents=True, exist_ok=True)
-    resized(app, 64).save(HUB)
     # The tray's base images, for a dark and a light taskbar; the app draws
     # the level dot over the one in use (badge.rs).
     dark, edges = key_mark()
@@ -218,9 +208,7 @@ def main() -> None:
     for size in TRAY_SIZES:
         tray_image(dark, edges, size).save(TRAY / f"dark-{size}.png")
         tray_image(light, edges, size).save(TRAY / f"light-{size}.png")
-    tray_image(dark, edges, 64).save(ICONS / "tray.png")
-    tray_image(light, edges, 64).save(ICONS / "tray-light.png")
-    print(f"wrote {NATIVE.relative_to(ROOT)}, {ICONS.relative_to(ROOT)} and {HUB.relative_to(ROOT)}")
+    print(f"wrote {NATIVE.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

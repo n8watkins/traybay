@@ -1,5 +1,6 @@
-//! The words and numbers the window shows, ported from today's window
-//! (`app/ui/src/format.ts` and the pure helpers of `app/ui/src/model.ts`).
+//! The words and numbers the window shows, first ported from the Tauri
+//! app's window (its `format.ts` and the pure helpers of its `model.ts`,
+//! gone with it, D71).
 //! No decisions live here: which actions are possible, levels and texts come
 //! from the host; this only picks and words them for one place on screen.
 //!
@@ -737,8 +738,8 @@ pub fn next_index(key: ListKey, current: i64, count: i64) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    //! Ported case by case from `app/ui/tests/unit/model.test.ts`, on the
-    //! same snapshots (`native/fixtures`, kept equal to the interface's).
+    //! Ported case by case from the Tauri app's `model.test.ts` (gone with
+    //! it, D71), on the same snapshots (`native/fixtures`).
     use super::*;
     use crate::tests::fixture;
 

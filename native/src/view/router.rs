@@ -678,8 +678,8 @@ mod tests {
 
     /// The product's name has one source for the window, `view::PRODUCT`
     /// (Slint reads it as `Product.name`): no view, widget or kit module
-    /// writes it out, except words that name the old PowerShell tray or the
-    /// installed Tauri app, which are not this product.
+    /// writes it out, except words that name the old PowerShell tray or an
+    /// installed Traybay other than this one, which are not this product.
     #[test]
     fn the_product_name_is_one_constant() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));

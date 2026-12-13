@@ -73,8 +73,8 @@ fn warning(at: &str, level: &str, message: &str, count: u32) -> WarningView {
     }
 }
 
-/// The two warnings of today's preview (`app/ui/preview/preview.ts`), so a
-/// side-by-side picture compares like with like.
+/// The two warnings the Tauri app's preview showed (gone with it, D71), so
+/// the pictures stay comparable with the earlier ones.
 #[cfg(debug_assertions)]
 fn stage_preview(stage: &mut super::router::Stage) {
     *stage.warnings = vec![

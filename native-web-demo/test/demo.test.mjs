@@ -332,6 +332,43 @@ describe("the demo in a browser", () => {
     await picture("tip-install");
   });
 
+  test("Compact and Normal glide the window to its new height", async () => {
+    await scene("settings");
+    await until({ view: "settings" }, "settings");
+    await wheel(300);
+    /** The canvas's heights every frame for `ms`, from a click at (x, y):
+     * the page starts counting before the click is sent. */
+    const heights = async (x, y, ms) => {
+      const box = await canvas().boundingBox();
+      const seen = page.evaluate(
+        (ms) =>
+          new Promise((done) => {
+            const seen = [];
+            const end = performance.now() + ms;
+            const frame = () => {
+              seen.push(document.getElementById("canvas").clientHeight);
+              if (performance.now() < end) requestAnimationFrame(frame);
+              else done(seen);
+            };
+            requestAnimationFrame(frame);
+          }),
+        ms,
+      );
+      await page.mouse.click(box.x + x, box.y + y);
+      return seen;
+    };
+    const between = (seen, a, b) => seen.filter((h) => h > Math.min(a, b) && h < Math.max(a, b));
+    // Compact: from 400 down to 340, through the heights between.
+    const down = await heights(130, 135, 600);
+    assert.ok(between(down, 400, 340).length >= 3, `no glide to Compact: ${down.join(" ")}`);
+    assert.equal(down.at(-1), 340, `Compact ends at 340: ${down.join(" ")}`);
+    await picture("glide-compact");
+    // Normal: back up to 400 the same way.
+    const up = await heights(55, 135, 600);
+    assert.ok(between(up, 340, 400).length >= 3, `no glide to Normal: ${up.join(" ")}`);
+    assert.equal(up.at(-1), 400, `Normal ends at 400: ${up.join(" ")}`);
+  });
+
   test("Copy status works in the browser", async () => {
     await scene("details");
     await until({ view: "details" }, "details");

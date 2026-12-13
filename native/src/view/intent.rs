@@ -7,8 +7,8 @@
 //! Views pass only ids and keys, never a path, a URL or a command line: an
 //! app's id, an action's id, an `open` key or a `menu` index, a setting's
 //! key, a host target's name. The shell turns them into a host command or a
-//! target the snapshot or Traybay's own folders name, with the Tauri app's
-//! validation (`crate::commands`), and refuses anything else (D18).
+//! target the snapshot or Traybay's own folders name, with the checks of
+//! `crate::commands`, and refuses anything else (D18).
 //!
 //! - [`send`] one [`Intent`]: a setting, a host command, Start at sign-in,
 //!   an app's action, opening a host target or an app's item, installing an
@@ -192,7 +192,7 @@ pub enum Range {
 }
 
 impl Range {
-    /// `day` or `week`, as `app/ui/src/api.ts` names them.
+    /// `day` or `week`, the names the host's history reads take.
     pub fn from_name(name: &str) -> Option<Range> {
         match name {
             "day" => Some(Range::Day),
