@@ -113,6 +113,10 @@ impl<'de> Deserialize<'de> for WindowHeight {
 pub struct Startup {
     /// Start Traybay at sign-in. Off until the user turns it on.
     pub launch_at_sign_in: bool,
+    /// Keys this version does not know, kept as they are (as in every
+    /// section), so a later version's choice survives a save here.
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
 }
 
 /// The memory pressure levels pushed to apps (D21): attention below
@@ -156,6 +160,8 @@ pub struct UpdateSettings {
     pub channel: Channel,
     /// Look for updates at start and every 24 h. Nothing installs without a click.
     pub check: bool,
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
 }
 
 impl Default for UpdateSettings {
@@ -163,6 +169,7 @@ impl Default for UpdateSettings {
         UpdateSettings {
             channel: Channel::Stable,
             check: true,
+            other: Map::new(),
         }
     }
 }
@@ -172,11 +179,16 @@ impl Default for UpdateSettings {
 pub struct HistorySettings {
     /// Days of per-minute history kept on disk.
     pub keep_days: u32,
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
 }
 
 impl Default for HistorySettings {
     fn default() -> Self {
-        HistorySettings { keep_days: 7 }
+        HistorySettings {
+            keep_days: 7,
+            other: Map::new(),
+        }
     }
 }
 
@@ -227,6 +239,8 @@ pub struct BudgetOverride {
     pub cpu_warn_percent: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sustain_seconds: Option<u32>,
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
 }
 
 /// The memory warnings the host takes, in MiB: from 16 MB to 1 TB. Anything
@@ -259,60 +273,154 @@ impl Settings {
     }
 }
 
-/// The settings as loaded, with the reason they could not be read.
+/// The settings as loaded, with the reason they could not be read (D66).
+///
+/// A file that cannot be read changes nothing: Traybay runs on the last good
+/// copy (`settings.last-good.json`, the file as it last read or was saved),
+/// and with no such copy it holds: no change to the sign-in entry and no app
+/// started on its own. Either way nothing is saved until the file reads.
 #[derive(Debug, Clone)]
 pub struct Loaded {
+    /// The settings in use: the file's, the last good copy's, or the defaults.
     pub settings: Settings,
-    /// The file did not parse: the defaults are in use and nothing is saved
-    /// until the file is fixed and reloaded.
+    /// Why the file could not be read (a parse error names its line), or
+    /// `None` when it was read or is missing.
     pub error: Option<String>,
+    /// With an error: the settings in use are the last good copy's. Without
+    /// one they are the defaults, and the host holds (`Loaded::holds`).
+    pub last_good: bool,
     pub path: PathBuf,
+    /// The file's text as last read or saved, to notice a hand edit.
+    seen: Option<String>,
 }
 
 impl Loaded {
-    /// Saves the settings, unless the file had a parse error.
-    pub fn save(&self) -> io::Result<()> {
+    /// The file cannot be read and there is no last good copy: the settings
+    /// in use are the defaults, which must not be acted on. The host leaves
+    /// the sign-in entry as it is and starts no app on its own.
+    pub fn holds(&self) -> bool {
+        self.error.is_some() && !self.last_good
+    }
+
+    /// What the user is told while the file cannot be read: the error, then
+    /// what Traybay does about it.
+    pub fn message(&self) -> Option<String> {
+        let error = self.error.as_ref()?;
+        let doing = if self.last_good {
+            "running on the last good copy of it"
+        } else {
+            "start at sign-in is left as it is and no app starts on its own"
+        };
+        Some(format!(
+            "{error}; {doing}, and nothing is saved until it is fixed and reloaded"
+        ))
+    }
+
+    /// Whether the file on disk is not what was last read or saved here: a
+    /// hand edit, which a save must not undo.
+    pub fn changed_on_disk(&self) -> bool {
+        let now = match std::fs::read_to_string(&self.path) {
+            Ok(text) => Some(text),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            // Unreadable now: let the save try and say why it failed.
+            Err(_) => return false,
+        };
+        now != self.seen
+    }
+
+    /// Saves the settings, unless the file could not be read; the last good
+    /// copy follows.
+    pub fn save(&mut self) -> io::Result<()> {
         if let Some(error) = &self.error {
             return Err(io::Error::other(format!(
                 "not saved: {} has an error ({error}); fix it and reload",
                 self.path.display()
             )));
         }
-        save(&self.path, &self.settings)
+        let text = render(&self.settings)?;
+        write_atomic(&self.path, text.as_bytes())?;
+        self.seen = Some(text);
+        self.keep_last_good()
+    }
+
+    /// Makes the last good copy the file as it now reads. Called by the host
+    /// after a load without an error; a load itself never writes.
+    pub fn keep_last_good(&self) -> io::Result<()> {
+        let Some(text) = self.seen.as_ref().filter(|_| self.error.is_none()) else {
+            return Ok(());
+        };
+        let copy = last_good_path(&self.path);
+        if std::fs::read_to_string(&copy).is_ok_and(|old| old == *text) {
+            return Ok(());
+        }
+        write_atomic(&copy, text.as_bytes())
     }
 }
 
-/// Reads the settings file; a missing file is the defaults.
-pub fn load(path: &Path) -> Loaded {
-    let (settings, error) = match std::fs::read_to_string(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => (Settings::default(), None),
-        Err(e) => (Settings::default(), Some(e.to_string())),
-        Ok(text) => match traybay_contract::parse_json(&text)
-            .map_err(|e| e.to_string())
-            .and_then(|v| serde_json::from_value::<Settings>(v).map_err(|e| e.to_string()))
-        {
-            Ok(settings) if settings.schema_version > SCHEMA_VERSION => (
-                Settings::default(),
-                Some(format!(
-                    "schemaVersion {} is newer than this Traybay reads ({SCHEMA_VERSION})",
-                    settings.schema_version
-                )),
-            ),
-            Ok(settings) => (settings, None),
-            Err(e) => (Settings::default(), Some(e)),
-        },
-    };
-    Loaded {
-        settings,
-        error,
-        path: path.to_path_buf(),
+/// The last good copy of a settings file: `settings.last-good.json` next to
+/// `settings.json`.
+pub fn last_good_path(path: &Path) -> PathBuf {
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("settings");
+    path.with_file_name(format!("{stem}.last-good.json"))
+}
+
+/// Reads settings text. The type is read straight from the text, so an error
+/// in a value names its line too, not only a syntax error.
+fn parse(text: &str) -> Result<Settings, String> {
+    let settings: Settings = serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(text))
+        .map_err(|e| e.to_string())?;
+    if settings.schema_version > SCHEMA_VERSION {
+        return Err(format!(
+            "schemaVersion {} is newer than this Traybay reads ({SCHEMA_VERSION})",
+            settings.schema_version
+        ));
     }
+    Ok(settings)
+}
+
+/// Reads the settings file; a missing file is the defaults. A file that
+/// cannot be read falls back to the last good copy. Nothing is written.
+pub fn load(path: &Path) -> Loaded {
+    let mut loaded = Loaded {
+        settings: Settings::default(),
+        error: None,
+        last_good: false,
+        path: path.to_path_buf(),
+        seen: None,
+    };
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return loaded,
+        Err(e) => loaded.error = Some(e.to_string()),
+        Ok(text) => {
+            match parse(&text) {
+                Ok(settings) => loaded.settings = settings,
+                Err(e) => loaded.error = Some(e),
+            }
+            loaded.seen = Some(text);
+        }
+    }
+    if loaded.error.is_some()
+        && let Some(settings) = std::fs::read_to_string(last_good_path(path))
+            .ok()
+            .and_then(|text| parse(&text).ok())
+    {
+        loaded.settings = settings;
+        loaded.last_good = true;
+    }
+    loaded
+}
+
+fn render(settings: &Settings) -> io::Result<String> {
+    let mut text = serde_json::to_string_pretty(settings).map_err(io::Error::other)?;
+    text.push('\n');
+    Ok(text)
 }
 
 pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
-    let mut text = serde_json::to_string_pretty(settings).map_err(io::Error::other)?;
-    text.push('\n');
-    write_atomic(path, text.as_bytes())
+    write_atomic(path, render(settings)?.as_bytes())
 }
 
 #[cfg(test)]
@@ -635,10 +743,144 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         std::fs::write(&path, "{ broken").unwrap();
-        let loaded = load(&path);
+        let mut loaded = load(&path);
         assert!(loaded.error.is_some());
+        assert!(loaded.holds(), "no last good copy");
         assert_eq!(loaded.settings, Settings::default());
         assert!(loaded.save().is_err());
+        loaded.keep_last_good().unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ broken");
+        assert!(!last_good_path(&path).exists());
+    }
+
+    /// Every way a file can fail to read names what is wrong, and a wrong
+    /// value names its line as a syntax error does.
+    #[test]
+    fn a_file_that_cannot_be_read_says_why_with_the_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        for (text, says) in [
+            (
+                "{\n  \"schemaVersion\": 1\n  \"compact\": true\n}",
+                "line 3",
+            ),
+            (
+                "{\n  \"schemaVersion\": 1,\n  \"history\": { \"keepDays\": -1 }\n}",
+                "line 3",
+            ),
+            ("{\n  \"notifications\": \"yes\"\n}", "line 2"),
+            ("{ \"schemaVersion\": 2 }", "schemaVersion 2 is newer"),
+        ] {
+            std::fs::write(&path, text).unwrap();
+            let loaded = load(&path);
+            let error = loaded.error.clone().unwrap_or_default();
+            assert!(error.contains(says), "{text}: {error}");
+            let message = loaded.message().unwrap();
+            assert!(message.starts_with(&error), "{message}");
+            assert!(message.contains("no app starts on its own"), "{message}");
+        }
+    }
+
+    /// The last good copy is the file as it last read or was saved; a file
+    /// that cannot be read runs on it, and a save stays refused.
+    #[test]
+    fn a_broken_file_runs_on_the_last_good_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let copy = last_good_path(&path);
+        assert_eq!(copy, dir.path().join("settings.last-good.json"));
+        let good = "{ \"schemaVersion\": 1, \"startup\": { \"launchAtSignIn\": true } }";
+        std::fs::write(&path, good).unwrap();
+        let mut loaded = load(&path);
+        assert_eq!(loaded.error, None);
+        assert!(!copy.exists(), "a load writes nothing");
+        loaded.keep_last_good().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&copy).unwrap(),
+            good,
+            "byte for byte"
+        );
+
+        // A save moves the copy along.
+        loaded.settings.notifications = false;
+        loaded.save().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&copy).unwrap(),
+            std::fs::read_to_string(&path).unwrap()
+        );
+
+        std::fs::write(&path, "{ \"schemaVersion\": 1, oops }").unwrap();
+        let mut broken = load(&path);
+        assert!(broken.error.is_some());
+        assert!(broken.last_good && !broken.holds());
+        assert!(broken.settings.startup.launch_at_sign_in);
+        assert!(!broken.settings.notifications);
+        assert!(broken.message().unwrap().contains("last good copy"));
+        assert!(broken.save().is_err());
+        broken.keep_last_good().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "{ \"schemaVersion\": 1, oops }"
+        );
+        assert!(
+            std::fs::read_to_string(&copy)
+                .unwrap()
+                .contains("\"notifications\": false"),
+            "the copy is not touched"
+        );
+
+        // A copy that does not read either: hold.
+        std::fs::write(&copy, "{ \"schemaVersion\": 9 }").unwrap();
+        assert!(load(&path).holds());
+    }
+
+    /// A hand edit is noticed: the file differs from what was read or saved.
+    #[test]
+    fn a_hand_edit_is_noticed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut loaded = load(&path);
+        assert!(!loaded.changed_on_disk(), "missing, still missing");
+        loaded.save().unwrap();
+        assert!(!loaded.changed_on_disk(), "as saved");
+        std::fs::write(&path, "{ \"notifications\": false }").unwrap();
+        assert!(loaded.changed_on_disk());
+        let again = load(&path);
+        assert!(!again.changed_on_disk());
+        std::fs::remove_file(&path).unwrap();
+        assert!(again.changed_on_disk(), "deleted by hand");
+    }
+
+    /// Keys this version does not know are kept in every section, so a
+    /// later version's choice survives a save here.
+    #[test]
+    fn unknown_keys_are_kept_in_every_section() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{ "schemaVersion": 1,
+                 "startup": { "launchAtSignIn": true, "delaySeconds": 30 },
+                 "updates": { "check": false, "autoInstall": true },
+                 "history": { "keepDays": 3, "folder": "D:\\history" },
+                 "apps": { "a": { "budget": { "warnMb": 900, "gpuWarnMb": 500 } } } }"#,
+        )
+        .unwrap();
+        let mut loaded = load(&path);
+        assert_eq!(loaded.error, None);
+        loaded.settings.notifications = false;
+        loaded.settings.app_mut("a").set_memory_warning(None);
+        loaded.save().unwrap();
+        let written: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(written["startup"]["delaySeconds"], 30);
+        assert_eq!(written["startup"]["launchAtSignIn"], true);
+        assert_eq!(written["updates"]["autoInstall"], true);
+        assert_eq!(written["updates"]["check"], false);
+        assert_eq!(written["history"]["folder"], "D:\\history");
+        assert_eq!(written["history"]["keepDays"], 3);
+        assert_eq!(written["apps"]["a"]["budget"]["gpuWarnMb"], 500);
+        assert!(written["apps"]["a"]["budget"].get("warnMb").is_none());
+        assert_eq!(load(&path).settings, loaded.settings);
     }
 }
