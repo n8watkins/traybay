@@ -184,7 +184,7 @@ export component Switch {
                     : root.checked ? Theme.on-accent
                     : Theme.contrast ? Theme.button-text
                     : Theme.muted;
-                animate x { duration: 120ms; }
+                animate x { duration: Theme.reduce-motion ? 0ms : 120ms; }
             }
         }
     }

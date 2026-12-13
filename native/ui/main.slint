@@ -12,7 +12,11 @@
 //
 // Debug and test builds compile `debug.slint` instead, which adds the widget
 // gallery (build.rs): release builds do not carry it.
-export { AppMark, Theme, Product, Level, Tone, SystemColors, RowAction, RowData, RowFocus, FocusProbe, TitleProbe, GlyphName, BarAction, BarLink, BannerKind, OpenItem, KeyValue, WarningItem, TableColumn, TableRow } from "widgets.slint";
+//
+// `Tip`, the tooltip on screen, is here for the tests and for the web demo
+// (`native-web-demo/`), which shows in a tip what only the app on Windows
+// can do.
+export { AppMark, Theme, Product, Level, Tone, SystemColors, RowAction, RowData, RowFocus, FocusProbe, TitleProbe, GlyphName, BarAction, BarLink, BannerKind, OpenItem, KeyValue, WarningItem, TableColumn, TableRow, Tip } from "widgets.slint";
 export { Nav, View } from "nav.slint";
 export { FlyoutWindow } from "shell.slint";
 export * from "views/hub-model.slint";
