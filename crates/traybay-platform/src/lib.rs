@@ -1,6 +1,8 @@
 //! Traybay's OS layer: everything that differs between Windows, macOS and
 //! Linux sits behind the plain functions and types here, so `traybay-core`
-//! stays free of OS calls and is tested with data.
+//! stays free of OS calls and is tested with data. On a target that is
+//! neither Windows nor Unix (the web demo's wasm32) it builds too, and
+//! starting or stopping a process says it is not supported (D60).
 //!
 //! - [`process`]: one snapshot of every process per pass (pid, parent,
 //!   creation time, CPU time, memory), the executable path and command line.

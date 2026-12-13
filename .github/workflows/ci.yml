@@ -81,6 +81,14 @@ jobs:
       # The test-only e2e feature (--install-update) has code `npm run lint` never compiles.
       - name: Clippy with the e2e feature
         run: cargo clippy -p n8tray --features e2e --all-targets --locked -- -D warnings
+      # traybay-core without its host runtime (`default-features = false`) is
+      # what the web demo (native-web-demo/) links: it must keep compiling,
+      # here and for the browser, with traybay-platform's third arm.
+      - name: traybay-core without the host, and for the browser
+        run: |
+          cargo clippy -p traybay-core --no-default-features --all-targets --locked -- -D warnings
+          rustup target add wasm32-unknown-unknown
+          cargo clippy -p traybay-core -p traybay-platform --no-default-features --target wasm32-unknown-unknown --locked -- -D warnings
 
   # Clippy on Windows too: the Job Object, process and GPU code compiles
   # only there.

@@ -804,7 +804,7 @@ fn n8_sum(s: &HostSnapshot) -> f64 {
         .filter(|a| a.hosted && a.level != LevelName::Hidden)
         .filter_map(|a| a.memory_mb)
         .sum();
-    traybay_core::supervisor::round1(
+    traybay_core::util::round1(
         s.tray.private_mb.unwrap_or(s.tray.rss_mb)
             + s.tray.window_private_mb.unwrap_or(s.tray.window_mb)
             + apps,

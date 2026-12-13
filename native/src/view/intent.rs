@@ -20,8 +20,8 @@
 //!   says whether it worked.
 #![forbid(unsafe_code)]
 
+use traybay_core::command::Command;
 use traybay_core::folders::Folders;
-use traybay_core::host::Command;
 use traybay_core::model::{HistoryView, HostSnapshot, WarningView};
 
 use super::router::Models;

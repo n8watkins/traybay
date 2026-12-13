@@ -11,27 +11,45 @@
 //!
 //! Until R3 it also moves the files of an install from before the rename to
 //! Traybay's folders once, then removes the old data folder ([`migrate`]).
+//!
+//! The host runtime is the default feature `host`. Without it the crate is
+//! what a window reads and sends, with no OS calls and no network: the
+//! snapshot ([`model`]), the user's [`settings`], the [`command::Command`]s,
+//! [`alerts`], [`history`], [`pins`], [`update`] offers and the [`folders`]'
+//! layout. That half builds for wasm32, for the web demo.
 
 pub mod alerts;
-pub mod demand;
-pub mod discovery;
+pub mod command;
 pub mod folders;
 pub mod history;
-pub mod host;
-pub mod lease;
-pub mod logging;
-pub mod migrate;
 pub mod model;
 pub mod pins;
 pub mod placement;
 pub mod pressure;
-pub mod resolve;
 pub mod settings;
-pub mod status_io;
-pub mod supervisor;
 pub mod tooltip;
 pub mod update;
 pub mod util;
+
+#[cfg(feature = "host")]
+pub mod demand;
+#[cfg(feature = "host")]
+pub mod discovery;
+#[cfg(feature = "host")]
+pub mod host;
+#[cfg(feature = "host")]
+pub mod lease;
+#[cfg(feature = "host")]
+pub mod logging;
+#[cfg(feature = "host")]
+pub mod migrate;
+#[cfg(feature = "host")]
+pub mod resolve;
+#[cfg(feature = "host")]
+pub mod status_io;
+#[cfg(feature = "host")]
+pub mod supervisor;
+#[cfg(feature = "host")]
 pub mod verify;
 
 /// The product's name as the host words it in its tooltip, notices, refusals

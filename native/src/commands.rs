@@ -7,8 +7,8 @@
 
 use std::path::PathBuf;
 
+use traybay_core::command::Command;
 use traybay_core::folders::Folders;
-use traybay_core::host::Command;
 use traybay_core::model::HostSnapshot;
 use traybay_core::settings::{Channel, WindowHeight};
 

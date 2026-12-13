@@ -30,7 +30,9 @@ pub struct Folders {
     /// The data folder from before the rename, which the first start moves
     /// from and then removes (`crate::migrate`, removed in R3): the user's
     /// own with the real folders, `TRAYBAY_OLD_HOME` in tests, none
-    /// otherwise.
+    /// otherwise. Only with the host (feature `host`), which owns the move:
+    /// a window without a host (the web demo) has no old folder.
+    #[cfg(feature = "host")]
     pub old: Option<crate::migrate::OldFolders>,
 }
 
@@ -47,6 +49,7 @@ impl Folders {
             settings_file: base.join("settings.json"),
             status_file: base.join("status.json"),
             isolated: true,
+            #[cfg(feature = "host")]
             old: None,
         }
     }
@@ -70,7 +73,10 @@ impl Folders {
             folders.modules = modules;
             folders.isolated = true;
         }
-        folders.old = crate::migrate::OldFolders::from_env(folders.isolated);
+        #[cfg(feature = "host")]
+        {
+            folders.old = crate::migrate::OldFolders::from_env(folders.isolated);
+        }
         Some(folders)
     }
 
@@ -92,6 +98,7 @@ impl Folders {
                 settings_file: base.join("settings.json"),
                 status_file: base.join("status.json"),
                 isolated: false,
+                #[cfg(feature = "host")]
                 old: None,
             })
         } else {
@@ -115,6 +122,7 @@ impl Folders {
                 settings_file: config.join("settings.json"),
                 status_file: state.join("status.json"),
                 isolated: false,
+                #[cfg(feature = "host")]
                 old: None,
             })
         }
