@@ -233,16 +233,6 @@ function Scroll-To($win, [string]$pattern) {
   }
   throw "nothing named /$pattern/ after scrolling"
 }
-# Scrolls the view back up until a button named /pattern/ is in its tree.
-function Scroll-Up-To-Button($win, [string]$pattern) {
-  for ($i = 0; $i -lt 12; $i++) {
-    $b = Find-Button $win $pattern
-    if ($b) { return $b }
-    [W]::Wheel((Window-Handle), 190, 200, -3)
-    Start-Sleep -Milliseconds 300
-  }
-  throw "no button named /$pattern/ after scrolling up"
-}
 function Press($e) {
   $p = $null; $label = try { $e.Current.Name } catch { "?" }
   if ($e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) {
@@ -255,10 +245,11 @@ function Press($e) {
   if ($e.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $p.Toggle(); return }
   # A row, a tile or the status pill: a button that opens a card in place
   # says whether it is open, and UI Automation then offers it as something
-  # to expand or collapse, not to invoke. Slint has one action for the two
-  # (`accessible-action-expand`, the button's own press), reached by Expand
-  # whether the card is open or not; Collapse does nothing in Slint 1.19.
+  # to expand or collapse, not to invoke. Only opening works this way:
+  # Slint 1.19 has an expand action and no collapse action, and UI
+  # Automation refuses Expand on what is open.
   if ($e.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) {
+    if ($p.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Expanded) { throw "'$label' is open: UI Automation cannot close it (close its card another way)" }
     try { $p.Expand() } catch { Log "note: pressing '$label' reported: $($_.Exception.Message)" }
     return
   }
@@ -474,7 +465,13 @@ try {
     $report.startStop = "fakeone started and stopped from its row, status.json agreed"
   }
 
-  Step "an app's card opens under its row, unfolds and closes" {
+  # UI Automation can open a card (Expand) but not close one: Slint 1.19 has
+  # no collapse action, and Expand on an open card is refused. So these two
+  # steps close each card the other ways the window has: another card takes
+  # its place, and History in the bottom bar closes the history. A press on
+  # the open row or tile, and Escape, are tested in `native/src/view` and
+  # by real clicks in the web demo's test.
+  Step "an app's card opens under its row and unfolds" {
     $win = Win-El (Window-Handle)
     Press (Wait-Button $win "^Test app one, ")
     Expect-Card $win "panel" "panel"
@@ -483,9 +480,26 @@ try {
     Scroll-To $win "^In Traybay$" | Out-Null
     Check-Height "the card unfolded"
     Shot (Window-Handle) "panel-more"
-    # The row closes its card again.
-    Press (Scroll-Up-To-Button $win "^Test app one, ")
-    Expect-No-Card $win "panel"
+  }
+
+  Step "the tiles open Status details and Resource history in place" {
+    $win = Win-El (Window-Handle)
+    # Traybay's own tile ("Traybay itself, 13 MB ...") opens the status
+    # details in the place of the app's card: one card at a time.
+    Press (Wait-Button $win "^Traybay itself, ")
+    Expect-Card $win "details" "details"
+    if (Card-Group $win "panel") { throw "the app's card still shows under the status details" }
+    # The all-apps tile ("1 of 2 running ...") opens the history, in the
+    # place of the card that showed.
+    Press (Wait-Button $win "^\d+ of \d+ running")
+    Expect-Card $win "history" "history"
+    if (Card-Group $win "details") { throw "the status details still show under the resource history" }
+    Press (Wait-Button $win "^7 days$")
+    Wait-Until "the 7 days range to be on" { (Toggle-State $win "7 days") -eq [Windows.Automation.ToggleState]::On } 10 | Out-Null
+    Shot (Window-Handle) "history-week"
+    # History in the bottom bar closes the card that its tile opened.
+    Press (Wait-Button $win "^History$")
+    Expect-No-Card $win "history"
   }
 
   Step "Settings opens, a setting toggles and it goes back" {
@@ -513,24 +527,6 @@ try {
     Press (Wait-Button $win "^Back$")
     Expect-View $win "settings" "settings-again"
     Back-To-Hub $win
-  }
-
-  Step "the tiles open Status details and Resource history in place" {
-    $win = Win-El (Window-Handle)
-    # Traybay's own tile ("Traybay itself, 13 MB ...") opens the status details.
-    Press (Wait-Button $win "^Traybay itself, ")
-    Expect-Card $win "details" "details"
-    # The all-apps tile ("1 of 2 running ...") opens the history, in the
-    # place of the card that showed: one card at a time.
-    Press (Wait-Button $win "^\d+ of \d+ running")
-    Expect-Card $win "history" "history"
-    if (Card-Group $win "details") { throw "the status details still show under the resource history" }
-    Press (Wait-Button $win "^7 days$")
-    Wait-Until "the 7 days range to be on" { (Toggle-State $win "7 days") -eq [Windows.Automation.ToggleState]::On } 10 | Out-Null
-    Shot (Window-Handle) "history-week"
-    # History in the bottom bar closes the card that its tile opened.
-    Press (Wait-Button $win "^History$")
-    Expect-No-Card $win "history"
   }
 
   Step "All apps opens from the more line, pins an app and goes back" {
