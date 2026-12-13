@@ -5,11 +5,16 @@
 // The kit's export chain: keep this line as it is.
 export * from "history-model.slint";
 
+import { KeyValue } from "../widgets.slint";
+
 export global AboutModel {
     // "Traybay 0.2.0", today's version line.
     in-out property <string> version-line;
     // The release page's link while an update names one, "" otherwise.
     in-out property <string> release-text;
+    // What Traybay itself costs right now and the pressure it last sent to
+    // the apps (`about::facts`).
+    in-out property <[KeyValue]> facts;
 
     callback open-release();
 }

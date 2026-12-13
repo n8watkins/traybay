@@ -7,6 +7,10 @@
 
 use super::intent::{self, HostTarget, Intent};
 use super::router::{Ctx, Models};
+use crate::ui::KeyValue;
+use slint::{ModelRc, VecModel};
+use std::rc::Rc;
+use traybay_core::model::HostSnapshot;
 
 /// The view's golden images (`router::Shot`).
 #[cfg(debug_assertions)]
@@ -35,6 +39,22 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     let m = ui.about();
     m.set_version_line(format!("{} {}", super::PRODUCT, ctx.snapshot.version).into());
     m.set_release_text(release_text(ctx.snapshot).into());
+    m.set_facts(ModelRc::from(Rc::new(VecModel::from(facts(ctx.snapshot)))));
+}
+
+/// What Traybay itself costs right now (this app, and its window while it
+/// has one) and the pressure it last sent to the apps: the rows of
+/// `details::overall` that have no place on the hub.
+pub fn facts(s: &HostSnapshot) -> Vec<KeyValue> {
+    super::details::overall(s)
+        .into_iter()
+        .filter(|kv| {
+            matches!(
+                kv.key.as_str(),
+                "This app" | "This window" | "Pressure sent"
+            )
+        })
+        .collect()
 }
 
 pub fn wire(ui: &dyn Models) {
@@ -84,7 +104,8 @@ mod tests {
     #[test]
     fn the_title_says_the_product_and_every_control_takes_the_focus() {
         let stops = tab_through(crate::ui::View::About, shot("release"));
-        assert!(stops.in_bars >= 2, "{stops:?}");
+        // Close and Done, and the release link.
+        assert_eq!(stops.in_bars, 2, "{stops:?}");
         assert!(stops.in_list >= 1, "{stops:?}");
     }
 }

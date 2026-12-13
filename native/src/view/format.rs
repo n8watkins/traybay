@@ -145,6 +145,34 @@ pub fn title_summary_label(s: &HostSnapshot) -> String {
     format!("{} · {}", s.pinned_text, s.memory.text)
 }
 
+/// `text` with every number kept on one line with its unit ("10 s",
+/// "1 GB", "240 MB", "7 min"): the space between them becomes a no-break
+/// space, so a line that wraps never leaves a lone "s" or "GB" behind.
+pub fn keep_units(text: &str) -> String {
+    const UNITS: [&str; 12] = [
+        "ms", "s", "min", "h", "KB", "MB", "GB", "TB", "px", "days", "day", "hours",
+    ];
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(' ') {
+        let (before, after) = (&rest[..at], &rest[at + 1..]);
+        let number = before
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_ascii_digit());
+        let unit = UNITS.iter().any(|u| {
+            after
+                .strip_prefix(u)
+                .is_some_and(|tail| tail.chars().next().is_none_or(|c| !c.is_alphanumeric()))
+        });
+        out.push_str(before);
+        out.push(if number && unit { '\u{a0}' } else { ' ' });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The level pill's words.
 pub fn level_words(level: LevelName) -> &'static str {
     match level {

@@ -3,7 +3,8 @@
 // 7 days, or one app's (from the app's card). Lane: history; owns this
 // file, `history-model.slint` and `src/view/history.rs`.
 import {
-    Theme, Section, SectionHeading, SayLine, SmallButton, SegmentTrack, QuietLink, Chart, ChartLegend, Label
+    Theme, Section, SectionHeading, SayLine, SmallButton, SegmentTrack, QuietLink, Chart, ChartLegend, Label,
+    TitleBar, ScrollArea, DoneBar
 } from "../widgets.slint";
 import { Nav, View } from "../nav.slint";
 import { HistoryModel, HistoryState } from "history-model.slint";
@@ -20,7 +21,7 @@ export component HistoryCard inherits VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
             Label {
-                text: "Resource history";
+                text: HistoryModel.app-id != "" ? "One app" : "Every app";
                 font-size: Theme.text-small;
                 font-weight: Theme.weight-bold;
                 accessible-role: AccessibleRole.text;
@@ -111,6 +112,41 @@ export component HistoryCard inherits VerticalLayout {
             clicked => {
                 Nav.go(View.history, "");
             }
+        }
+    }
+}
+
+// The Resource history as a page: every app's, or one app's, over 24 hours
+// or 7 days.
+export component HistoryView inherits VerticalLayout {
+    TitleBar {
+        title: "Resource history";
+        back: true;
+        close-clicked => {
+            Nav.close();
+        }
+    }
+    ScrollArea {
+        VerticalLayout {
+            padding-left: Theme.gutter;
+            padding-right: Theme.gutter;
+            padding-bottom: Theme.section-gap;
+            Rectangle {
+                background: Theme.card;
+                border-radius: Theme.radius-card;
+                border-width: Theme.contrast ? 1px : 0px;
+                border-color: Theme.card-line;
+                min-height: c.min-height;
+                preferred-height: c.preferred-height;
+                c := HistoryCard {
+                    width: parent.width;
+                }
+            }
+        }
+    }
+    DoneBar {
+        clicked => {
+            Nav.back();
         }
     }
 }

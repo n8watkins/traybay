@@ -19,62 +19,49 @@ use crate::ui::{GlyphName, KeyValue, Level, OpenItem, TableRow, WarningItem};
 /// The view's golden images (`router::Shot`): add a state here.
 #[cfg(debug_assertions)]
 pub const SHOTS: &[super::router::Shot] = &[
-    // The short window cuts the view and scrolls.
+    // The status layer over the hub: what is wrong, and the recent warnings.
     super::router::Shot {
         stage: Some(stage_preview),
         ..super::router::Shot::of("busy", "busy")
     },
-    // The rest show the whole view (a height no setting has, for the picture
-    // only), with the two warnings today's preview shows.
     super::router::Shot {
-        height: WHOLE,
+        height: 600,
         stage: Some(stage_preview),
-        ..super::router::Shot::of("busy-whole", "busy")
+        ..super::router::Shot::of("busy-tall", "busy")
     },
     super::router::Shot {
         compact: true,
-        height: WHOLE,
         stage: Some(stage_preview),
         ..super::router::Shot::of("compact", "busy")
     },
     // A problem line, and the manifest that could not be read.
     super::router::Shot {
-        height: WHOLE,
         stage: Some(stage_preview),
         ..super::router::Shot::of("trouble", "trouble")
     },
     // An error, a repeat and a long message among the warnings.
     super::router::Shot {
-        height: WHOLE,
         stage: Some(stage_warnings),
         ..super::router::Shot::of("warnings", "trouble")
     },
     super::router::Shot {
-        height: WHOLE,
         stage: Some(stage_preview),
         ..super::router::Shot::of("update-failed", "updateFailed")
     },
     super::router::Shot {
-        height: WHOLE,
         stage: Some(stage_preview),
         ..super::router::Shot::of("healthy", "healthy")
     },
     // No warnings: "None since ... started."
     super::router::Shot {
-        height: WHOLE,
         ..super::router::Shot::of("quiet", "healthy")
     },
     // No apps at all: no Apps section.
     super::router::Shot {
-        height: WHOLE,
         stage: Some(stage_preview),
         ..super::router::Shot::of("empty", "empty")
     },
 ];
-
-/// More than the tallest shot needs, so the window fits its content.
-#[cfg(debug_assertions)]
-const WHOLE: u32 = 1400;
 
 #[cfg(debug_assertions)]
 fn warning(at: &str, level: &str, message: &str, count: u32) -> WarningView {
@@ -217,19 +204,36 @@ pub fn problems(list: &[ProblemView]) -> Vec<WarningItem> {
 }
 
 /// "Recent warnings": the time, the message and how often it came.
-pub fn warnings(list: &[WarningView]) -> Vec<WarningItem> {
+pub fn warnings(list: &[WarningView], apps: &[AppView]) -> Vec<WarningItem> {
     list.iter()
-        .map(|w| WarningItem {
-            time: w.at.as_str().into(),
-            text: if w.count > 1 {
-                format!("{} ({} times)", w.message, w.count)
-            } else {
-                w.message.clone()
+        .map(|w| {
+            let message = named(&w.message, apps);
+            WarningItem {
+                time: w.at.as_str().into(),
+                text: format::keep_units(&if w.count > 1 {
+                    format!("{message} ({} times)", w.count)
+                } else {
+                    message
+                })
+                .into(),
+                error: w.level == "error",
             }
-            .into(),
-            error: w.level == "error",
         })
         .collect()
+}
+
+/// A warning's message with the app it starts with said by its name: the
+/// host writes "leadscraper: Over its 1 GB warning" (the app's id), and
+/// the window says "Lead Scraper" everywhere else. The id stays when no
+/// app of the snapshot has it (its manifest is gone or unknown).
+pub fn named(message: &str, apps: &[AppView]) -> String {
+    let Some((id, rest)) = message.split_once(": ") else {
+        return message.into();
+    };
+    match apps.iter().find(|a| a.id.eq_ignore_ascii_case(id)) {
+        Some(app) => format!("{}: {rest}", app.name),
+        None => message.into(),
+    }
 }
 
 fn opens() -> Vec<OpenItem> {
@@ -293,7 +297,7 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     if let Some(new) = put(m.get_problems(), problems(&s.problems)) {
         m.set_problems(new);
     }
-    if let Some(new) = put(m.get_warnings(), warnings(ctx.warnings)) {
+    if let Some(new) = put(m.get_warnings(), warnings(ctx.warnings, &s.apps)) {
         m.set_warnings(new);
     }
     if let Some(new) = put(m.get_opens(), opens()) {
@@ -414,20 +418,39 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert!(list[0].error && list[0].time.is_empty());
         assert!(list[0].text.starts_with("broken"), "{}", list[0].text);
-        let list = warnings(&[
-            WarningView {
-                at: "09:01".into(),
-                level: "error".into(),
-                message: "Oops".into(),
-                count: 1,
-            },
-            WarningView {
-                at: "09:00".into(),
-                level: "warn".into(),
-                message: "Slow".into(),
-                count: 3,
-            },
-        ]);
+        let list = warnings(
+            &[
+                WarningView {
+                    at: "09:01".into(),
+                    level: "error".into(),
+                    message: "Oops".into(),
+                    count: 1,
+                },
+                WarningView {
+                    at: "09:00".into(),
+                    level: "warn".into(),
+                    message: "Slow".into(),
+                    count: 3,
+                },
+            ],
+            &[],
+        );
+        // An app's id at the start becomes its name; an id no app has stays.
+        let apps = fixture("busy").apps;
+        let app = &apps[0];
+        assert_eq!(
+            named(&format!("{}: late by 10 s", app.id), &apps),
+            format!("{}: late by 10 s", app.name)
+        );
+        assert_eq!(named("gone: late", &apps), "gone: late");
+        assert_eq!(
+            format::keep_units("late by 10 s, at 1 GB"),
+            "late by 10\u{a0}s, at 1\u{a0}GB"
+        );
+        assert_eq!(
+            format::keep_units("10 seconds, 3 times"),
+            "10 seconds, 3 times"
+        );
         assert_eq!(list[0].text.as_str(), "Oops");
         assert!(list[0].error);
         assert_eq!(list[1].text.as_str(), "Slow (3 times)");
@@ -468,86 +491,14 @@ mod tests {
         w.ui.hide().unwrap();
     }
 
-    /// A refresh keeps the keyboard focus where it is: on Copy status while
-    /// the figures and the warnings change, and on the files' links while
-    /// the warnings come and go above them.
+    /// The status layer adds Copy status and its Close to the hub's stops,
+    /// and moves nothing.
     #[test]
-    fn a_refresh_keeps_the_focus() {
-        use super::super::gallery::{Font, Look, ViewWindow, view_window};
-        use slint::SharedString;
-        use slint::platform::{Key, WindowEvent};
-        let shot = SHOTS.iter().find(|s| s.state == "busy-whole").unwrap();
-        let mut w = view_window(crate::ui::View::Details, shot, Look::Light, Font::Test).unwrap();
-        w.draw().unwrap();
-        crate::view::session::arrived(&w.ui);
-        // Whether the focused control is in a bar, and where it is.
-        let focus = |w: &ViewWindow| {
-            let probe = w.ui.focus_probe();
-            (
-                probe.get_focused_in_bar(),
-                probe.get_focused_x(),
-                probe.get_focused_top(),
-            )
-        };
-        let tab = |w: &ViewWindow| {
-            let text: SharedString = Key::Tab.into();
-            w.window
-                .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-            w.window.dispatch_event(WindowEvent::KeyReleased { text });
-            w.draw().unwrap();
-        };
-        let refresh = |w: &mut ViewWindow, change: &dyn Fn(&mut HostSnapshot)| {
-            change(&mut w.snapshot);
-            let snapshot = w.snapshot.clone();
-            w.router.fill(&w.ui, &snapshot);
-            w.draw().unwrap();
-        };
-        // Back and Close in the title bar, then Copy status in the list.
-        for _ in 0..10 {
-            tab(&w);
-            if !focus(&w).0 {
-                break;
-            }
-        }
-        let (in_bar, _, copy_top) = focus(&w);
-        assert!(!in_bar, "Tab reached Copy status");
-        refresh(&mut w, &|s| {
-            s.memory.n8_mb += 300.0;
-            s.tray.rss_mb += 5.0;
-            s.apps[0].cpu_percent = Some(41.0);
-            s.apps[0].state = "busy".into();
-        });
-        w.router.warnings = Some(vec![warning("18:30", "error", "A new one", 1)]);
-        refresh(&mut w, &|_| {});
-        tab(&w);
-        let log = focus(&w);
-        assert!(
-            !log.0 && log.2 > copy_top,
-            "Tab after a refresh goes on from Copy status to Open tray log, not from the top: {log:?}"
-        );
-        // The warnings go: "None since ..." takes their place above.
-        w.router.warnings = Some(Vec::new());
-        refresh(&mut w, &|s| s.memory.n8_mb -= 300.0);
-        tab(&w);
-        let folder = focus(&w);
-        assert!(
-            !folder.0 && folder.1 > log.1,
-            "Tab after a refresh goes on from Open tray log to Open tray folder: {folder:?}"
-        );
-        w.ui.hide().unwrap();
-    }
-
-    /// The bars never move the list; the list's controls (Copy status and
-    /// the two links) scroll into view.
-    #[test]
-    fn tab_through_the_details() {
-        let shot = Shot {
-            height: 400,
-            ..Shot::of("tab", "trouble")
-        };
-        let stops = tab_through(crate::ui::View::Details, &shot);
-        assert!(stops.bottom > 0.0, "the list scrolled: {stops:?}");
-        assert!(stops.in_bars >= 2, "{stops:?}");
-        assert!(stops.in_list >= 3, "{stops:?}");
+    fn tab_reaches_the_layers_two_controls() {
+        let shot = SHOTS.iter().find(|s| s.state == "busy").unwrap();
+        let hub = tab_through(crate::ui::View::Hub, &Shot::of("busy", "busy"));
+        let layer = tab_through(crate::ui::View::Details, shot);
+        assert_eq!(layer.in_bars, hub.in_bars + 2, "{layer:?} {hub:?}");
+        assert_eq!(layer.in_list, hub.in_list, "{layer:?} {hub:?}");
     }
 }

@@ -56,7 +56,7 @@ pub fn row_data(app: &AppView, icon: AppMark, confirms: &Confirms, now: Instant)
     let mut data = RowData {
         id: app.id.as_str().into(),
         name: app.name.as_str().into(),
-        line: line.as_str().into(),
+        line: format::keep_units(&line).into(),
         tone: tone(line_tone),
         memory: memory.as_str().into(),
         sub: sub.as_str().into(),

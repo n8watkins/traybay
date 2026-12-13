@@ -157,7 +157,7 @@ pub struct Stage<'a> {
 
 /// The views that are cards, opened in place on a page (`Router::page`).
 pub fn is_card(view: View) -> bool {
-    matches!(view, View::Panel | View::Details | View::History)
+    matches!(view, View::Panel | View::Details)
 }
 
 /// What Escape does.
@@ -326,7 +326,7 @@ impl Router {
                     View::Hub
                 }
             }
-            View::Details | View::History => View::Hub,
+            View::Details => View::Hub,
             page => page,
         }
     }
@@ -350,7 +350,8 @@ impl Router {
             View::Settings => "Settings".into(),
             View::About => format!("About {}", super::PRODUCT),
             // The hub (a card is never a page).
-            View::Hub | View::Panel | View::Details | View::History => super::PRODUCT.into(),
+            View::History => "Resource history".into(),
+            View::Hub | View::Panel | View::Details => super::PRODUCT.into(),
         }
     }
 
@@ -547,8 +548,6 @@ mod tests {
         assert!(r.go(View::Panel, "voicedock"));
         assert_eq!(r.page(&s), View::Hub, "under its row in the hub");
         assert!(r.go(View::Details, ""));
-        assert!(r.go(View::History, ""));
-        assert!(r.go(View::History, "voicedock"), "one app's history");
         assert!(r.go(View::Panel, "n8hotkeys"));
         assert_eq!((r.view(), r.app()), (View::Panel, Some("n8hotkeys")));
         assert_eq!(r.page(&s), View::Hub);
@@ -729,14 +728,12 @@ mod tests {
         let mut r = Router::default();
         assert_eq!(r.title(&s), "Traybay");
         // A card is in its page: the title stays the page's.
-        for (view, id) in [
-            (View::Panel, "voicedock"),
-            (View::Details, ""),
-            (View::History, ""),
-        ] {
+        for (view, id) in [(View::Panel, "voicedock"), (View::Details, "")] {
             r.go(view, id);
             assert_eq!(r.title(&s), "Traybay", "{view:?}");
         }
+        r.go(View::History, "");
+        assert_eq!(r.title(&s), "Resource history");
         r.go(View::Settings, "");
         assert_eq!(r.title(&s), "Settings");
         r.go(View::About, "");

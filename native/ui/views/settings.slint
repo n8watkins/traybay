@@ -3,7 +3,7 @@
 // height (D35), which apps it shows, and the files. Lane: settings and
 // about; owns this file, `settings-model.slint` and `src/view/settings.rs`.
 import {
-    Theme, TitleBar, ScrollArea, Section, SectionHeading, ToggleRow, ActionsRow,
+    Theme, TitleBar, DoneBar, ScrollArea, Section, SectionHeading, ToggleRow, ActionsRow,
     SmallButton, Banner, BannerKind, GlyphName, OpenLinks, SayLine, Label, WrapLabel, Product,
     Pressable
 } from "../widgets.slint";
@@ -97,7 +97,9 @@ export component SettingsView inherits VerticalLayout {
     TitleBar {
         title: "Settings";
         back: true;
-        back-clicked => {
+        show-settings: true;
+        settings-active: true;
+        settings-clicked => {
             Nav.back();
         }
         close-clicked => {
@@ -387,6 +389,11 @@ export component SettingsView inherits VerticalLayout {
                     }
                 }
             }
+        }
+    }
+    DoneBar {
+        clicked => {
+            Nav.back();
         }
     }
 }

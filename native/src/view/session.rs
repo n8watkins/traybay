@@ -263,17 +263,9 @@ pub fn back(host: &mut dyn Host) {
     navigated(host);
 }
 
-/// Escape: the problems layer closes if it is open (the shells take the key
-/// before the window's own items see it); else back, or in the hub hide
-/// the window.
+/// Escape: back (a card or the status layer closes, a page is left), or in
+/// the hub hide the window.
 pub fn escape(host: &mut dyn Host) {
-    if let Some(ui) = host.session().ui.as_ref() {
-        let hub = ui.global::<crate::ui::HubModel>();
-        if hub.get_layer_open() && !hub.get_alert().is_empty() {
-            hub.set_layer_open(false);
-            return;
-        }
-    }
     match host.session().router.escape() {
         Escape::Hide => host.hide(),
         Escape::Back => navigated(host),

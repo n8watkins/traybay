@@ -19,7 +19,7 @@ use super::intent::{self, HostTarget, Intent};
 use super::list;
 use super::router::{Ctx, Models};
 use super::rows;
-use crate::ui::{BarLink, GlyphName, HubProblem, RowData};
+use crate::ui::{BarLink, GlyphName, HubIssue, HubProblem, RowData};
 
 /// The view's golden images (`router::Shot`): add a state here.
 #[cfg(debug_assertions)]
@@ -48,25 +48,10 @@ pub const SHOTS: &[super::router::Shot] = &[
         stage: Some(stage_long_failure),
         ..shot("long-failure", "trouble")
     },
-    // The pill was pressed while something is wrong: the layer says what,
-    // over the dimmed list.
-    super::router::Shot {
-        stage: Some(stage_layer),
-        ..shot("layer", "busy")
-    },
-    super::router::Shot {
-        stage: Some(stage_layer),
-        ..shot("layer-problem", "trouble")
-    },
     // What is wrong is said by no row: the line under the title bar.
     super::router::Shot {
         stage: Some(stage_alert_line),
         ..shot("alert-line", "healthy")
-    },
-    super::router::Shot {
-        compact: true,
-        stage: Some(stage_layer),
-        ..shot("compact-layer", "busy")
     },
     super::router::Shot {
         compact: true,
@@ -122,12 +107,6 @@ fn stage_long_failure(stage: &mut super::router::Stage) {
     );
 }
 
-/// The pill was pressed: the layer with what is wrong shows.
-#[cfg(debug_assertions)]
-fn stage_layer(stage: &mut super::router::Stage) {
-    *stage.after = Some(|ui| ui.hub().set_layer_open(true));
-}
-
 /// Something is wrong that no app's row says (the settings file).
 #[cfg(debug_assertions)]
 fn stage_alert_line(stage: &mut super::router::Stage) {
@@ -145,6 +124,11 @@ const EMPTY: &str = "No apps yet. An app appears here once it installs its manif
 pub struct OwnTile {
     pub value: String,
     pub label: String,
+    /// The line under the name: "This app", and its window's memory while
+    /// it has one ("This app · its window 88 MB").
+    pub line: String,
+    /// Its processor use ("0.1% CPU"), "" when it is not known.
+    pub sub: String,
     pub spark: format::Drawing,
 }
 
@@ -162,10 +146,76 @@ pub fn own_tile(t: &TrayUsage, name: &str) -> OwnTile {
         Some(h) if format::has_history(Some(&h.memory_mb)) => format::spark(&h.memory_mb),
         _ => format::Drawing::default(),
     };
+    let sub = t
+        .cpu_percent
+        .map(|c| format!("{} CPU", format::percent(Some(c))))
+        .unwrap_or_default();
     OwnTile {
-        label: format!("{name} itself, {value}{window}"),
+        label: format!(
+            "{name} itself, {value}{}{window}",
+            if sub.is_empty() {
+                String::new()
+            } else {
+                format!(", {sub}")
+            }
+        ),
+        line: format!("This app{}", window.replacen(", ", " · ", 1)),
+        sub,
         value,
         spark,
+    }
+}
+
+/// What is wrong, one entry for each thing, for the status layer: every
+/// app at the attention or problem level with what its row says ("Lead
+/// Scraper: Over its 1 GB warning"), every manifest that could not be read,
+/// and the snapshot's reason when none of them carries it.
+pub fn issues(s: &HostSnapshot) -> Vec<HubIssue> {
+    let mut out: Vec<HubIssue> = s
+        .apps
+        .iter()
+        .filter(|a| matches!(a.level, LevelName::Attention | LevelName::Problem))
+        .map(|a| HubIssue {
+            text: format::keep_units(&format!("{}: {}", a.name, format::row_line(a).0)).into(),
+            problem: a.level == LevelName::Problem,
+        })
+        .collect();
+    out.extend(s.problems.iter().map(|p| {
+        HubIssue {
+            text: format::keep_units(&format!(
+                "{}: {}",
+                p.id.as_deref().unwrap_or(&p.file),
+                p.message
+            ))
+            .into(),
+            problem: true,
+        }
+    }));
+    if let Some(reason) = s.reason.as_deref().filter(|r| !r.is_empty()) {
+        let carried = s.apps.iter().any(|a| {
+            matches!(a.level, LevelName::Attention | LevelName::Problem) && reason.contains(&a.name)
+        }) || s.problems.iter().any(|p| reason.contains(&p.message));
+        if !carried {
+            out.insert(
+                0,
+                HubIssue {
+                    text: format::keep_units(reason).into(),
+                    problem: s.level == LevelName::Problem,
+                },
+            );
+        }
+    }
+    out
+}
+
+/// The pill's words: the level's, and how many things are wrong when there
+/// are several ("Needs attention · 2").
+pub fn pill_words(level: LevelName, issues: usize) -> String {
+    let words = format::level_words(level);
+    if issues > 1 {
+        format!("{words} · {issues}")
+    } else {
+        words.into()
     }
 }
 
@@ -282,7 +332,10 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     let s = ctx.snapshot;
     let model = ui.hub();
     model.set_level(rows::level(s.level));
-    model.set_level_text(format::level_words(s.level).into());
+    let issues = issues(s);
+    model.set_level_words(format::level_words(s.level).into());
+    model.set_level_text(pill_words(s.level, issues.len()).into());
+    model.set_issues(ModelRc::from(Rc::new(VecModel::from(issues))));
     model.set_summary(format::title_summary(s.memory.n8_mb).into());
     model.set_summary_label(format::title_summary_label(s).into());
     let all = summed_history(s);
@@ -296,15 +349,12 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     let own = own_tile(&s.tray, super::PRODUCT);
     model.set_own(own.value.into());
     model.set_own_label(own.label.into());
+    model.set_own_line(own.line.into());
+    model.set_own_sub(own.sub.into());
     model.set_own_spark_line(own.spark.line.into());
     model.set_own_spark_fill(own.spark.fill.into());
     model.set_alert(s.reason.as_deref().unwrap_or_default().into());
     model.set_alert_carried(alert_carried(s));
-    if s.reason.is_none() || ctx.arrived {
-        // Nothing is wrong any more, or the hub shows anew: no layer.
-        model.set_layer_open(false);
-    }
-
     match format::update_line(&s.update) {
         Some(line) => {
             let (secondary, primary) = format::update_buttons(&s.update, &line);
@@ -363,21 +413,58 @@ mod tests {
     use slint::ComponentHandle;
 
     #[test]
-    fn the_own_tile_says_its_private_memory_and_its_windows_in_words() {
+    fn traybays_own_row_says_its_private_memory_its_processor_use_and_its_window() {
         let mut s = fixture("busy");
         s.tray.private_mb = Some(13.4);
         s.tray.rss_mb = 40.0;
+        s.tray.cpu_percent = Some(0.1);
         s.tray.window_mb = 120.0;
         s.tray.window_private_mb = Some(88.2);
-        let tile = own_tile(&s.tray, "Traybay");
-        assert_eq!(tile.value, "13 MB");
-        assert_eq!(tile.label, "Traybay itself, 13 MB, its window 88 MB");
-        // Without a window, and without a private figure.
+        let own = own_tile(&s.tray, "Traybay");
+        assert_eq!(own.value, "13 MB");
+        assert_eq!(own.sub, "0.1% CPU");
+        assert_eq!(own.line, "This app · its window 88 MB");
+        assert_eq!(
+            own.label,
+            "Traybay itself, 13 MB, 0.1% CPU, its window 88 MB"
+        );
+        // Without a window, a private figure or a processor reading.
         s.tray.window_mb = 0.0;
         s.tray.private_mb = None;
-        let tile = own_tile(&s.tray, "Traybay");
-        assert_eq!(tile.value, "40 MB");
-        assert_eq!(tile.label, "Traybay itself, 40 MB");
+        s.tray.cpu_percent = None;
+        let own = own_tile(&s.tray, "Traybay");
+        assert_eq!(own.value, "40 MB");
+        assert_eq!(own.sub, "");
+        assert_eq!(own.line, "This app");
+        assert_eq!(own.label, "Traybay itself, 40 MB");
+    }
+
+    /// The status layer has one line for each thing that is wrong, by the
+    /// app's name, and the pill counts them when there are several.
+    #[test]
+    fn what_is_wrong_is_listed_one_by_one_and_counted_on_the_pill() {
+        let busy = fixture("busy");
+        let listed = issues(&busy);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].text, "Lead Scraper: Over its 1\u{a0}GB warning");
+        assert!(!listed[0].problem);
+        assert_eq!(pill_words(busy.level, 1), "Needs attention");
+        let trouble = fixture("trouble");
+        let listed = issues(&trouble);
+        assert!(listed.len() > 1, "an app that failed and a manifest");
+        assert!(listed.iter().all(|i| i.problem));
+        assert_eq!(
+            pill_words(trouble.level, listed.len()),
+            format!("Problem · {}", listed.len())
+        );
+        assert!(issues(&fixture("healthy")).is_empty());
+        // What no app and no manifest says is listed first, as it is.
+        let mut other = fixture("healthy");
+        other.level = LevelName::Attention;
+        other.reason = Some("The settings file could not be read".into());
+        let listed = issues(&other);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].text, "The settings file could not be read");
     }
 
     #[test]
@@ -447,8 +534,8 @@ mod tests {
     }
 
     /// The README's keyboard test on a hub whose list scrolls: the bars'
-    /// controls (the pill, Settings, Close, the two tiles, History, Log)
-    /// never move the list; every row and its button take the focus inside
+    /// controls (the pill, Settings, Close, History, Log) never move the
+    /// list; every row and its button take the focus inside
     /// it.
     #[cfg(debug_assertions)]
     #[test]
@@ -458,17 +545,17 @@ mod tests {
         let shot = SHOTS.iter().find(|s| s.state == "scroll").unwrap();
         let stops = tab_through(View::Hub, shot);
         assert!(stops.bottom > 0.0, "the list scrolls: {stops:?}");
-        assert_eq!(stops.in_bars, 7, "{stops:?}");
+        assert_eq!(stops.in_bars, 5, "{stops:?}");
         // Twelve apps with a button each.
         assert_eq!(stops.in_list, 24, "{stops:?}");
     }
 
-    /// The two tiles say the memory of all the apps and of the tray app
-    /// itself in every shot, each with its words in full for the tooltip
-    /// and a screen reader, and follow the figures.
+    /// The summary line and Traybay's own row say the memory of all the
+    /// apps and of the tray app itself in every shot, in words in full for
+    /// a screen reader, and follow the figures.
     #[cfg(debug_assertions)]
     #[test]
-    fn the_tiles_say_their_figures_in_every_shot() {
+    fn the_summary_and_the_own_row_say_their_figures_in_every_shot() {
         use super::super::gallery::{Font, Look, view_window};
         use crate::ui::View;
         for shot in SHOTS {
@@ -557,12 +644,12 @@ mod tests {
         at.expect("the title bar has controls")
     }
 
-    /// Details open in place: a click on a tile, on the pill while nothing
-    /// is wrong, or on a row asks for that card; a click on what is open
-    /// asks to go back, which closes it.
+    /// A click on the pill asks for the status layer and a click on a row
+    /// for its card, in place; a click on what is open asks to go back,
+    /// which closes it. The summary line and Traybay's own row open nothing.
     #[cfg(debug_assertions)]
     #[test]
-    fn the_tiles_the_pill_and_a_row_open_their_cards_and_close_them() {
+    fn the_pill_and_a_row_open_in_place_and_close_again() {
         use super::super::gallery::{Font, Look, view_window};
         use crate::ui::{Nav, View};
         let healthy = SHOTS.iter().find(|s| s.state == "healthy").unwrap();
@@ -577,31 +664,26 @@ mod tests {
         w.ui.global::<Nav>()
             .on_back(move || count.set(count.get() + 1));
         let pill = pill_at(&w);
-        // The tiles are under the title bar, side by side.
-        let (memory, own) = ((100.0, 62.0), (280.0, 62.0));
-        click(&w, memory.0, memory.1);
-        click(&w, own.0, own.1);
+        let height = w.window.size().height as f32;
+        // The summary line, under the title bar, and Traybay's own row, the
+        // last of the list: neither is a button.
+        click(&w, 100.0, 58.0);
+        let rows = w.ui.hub().get_rows().row_count() as f32;
+        click(&w, 100.0, 74.0 + rows * 49.0 + 24.0);
+        assert!(went.borrow().is_empty(), "{:?}", went.borrow());
         click(&w, pill.0, pill.1);
         let first = w.ui.hub().get_rows().row_data(0).unwrap().id.to_string();
-        click(&w, 100.0, 122.0);
+        click(&w, 100.0, 96.0);
         assert_eq!(
             *went.borrow(),
-            [
-                (View::History, String::new()),
-                (View::Details, String::new()),
-                (View::Details, String::new()),
-                (View::Panel, first.clone()),
-            ]
+            [(View::Details, String::new()), (View::Panel, first.clone()),]
         );
         assert_eq!(backs.get(), 0);
-        assert!(!w.ui.hub().get_layer_open(), "nothing is wrong: no layer");
         // Each one open: the same click closes it.
         let snapshot = w.snapshot.clone();
         for (view, id, at) in [
-            (View::History, "", memory),
-            (View::Details, "", own),
             (View::Details, "", pill),
-            (View::Panel, first.as_str(), (100.0, 122.0)),
+            (View::Panel, first.as_str(), (100.0, 96.0)),
         ] {
             let before = backs.get();
             w.router.open_at(View::Hub, "");
@@ -612,52 +694,41 @@ mod tests {
             click(&w, at.0, at.1);
             assert_eq!(backs.get(), before + 1, "{view:?} closes on its click");
         }
-        assert_eq!(went.borrow().len(), 4, "no card was asked for twice");
+        // The status layer open: a click outside it, on the dimmed list,
+        // closes it and presses nothing under it; so does Escape.
+        for close in ["outside", "escape"] {
+            let before = backs.get();
+            w.router.open_at(View::Hub, "");
+            assert!(w.router.go(View::Details, ""));
+            w.router.fill(&w.ui, &snapshot);
+            w.draw().unwrap();
+            if close == "outside" {
+                click(&w, 100.0, height - 60.0);
+            } else {
+                use slint::platform::{Key, WindowEvent};
+                let text: SharedString = Key::Escape.into();
+                w.window
+                    .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+                w.window.dispatch_event(WindowEvent::KeyReleased { text });
+                w.draw().unwrap();
+            }
+            assert_eq!(backs.get(), before + 1, "{close} closes the layer");
+        }
+        assert_eq!(went.borrow().len(), 2, "nothing else was asked for");
         w.ui.hide().unwrap();
     }
 
-    /// While something is wrong the pill opens the layer that says what,
-    /// over the list; Escape, its Close and a click outside close it. A row
-    /// that says it already leaves the line under the title bar out.
+    /// A row that says what is wrong leaves the line under the title bar
+    /// out.
     #[cfg(debug_assertions)]
     #[test]
-    fn the_pill_opens_what_is_wrong_as_a_layer_that_closes() {
+    fn the_line_under_the_title_bar_shows_only_what_no_row_says() {
         use super::super::gallery::{Font, Look, view_window};
-        use crate::ui::{Nav, View};
-        use slint::platform::{Key, WindowEvent};
+        use crate::ui::View;
         let busy = SHOTS.iter().find(|s| s.state == "busy").unwrap();
         let w = view_window(View::Hub, busy, Look::Light, Font::Test).unwrap();
-        w.draw().unwrap();
-        let hub = w.ui.hub();
-        assert!(!hub.get_alert().is_empty());
-        assert!(hub.get_alert_carried(), "Lead Scraper's row says it");
-        let went = Rc::new(std::cell::RefCell::new(Vec::new()));
-        let log = went.clone();
-        w.ui.global::<Nav>()
-            .on_go(move |view, id| log.borrow_mut().push((view, id.to_string())));
-        let pill = pill_at(&w);
-        let height = w.window.size().height as f32;
-        click(&w, pill.0, pill.1);
-        assert!(hub.get_layer_open(), "the pill opens the layer");
-        assert!(went.borrow().is_empty(), "and no card");
-        // Escape closes it (the layer took the focus).
-        let text: SharedString = Key::Escape.into();
-        w.window
-            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-        w.window.dispatch_event(WindowEvent::KeyReleased { text });
-        w.draw().unwrap();
-        assert!(!hub.get_layer_open(), "Escape closes the layer");
-        // A click outside it, on the dimmed list, closes it and presses
-        // nothing under it.
-        click(&w, pill.0, pill.1);
-        assert!(hub.get_layer_open());
-        click(&w, 100.0, height - 60.0);
-        assert!(!hub.get_layer_open(), "a click outside closes the layer");
-        assert!(went.borrow().is_empty(), "the row under it was not pressed");
-        // A second click on the pill closes it too.
-        click(&w, pill.0, pill.1);
-        click(&w, pill.0, pill.1);
-        assert!(!hub.get_layer_open());
+        assert!(!w.ui.hub().get_alert().is_empty());
+        assert!(w.ui.hub().get_alert_carried(), "Lead Scraper's row says it");
         w.ui.hide().unwrap();
 
         // The line shows only when no row says what is wrong.

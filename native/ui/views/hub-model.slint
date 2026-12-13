@@ -14,17 +14,27 @@ export struct HubProblem {
     message: string,
 }
 
+// One thing that is wrong, for the status layer: its words in full, and
+// whether it is a problem (red) or needs attention (amber).
+export struct HubIssue {
+    text: string,
+    problem: bool,
+}
+
 export global HubModel {
     // The title bar's level pill.
     in-out property <Level> level: Level.off;
+    // The pill's words, with a count when several things are wrong
+    // ("Needs attention · 2"), and the level's words alone.
     in-out property <string> level-text: "Idle";
+    in-out property <string> level-words: "Idle";
+    in-out property <[HubIssue]> issues;
     // What is wrong, "" when nothing is: the pill opens it as a layer.
     in-out property <string> alert;
     // A row of the list already says what is wrong (its line, in its
     // tone's color), so the line under the title bar is left out.
     in-out property <bool> alert-carried;
     // The layer with what is wrong shows.
-    in-out property <bool> layer-open;
     // The tile "Memory, all apps": the memory of every app ("1.9 GB"), the
     // words in full for a screen reader and the tooltip ("3 of 4 running ·
     // 1.9 GB in all"), and the last 15 minutes of all the apps together.
@@ -36,6 +46,10 @@ export global HubModel {
     // full ("Traybay itself, 13 MB, its window 88 MB"), its last 15 minutes.
     in-out property <string> own;
     in-out property <string> own-label;
+    // Traybay's own row: the line under its name ("This app · its window
+    // 88 MB") and its processor use ("0.1% CPU").
+    in-out property <string> own-line;
+    in-out property <string> own-sub;
     in-out property <string> own-spark-line;
     in-out property <string> own-spark-fill;
     // The update banner (`format::update_line`).

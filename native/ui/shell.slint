@@ -10,6 +10,7 @@ import { HubView } from "views/hub.slint";
 import { AllAppsView } from "views/all-apps.slint";
 import { SettingsView } from "views/settings.slint";
 import { AboutView } from "views/about.slint";
+import { HistoryView } from "views/history.slint";
 
 export component FlyoutWindow inherits Window {
     // The window's height, in logical pixels. One rule for every view
@@ -80,6 +81,7 @@ export component FlyoutWindow inherits Window {
             if Nav.page == View.all-apps: AllAppsView { }
             if Nav.page == View.settings: SettingsView { }
             if Nav.page == View.about: AboutView { }
+            if Nav.page == View.history: HistoryView { }
         }
     }
 

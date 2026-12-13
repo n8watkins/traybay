@@ -4,7 +4,7 @@
 // Pin or Unpin as the row's extra button (the row's third part, so the arrow
 // keys, the hover and a refocus after a reorder include it). A row opens the
 // app's panel. Words come from Rust (`view::all_apps`).
-import { Theme, TitleBar, ScrollArea, AppRow, GroupHeading, WrapLabel, CardFrame } from "../widgets.slint";
+import { Theme, TitleBar, DoneBar, ScrollArea, AppRow, GroupHeading, WrapLabel, CardFrame } from "../widgets.slint";
 import { Nav, View } from "../nav.slint";
 import { AllAppsModel } from "all-apps-model.slint";
 import { PanelModel } from "panel-model.slint";
@@ -14,9 +14,6 @@ export component AllAppsView inherits VerticalLayout {
     TitleBar {
         title: "All apps";
         back: true;
-        back-clicked => {
-            Nav.back();
-        }
         close-clicked => {
             Nav.close();
         }
@@ -95,6 +92,11 @@ export component AllAppsView inherits VerticalLayout {
                     PanelCard { }
                 }
             }
+        }
+    }
+    DoneBar {
+        clicked => {
+            Nav.back();
         }
     }
 }

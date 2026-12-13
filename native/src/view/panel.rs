@@ -261,6 +261,14 @@ pub fn say(app: &AppView) -> Vec<PanelSay> {
             format!("GPU {}{share} ({})", format::memory(gpu.mem_mb), gpu.source),
         ));
     }
+    // When the app's verified process started, while it runs.
+    if app.running {
+        let main = app.processes.iter().find(|p| p.verdict == "verified");
+        let since = format::since(main.map(|p| p.started_at.as_str()));
+        if since != "-" {
+            out.push(plain("since", format!("Running since {since}")));
+        }
+    }
     if let Some(description) = app.description.as_ref().filter(|d| !d.is_empty()) {
         out.push(plain("description", description.clone()));
     }

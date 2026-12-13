@@ -9,7 +9,7 @@
 // list when they take the focus, and a screen never adds a control to them.
 import { Theme, Level, Product } from "../theme.slint";
 import { Glyph, GlyphName, Label, Pressable } from "base.slint";
-import { IconButton, LinkButton } from "buttons.slint";
+import { IconButton, LinkButton, SmallButton } from "buttons.slint";
 import { AppIcon, AppMark, Pill, PillButton } from "status.slint";
 
 // One of an app's main actions (Stop or Start, Restart), from Rust
@@ -50,6 +50,9 @@ export component TitleBar {
     // Going up, it puts the keyboard focus on the pill.
     in property <int> pill-focus-serial;
     in property <bool> show-settings;
+    // Settings (or About behind it) is what shows: the gear is drawn
+    // pressed in, and a press on it leaves, as it entered.
+    in property <bool> settings-active;
     in property <bool> compact: Theme.compact;
     in property <bool> demo-pill-hover;
     in property <bool> demo-close-hover;
@@ -68,22 +71,9 @@ export component TitleBar {
         padding-top: root.compact ? 8px : 12px;
         padding-bottom: root.compact ? 6px : 8px;
         padding-right: root.compact ? 8px : 10px;
-        padding-left: root.back ? 8px : root.compact ? 12px : 14px;
+        padding-left: root.compact ? 12px : 14px;
         spacing: root.compact ? 8px : 10px;
 
-        if root.back: VerticalLayout {
-            alignment: center;
-            IconButton {
-                glyph: GlyphName.back;
-                label: "Back";
-                tooltip: "Back";
-                compact: false;
-                in-bar: true;
-                clicked => {
-                    root.back-clicked();
-                }
-            }
-        }
         if !root.back: VerticalLayout {
             alignment: center;
             Image {
@@ -150,8 +140,9 @@ export component TitleBar {
             alignment: center;
             IconButton {
                 glyph: GlyphName.gear;
-                label: "Settings";
-                tooltip: "Settings";
+                label: root.settings-active ? "Close Settings" : "Settings";
+                tooltip: root.settings-active ? "Close Settings" : "Settings";
+                active: root.settings-active;
                 compact: false;
                 in-bar: true;
                 clicked => {
@@ -221,6 +212,39 @@ export component BottomBar {
         }
         Rectangle {
             horizontal-stretch: 1;
+        }
+    }
+}
+
+// A page's way out, the same on every page (Settings, About, All apps,
+// Resource history), as Pulse's Settings has it: "Done" across the foot of
+// the window, which stays in place under the page's list. Escape does the
+// same.
+export component DoneBar {
+    callback clicked();
+
+    accessible-role: none;
+    min-height: l.preferred-height;
+
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.line;
+    }
+
+    l := HorizontalLayout {
+        padding-left: Theme.gutter;
+        padding-right: Theme.gutter;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        SmallButton {
+            text: "Done";
+            primary: true;
+            in-bar: true;
+            horizontal-stretch: 1;
+            clicked => {
+                root.clicked();
+            }
         }
     }
 }

@@ -23,6 +23,8 @@ export component IconButton {
     in property <bool> armed;
     // In the title bar or the bottom bar: focusing it never scrolls the list.
     in property <bool> in-bar;
+    // Drawn pressed in: what it opened is what shows (the gear in Settings).
+    in property <bool> active;
     in property <bool> compact: Theme.compact;
     in property <bool> demo-hover;
     in property <bool> demo-pressed;
@@ -72,8 +74,9 @@ export component IconButton {
             background: root.armed ? Theme.problem-bg
                 : p.pressed ? Theme.press
                 : p.hovered ? Theme.hover
+                : root.active ? Theme.press
                 : transparent;
-            border-width: Theme.contrast ? 1px : 0px;
+            border-width: Theme.contrast ? (root.active ? 2px : 1px) : 0px;
             border-color: Theme.contrast-border(root.enabled, p.hovered);
             opacity: Theme.faded(root.enabled, 0.4);
 
@@ -83,7 +86,7 @@ export component IconButton {
                 colorize: !root.enabled && Theme.contrast ? Theme.disabled-text
                     : root.armed ? Theme.problem
                     : Theme.contrast ? Theme.button-text
-                    : p.hovered ? Theme.fg
+                    : p.hovered || root.active ? Theme.fg
                     : Theme.muted;
             }
         }
@@ -314,6 +317,8 @@ export component SmallButton {
     in property <string> label: root.text;
     in property <string> tooltip;
     in property <bool> primary;
+    // In a bar (the foot's Done), outside the list that scrolls.
+    in property <bool> in-bar;
     in property <bool> enabled: true;
     in property <bool> armed;
     // A toggle (`aria-pressed`): `checked` draws it as primary.
@@ -382,6 +387,7 @@ export component SmallButton {
         enabled: root.enabled;
         mouse: root.mouse;
         tab-stop: root.tab-stop;
+        in-bar: root.in-bar;
         tooltip: root.tooltip;
         demo-hover: root.demo-hover;
         demo-pressed: root.demo-pressed;
@@ -569,6 +575,8 @@ export component HeadLink {
     in property <string> label: root.text;
     in property <bool> pressed;
     in property <bool> toggle;
+    // In a layer over the list, not in the list that scrolls.
+    in property <bool> in-bar;
     in property <bool> demo-hover;
     in property <bool> demo-focus;
     callback clicked();
@@ -588,6 +596,7 @@ export component HeadLink {
     preferred-height: l.preferred-height;
 
     p := Pressable {
+        in-bar: root.in-bar;
         width: 100%;
         height: 100%;
         ring-radius: 4px;

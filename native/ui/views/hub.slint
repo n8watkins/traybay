@@ -12,14 +12,133 @@
 // Rust (`view::hub`); the product name is the title bar's own default.
 import {
     Theme, TitleBar, ScrollArea, Banner, BannerKind, AlertLine, GlyphName, AppRow, RowAction, RowFocus, ProblemRow, MoreLine,
-    BottomBar, WrapLabel, Label, SummaryTile, CardFrame, IconButton, QuietLink, Product
+    BottomBar, WrapLabel, Label, CardFrame, IconButton, HeadLink, SayLine, WarningList, Spark, Level, Product
 } from "../widgets.slint";
 import { Nav, View } from "../nav.slint";
 import { HubModel } from "hub-model.slint";
 import { PanelModel } from "panel-model.slint";
 import { PanelCard } from "panel.slint";
-import { DetailsCard } from "details.slint";
-import { HistoryCard } from "history.slint";
+import { DetailsModel } from "details-model.slint";
+
+// Traybay's own row, the last of the list: its memory, its processor use
+// and its last 15 minutes, and its window's memory while it has one. Not a
+// button: there is nothing behind it.
+component OwnRow inherits HorizontalLayout {
+    padding-top: Theme.compact ? 4px : 7px;
+    padding-bottom: Theme.compact ? 4px : 7px;
+    padding-left: 8px;
+    padding-right: Theme.compact ? 2px : 4px;
+    spacing: Theme.compact ? 8px : 10px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: HubModel.own-label;
+
+    VerticalLayout {
+        alignment: center;
+        Image {
+            source: @image-url("../../../app/src-tauri/icons/128x128.png");
+            width: Theme.compact ? Theme.app-icon-compact : Theme.app-icon;
+            height: self.width;
+            accessible-role: none;
+        }
+    }
+    if !Theme.compact: VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Label {
+                    text: Product.name;
+                    font-weight: Theme.weight-bold;
+                    color: Theme.muted;
+                }
+            }
+            if HubModel.own-spark-line != "": VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Spark {
+                    height: 16px;
+                    line: HubModel.own-spark-line;
+                    fill: HubModel.own-spark-fill;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                min-width: 50px;
+                Label {
+                    text: HubModel.own;
+                    font-size: Theme.text-small;
+                    font-weight: Theme.weight-bold;
+                    line-height: Theme.line-height-fig;
+                    horizontal-alignment: right;
+                    overflow: clip;
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 1;
+                Label {
+                    text: HubModel.own-line;
+                    font-size: Theme.text-small;
+                    color: Theme.muted;
+                }
+            }
+            if HubModel.own-sub != "": VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 0;
+                min-width: 50px;
+                Label {
+                    text: HubModel.own-sub;
+                    font-size: Theme.text-small;
+                    color: Theme.muted;
+                    line-height: Theme.line-height-fig;
+                    horizontal-alignment: right;
+                    overflow: clip;
+                }
+            }
+        }
+    }
+    if Theme.compact: HorizontalLayout {
+        spacing: 8px;
+        horizontal-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            Label {
+                text: Product.name;
+                font-weight: Theme.weight-bold;
+                color: Theme.muted;
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            Label {
+                text: HubModel.own-line;
+                font-size: Theme.text-small;
+                color: Theme.muted;
+            }
+        }
+    }
+    if Theme.compact: VerticalLayout {
+        alignment: center;
+        Label {
+            text: HubModel.own;
+            font-weight: Theme.weight-heavy;
+            horizontal-alignment: right;
+        }
+    }
+    // The room of a row's action, so the figures line up with the apps'.
+    Rectangle {
+        width: Theme.compact ? Theme.icon-button-compact : 60px;
+    }
+}
 
 export component HubView inherits Rectangle {
     min-height: l.min-height;
@@ -49,8 +168,6 @@ export component HubView inherits Rectangle {
     // What is closing: its card (or the layer) stays while it folds away,
     // `Theme.motion` long. Another card that opens takes its place at once.
     property <string> closing-app;
-    property <bool> history-closing;
-    property <bool> details-closing;
     property <bool> layer-closing;
     closer := Timer {
         interval: Theme.motion + 20ms;
@@ -58,8 +175,6 @@ export component HubView inherits Rectangle {
         triggered => {
             self.stop();
             root.closing-app = "";
-            root.history-closing = false;
-            root.details-closing = false;
             root.layer-closing = false;
         }
     }
@@ -69,34 +184,9 @@ export component HubView inherits Rectangle {
     changed visit => {
         list.to-top();
     }
-    // The same for the tiles' cards.
-    property <bool> history-open: Nav.view == View.history;
-    property <bool> details-open: Nav.view == View.details;
-    property <int> summary-focus;
-    property <int> own-focus;
-    changed history-open => {
-        if !root.history-open && Nav.view == View.hub && Nav.visit == root.card-visit {
-            root.summary-focus += 1;
-        }
-        root.history-closing = !root.history-open && Nav.view == View.hub && !Theme.reduce-motion;
-        if root.history-closing {
-            closer.stop();
-            closer.start();
-        }
-        root.card-visit = Nav.visit;
-    }
-    changed details-open => {
-        if !root.details-open && Nav.view == View.hub && Nav.visit == root.card-visit {
-            root.own-focus += 1;
-        }
-        root.details-closing = !root.details-open && Nav.view == View.hub && !Theme.reduce-motion;
-        if root.details-closing {
-            closer.stop();
-            closer.start();
-        }
-        root.card-visit = Nav.visit;
-    }
-    property <bool> layer-shown: HubModel.layer-open && HubModel.alert != "";
+    // The status layer is a view of its own on this page (`View.details`):
+    // the pill opens it, and so does "Status" in the tray icon's menu.
+    property <bool> layer-shown: Nav.view == View.details;
     // The layer drops from the pill and fades in, and leaves the way it
     // came: 0 away, 1 shown.
     property <float> layer-t: root.layer-shown ? 1 : 0;
@@ -127,7 +217,9 @@ export component HubView inherits Rectangle {
     }
 
     function close-layer() {
-        HubModel.layer-open = false;
+        if Nav.view == View.details {
+            Nav.back();
+        }
     }
 
     l := VerticalLayout {
@@ -136,18 +228,14 @@ export component HubView inherits Rectangle {
             level: HubModel.level;
             level-text: HubModel.level-text;
             pill-opens: true;
-            pill-tooltip: HubModel.alert != "" ? "Show what is wrong" : "Status details";
-            pill-hint: HubModel.alert != "" ? "Shows what is wrong" : "Opens the status details";
+            pill-tooltip: HubModel.alert != "" ? "Show what is wrong" : "Status and recent warnings";
+            pill-hint: HubModel.alert != "" ? "Shows what is wrong" : "Shows the status and the recent warnings";
             pill-expandable: true;
-            pill-expanded: HubModel.alert != "" ? root.layer-shown : root.details-open;
+            pill-expanded: root.layer-shown;
             pill-focus-serial: root.pill-focus;
             show-settings: true;
             pill-clicked => {
-                if HubModel.alert != "" {
-                    HubModel.layer-open = !HubModel.layer-open;
-                } else {
-                    root.toggle(View.details);
-                }
+                root.toggle(View.details);
             }
             settings-clicked => {
                 Nav.go(View.settings, "");
@@ -165,66 +253,36 @@ export component HubView inherits Rectangle {
                 level: HubModel.level;
             }
         }
-        // The tiles stay in place over the list. Each opens its card, at
-        // the top of the list, and is joined to it.
+        // Every app added up, as one quiet line: how many run, their memory
+        // and its last 15 minutes. It opens nothing.
         HorizontalLayout {
-            padding-left: Theme.gutter;
-            padding-right: Theme.gutter;
+            height: 18px + Theme.section-gap;
+            padding-left: Theme.gutter + 8px;
+            padding-right: Theme.gutter + 8px;
             padding-bottom: Theme.section-gap;
-            spacing: Theme.section-gap;
-            SummaryTile {
-                title: "Memory, all apps";
-                short-title: "All apps";
-                value: HubModel.summary;
-                label: HubModel.summary-label;
-                hint: "Opens the resource history";
-                spark-line: HubModel.summary-spark-line;
-                spark-fill: HubModel.summary-spark-fill;
-                open: root.history-open;
-                focus-serial: root.summary-focus;
-                clicked => {
-                    root.toggle(View.history);
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Label {
+                    text: HubModel.summary-label;
+                    font-size: Theme.text-small;
+                    color: Theme.muted;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
                 }
             }
-            SummaryTile {
-                title: Product.name + " itself";
-                short-title: Product.name;
-                value: HubModel.own;
-                label: HubModel.own-label;
-                hint: "Opens the status details";
-                spark-line: HubModel.own-spark-line;
-                spark-fill: HubModel.own-spark-fill;
-                open: root.details-open;
-                focus-serial: root.own-focus;
-                clicked => {
-                    root.toggle(View.details);
+            if HubModel.summary-spark-line != "" && !Theme.compact: VerticalLayout {
+                alignment: center;
+                Spark {
+                    height: 16px;
+                    line: HubModel.summary-spark-line;
+                    fill: HubModel.summary-spark-fill;
                 }
             }
         }
         list := ScrollArea {
             VerticalLayout {
-                if root.history-open || root.history-closing: VerticalLayout {
-                    padding-left: Theme.gutter;
-                    padding-right: Theme.gutter;
-                    padding-bottom: Theme.section-gap;
-                    CardFrame {
-                        label: "Resource history";
-                        open: root.history-open;
-                        round-top-right: true;
-                        HistoryCard { }
-                    }
-                }
-                if root.details-open || root.details-closing: VerticalLayout {
-                    padding-left: Theme.gutter;
-                    padding-right: Theme.gutter;
-                    padding-bottom: Theme.section-gap;
-                    CardFrame {
-                        label: "Status details";
-                        open: root.details-open;
-                        round-top-left: true;
-                        DetailsCard { }
-                    }
-                }
                 if HubModel.update-shown: VerticalLayout {
                     padding-left: Theme.gutter;
                     padding-right: Theme.gutter;
@@ -326,6 +384,9 @@ export component HubView inherits Rectangle {
                             Nav.go(View.all-apps, "");
                         }
                     }
+                    // Traybay itself, last and plain: what this app costs.
+                    // It opens nothing.
+                    OwnRow { }
                 }
             }
         }
@@ -333,7 +394,7 @@ export component HubView inherits Rectangle {
             links: HubModel.links;
             link-clicked(key) => {
                 if key == "history" {
-                    root.toggle(View.history);
+                    Nav.go(View.history, "");
                 } else {
                     HubModel.open-log();
                 }
@@ -360,6 +421,7 @@ export component HubView inherits Rectangle {
         keys := FocusScope {
             width: 0;
             height: 0;
+            focus-on-tab-navigation: false;
             key-pressed(event) => {
                 if event.text == Key.Escape {
                     root.close-layer();
@@ -392,7 +454,7 @@ export component HubView inherits Rectangle {
         drop-shadow-offset-y: 3px;
         drop-shadow-color: #00000026;
         accessible-role: groupbox;
-        accessible-label: HubModel.level-text;
+        accessible-label: "Status";
 
         // Swallows clicks on the card itself.
         TouchArea { }
@@ -405,18 +467,30 @@ export component HubView inherits Rectangle {
             spacing: 4px;
 
             HorizontalLayout {
+                spacing: 4px;
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
                     Label {
-                        text: HubModel.level-text;
+                        text: HubModel.level-words;
                         font-weight: Theme.weight-bold;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HeadLink {
+                        in-bar: true;
+                        text: DetailsModel.copied != "" ? DetailsModel.copied : "Copy status";
+                        label: "Copy status";
+                        clicked => {
+                            DetailsModel.copy-status();
+                        }
                     }
                 }
                 IconButton {
                     glyph: GlyphName.close;
                     glyph-size: 12px;
-                    label: "Close what is wrong";
+                    label: "Close the status";
                     tooltip: "Close";
                     compact: false;
                     in-bar: true;
@@ -425,23 +499,31 @@ export component HubView inherits Rectangle {
                     }
                 }
             }
-            HorizontalLayout {
+            // What is wrong, one line for each thing; or that nothing is.
+            if HubModel.issues.length == 0: HorizontalLayout {
+                padding-right: 6px;
+                SayLine {
+                    text: "Nothing is wrong.";
+                }
+            }
+            for issue in HubModel.issues: HorizontalLayout {
                 spacing: 10px;
                 padding-right: 6px;
+                padding-bottom: 2px;
                 VerticalLayout {
                     alignment: start;
                     Rectangle {
-                        width: 24px;
-                        height: 24px;
+                        width: 20px;
+                        height: 20px;
                         border-radius: Theme.radius-button;
-                        background: Theme.level-bg(HubModel.level);
+                        background: Theme.level-bg(issue.problem ? Level.problem : Level.attention);
                         border-width: Theme.contrast ? 1px : 0px;
                         border-color: Theme.frame;
                         Text {
                             text: "!";
-                            font-size: 14px;
+                            font-size: 13px;
                             font-weight: 700;
-                            color: Theme.level-color(HubModel.level);
+                            color: Theme.level-color(issue.problem ? Level.problem : Level.attention);
                             horizontal-alignment: center;
                             vertical-alignment: center;
                             accessible-role: none;
@@ -452,25 +534,50 @@ export component HubView inherits Rectangle {
                     alignment: center;
                     horizontal-stretch: 1;
                     WrapLabel {
-                        text: HubModel.alert;
+                        text: issue.text;
                         font-weight: Theme.weight-bold;
                         accessible-role: AccessibleRole.text;
                         accessible-label: self.text;
                     }
                 }
             }
-            HorizontalLayout {
-                alignment: end;
-                QuietLink {
-                    text: "Open status details";
-                    font-size: Theme.text-link;
-                    in-bar: true;
-                    clicked => {
-                        HubModel.layer-open = false;
-                        if Nav.view != View.details {
-                            Nav.go(View.details, "");
-                        }
-                    }
+            // The warnings since Traybay started, the newest first.
+            VerticalLayout {
+                padding-top: 4px;
+                padding-right: 6px;
+                Label {
+                    text: "Recent warnings";
+                    font-size: Theme.text-small;
+                    color: Theme.muted;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
+                }
+                if DetailsModel.warnings.length == 0: SayLine {
+                    text: "None since " + Product.name + " started.";
+                }
+                if DetailsModel.warnings.length > 0: WarningList {
+                    padding-left: 0px;
+                    padding-right: 0px;
+                    padding-bottom: 2px;
+                    items: DetailsModel.warnings;
+                }
+            }
+            // "Copied", said once to a screen reader.
+            Rectangle {
+                height: 0px;
+                Rectangle {
+                    width: 1px;
+                    height: 1px;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: DetailsModel.copied;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+            }
+            Timer {
+                interval: 2500ms;
+                running: DetailsModel.copied != "";
+                triggered => {
+                    DetailsModel.copied = "";
                 }
             }
         }
