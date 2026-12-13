@@ -50,6 +50,8 @@ required-features = ["host"]
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# The end-to-end tests read the host's log lines.
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 winreg = "0.56.0" # the old sign-in value's tests (migrate::install)
