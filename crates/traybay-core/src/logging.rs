@@ -19,12 +19,10 @@ pub const LOG_KEEP_DAYS: u32 = 7;
 /// The log file of each day (UTC) in one folder, appended to, and the days
 /// older than the last `keep_days` removed by the day in their name.
 ///
-/// Not by when a file was created (tracing-appender's `max_log_files`): the
-/// move from the old data folder (`crate::migrate::data`) writes the earlier
-/// days' files after this start's own,
-/// so the day of the move was the oldest file by that measure, and two days
-/// later its clean-up removed it, with Traybay's first start and the move's
-/// own lines in it.
+/// Not by when a file was created (tracing-appender's `max_log_files`): a
+/// file copied into the folder later (as the move from the data folder of
+/// before the rename did, D50) is not newer by its day, and keeping by
+/// creation time removed the wrong day.
 #[derive(Debug)]
 pub struct DayLog {
     dir: PathBuf,

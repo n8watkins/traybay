@@ -321,7 +321,7 @@ jobs:
         shell: pwsh
         run: |
           $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("native\target\release\traybay.exe"))
-          foreach ($marker in "n8-update: loopback-http test feature compiled in", "TRAYBAY_TEST_FAIL_STARTS", "TRAYBAY_TEST_MIGRATION_CRASH", "WebView2Loader") {
+          foreach ($marker in "n8-update: loopback-http test feature compiled in", "TRAYBAY_TEST_FAIL_STARTS", "WebView2Loader") {
             if ($text.Contains($marker)) { throw "traybay.exe contains '$marker'" }
           }
           $info = (Get-Item "native\target\release\traybay.exe").VersionInfo
@@ -333,28 +333,30 @@ jobs:
           path: native/target/release/traybay.exe
           if-no-files-found: error
       # The native installer (native/installer): built with NSIS and compared
-      # with a real 0.6.0 install (the release's installer, checked
-      # against its SHA256SUMS), then its flags are tried under a test name.
+      # with a real 0.9.0 install (R2, the release every older install
+      # reaches through the frozen stepping-stone feeds; its installer is
+      # checked against its SHA256SUMS), then its flags are tried under a
+      # test name.
       # The installer is built and run here only; App release builds the one
       # users get (D47).
       - name: NSIS 3.11
         id: nsis
         if: runner.os == 'Windows'
         uses: ./.github/actions/nsis
-      - name: The native installer reproduces 0.6.0's install
+      - name: The native installer reproduces 0.9.0's install
         if: runner.os == 'Windows'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           MAKENSIS: ${{ steps.nsis.outputs.makensis }}
         run: |
-          $dl = Join-Path $env:RUNNER_TEMP 'release-0.6.0'
+          $dl = Join-Path $env:RUNNER_TEMP 'release-0.9.0'
           New-Item -ItemType Directory -Force -Path $dl | Out-Null
-          gh release download v0.6.0 --repo ${{ github.repository }} --dir $dl --pattern 'N8Tray_0.6.0_x64-setup.exe' --pattern 'N8Tray_0.6.0_SHA256SUMS.txt'
-          $setup = Join-Path $dl 'N8Tray_0.6.0_x64-setup.exe'
-          $want = (Get-Content (Join-Path $dl 'N8Tray_0.6.0_SHA256SUMS.txt') | Where-Object { $_ -match 'x64-setup\.exe$' } | Select-Object -First 1).Split(' ')[0]
+          gh release download v0.9.0 --repo ${{ github.repository }} --dir $dl --pattern 'Traybay_0.9.0_x64-setup.exe' --pattern 'Traybay_0.9.0_SHA256SUMS.txt'
+          $setup = Join-Path $dl 'Traybay_0.9.0_x64-setup.exe'
+          $want = (Get-Content (Join-Path $dl 'Traybay_0.9.0_SHA256SUMS.txt') | Where-Object { $_ -match 'x64-setup\.exe$' } | Select-Object -First 1).Split(' ')[0]
           $got = (Get-FileHash $setup -Algorithm SHA256).Hash
-          if ($want.ToLowerInvariant() -ne $got.ToLowerInvariant()) { throw "0.6.0 installer hash $got is not the release's $want" }
+          if ($want.ToLowerInvariant() -ne $got.ToLowerInvariant()) { throw "0.9.0 installer hash $got is not the release's $want" }
           & native\installer\verify-installer.ps1 -Baseline $setup -Exe native\target\release\traybay.exe -Work (Join-Path $env:RUNNER_TEMP 'installer-check') -Makensis $env:MAKENSIS
       - if: runner.os == 'Windows' && failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -482,7 +484,7 @@ jobs:
         shell: pwsh
         run: |
           $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\exe\$env:OLD_VERSION\traybay.exe"))
-          foreach ($marker in "n8-update: loopback-http test feature compiled in", "TRAYBAY_TEST_FAIL_STARTS", "TRAYBAY_TEST_MIGRATION_CRASH") {
+          foreach ($marker in "n8-update: loopback-http test feature compiled in", "TRAYBAY_TEST_FAIL_STARTS") {
             if (-not $text.Contains($marker)) { throw "the test build lacks '$marker': the release check would prove nothing" }
           }
       - uses: ./.github/actions/nsis

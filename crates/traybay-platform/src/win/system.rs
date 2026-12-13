@@ -1,4 +1,4 @@
-//! Memory status, named mutexes, close requests, force stops and resuming a
+//! Memory status, close requests, force stops and resuming a
 //! process that was created suspended.
 
 use std::io;
@@ -9,16 +9,14 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::{
-    OpenMutexW, OpenProcess, OpenThread, PROCESS_TERMINATE, ResumeThread, THREAD_SUSPEND_RESUME,
+    OpenProcess, OpenThread, PROCESS_TERMINATE, ResumeThread, THREAD_SUSPEND_RESUME,
     TerminateProcess,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowThreadProcessId, PostMessageW, WM_CLOSE,
 };
 
-use super::{Handle, wide};
-
-const SYNCHRONIZE: u32 = 0x0010_0000;
+use super::Handle;
 
 /// (total, available) physical memory in bytes.
 pub fn memory() -> Option<(u64, u64)> {
@@ -35,16 +33,6 @@ pub fn trim_own_working_set() -> bool {
     use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     unsafe { K32EmptyWorkingSet(GetCurrentProcess()) != 0 }
-}
-
-/// Whether a named mutex exists in this session. One this process may not
-/// open (a copy running as administrator made it) exists too: Windows
-/// answers access denied only for an object that is there.
-pub fn mutex_exists(name: &str) -> bool {
-    use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, GetLastError};
-    let name = wide(name);
-    let opened = Handle::new(unsafe { OpenMutexW(SYNCHRONIZE, 0, name.as_ptr()) });
-    opened.is_some() || unsafe { GetLastError() } == ERROR_ACCESS_DENIED
 }
 
 struct CloseSearch {

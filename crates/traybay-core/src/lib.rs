@@ -9,9 +9,6 @@
 //! processes they own ([`verify`]), writes the host lease ([`lease`]) and
 //! publishes one [`model::HostSnapshot`] for the tray and the window to show.
 //!
-//! Until R3 it also moves the files of an install from before the rename to
-//! Traybay's folders once, then removes the old data folder ([`migrate`]).
-//!
 //! The host runtime is the default feature `host`. Without it the crate is
 //! what a window reads and sends, with no OS calls and no network: the
 //! snapshot ([`model`]), the user's [`settings`], the [`command::Command`]s,
@@ -45,8 +42,6 @@ pub mod host;
 pub mod lease;
 #[cfg(feature = "host")]
 pub mod logging;
-#[cfg(feature = "host")]
-pub mod migrate;
 #[cfg(feature = "host")]
 pub mod resolve;
 #[cfg(feature = "host")]

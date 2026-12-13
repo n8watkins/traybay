@@ -14,17 +14,8 @@ Apps that ask for it still get told when memory runs low, so they can free some.
 
 Traybay is a Windows app, made with Slint, with no web view, so it uses little memory: its window measured about 5 MB, against 66 MB for the web view app of 0.6.x.
 
-Traybay was called N8 Tray until 0.8.0.
-An installed copy from before the rename updates to Traybay like any other update, once:
-
-- Traybay installs into `%LOCALAPPDATA%\Programs\Traybay`, with its own Installed-apps entry and Start menu shortcut, and removes the old ones.
-- Its first start moves your settings, history and logs to `%LOCALAPPDATA%\Traybay` and takes over the sign-in entry.
-- Then the old data folder goes to the Recycle Bin, as long as it holds only the old install's own files.
-  If anything else is left in it (an app not yet updated, a file of yours), the folder stays and Details names what is left; once that is moved out, the next start removes the folder.
-- Hosted apps keep running.
-  Traybay hosts apps on contract 3 only: an app still on contract 2 runs on its own, with its own tray icon, until it has its contract 3 release.
-- Windows remembers tray icons by the program's path, so you may have to drag Traybay's icon out of the taskbar's overflow once.
-- Windows treats Traybay as a new sender of notifications, with the default settings, once.
+Traybay hosts apps on contract 3 only: an app still on contract 2 runs on its own, with its own tray icon, until it has its contract 3 release.
+A copy from before 0.8.0 updates to 0.9.0 first, which moves its settings and its install over, and from there to the current release.
 
 Traybay is a Windows app.
 There are no macOS or Linux versions, and none are planned.
@@ -57,9 +48,7 @@ crates/
   traybay-platform/      the OS layer: process snapshots, Job Objects, memory, GPU counters,
                          start at sign-in, toasts, single instance
   traybay-core/          the host without a window: discovery, intent, supervision, status,
-                         ownership, the lease, settings; tested against the fake module;
-                         migrate/ the move from installs before the rename and the
-                         removal of their old data folder (until R3)
+                         ownership, the lease, settings; tested against the fake module
 native/                  the app (traybay.exe): tray icon, menu and a Slint window around the
                          host, its updater, and its NSIS installer
 app/                     the Tauri app, the 0.6.x shell: kept as the rollback build until
@@ -93,7 +82,6 @@ TRAYBAY_HOME=C:\tmp\tb native\target\release\traybay.exe   # in folders of its o
 ```
 
 With `TRAYBAY_HOME` it never touches the installed Traybay: its folders, its sign-in entry, its apps, and it installs no update unless a test names its own feed (`TRAYBAY_UPDATE_FEED`).
-`TRAYBAY_OLD_HOME` points the move from before the rename at an old data folder of its own (tests); without it, a home of its own never reads or removes the real one.
 Without `TRAYBAY_HOME`, a build that is not the installed `traybay.exe` refuses to start and says to set it; `--real-home` makes it use your real folders anyway, own the sign-in entry and install updates, as the installed app does.
 `traybay --exit` ends a running Traybay (apps keep running) and `traybay --hide` closes its window, from any copy of the exe, and starting it again (or with `--show`) opens the window.
 An app's installer can run `traybay --stop-app <id>` before it replaces the app's files: it returns once the app has stopped, and the app stays stopped until `traybay --start-app <id>` or the user starts it (exit codes in [D68](docs/DECISIONS.md); 4 means Traybay is not running and nothing changed).

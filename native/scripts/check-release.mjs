@@ -15,6 +15,10 @@
 // - both: they sign with the root's Tauri CLI (`node_modules/.bin/tauri`),
 //   which package.json pins to one exact version, verify against
 //   native/updater-key.pub, and use nothing from the Tauri app's folder;
+// - both: the feeds that installs from before the rename read stay frozen at
+//   R2 (D70): App release re-publishes R2's own latest.json, downloaded from
+//   the v0.9.0 release, and never writes it from the new feed; neither
+//   workflow writes beta.json;
 // - native/installer/traybay.nsi: the installer carries one file of ours, the
 //   exe, installed as traybay.exe;
 // - native/Cargo.toml and native/Cargo.lock: the exe is named traybay and
@@ -32,7 +36,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const TEST_MARKERS = [
   "n8-update: loopback-http test feature compiled in",
   "TRAYBAY_TEST_FAIL_STARTS",
-  "TRAYBAY_TEST_MIGRATION_CRASH",
 ];
 /** What an exe that hosts a WebView2 window links; the native exe must not contain it. */
 export const WEBVIEW_MARKER = "WebView2Loader";
@@ -160,6 +163,37 @@ export function checkSignerPin(packageJson) {
   return [];
 }
 
+/** R2, the stepping stone: the last release that carries the move from the old name (D70). */
+export const STEPPING_STONE = "v0.9.0";
+
+/**
+ * Problems with the feeds that installs from before the rename read
+ * (docs/NATIVE-SWITCH.md, "Update feeds per system"; D70): `latest.json` is
+ * frozen at R2, so App release (`carriesLatest`) re-publishes R2's own copy,
+ * downloaded from the stepping-stone release, and no workflow writes it from
+ * anything else; `beta.json` is never written at all. Commands only.
+ */
+export function checkFrozenFeeds(file, yaml, carriesLatest) {
+  const problems = [];
+  const lines = commandLines(yaml);
+  const latest = /(^|[^\w.-])latest\.json\b/;
+  const beta = /(^|[^\w.-])beta\.json\b/;
+  const download = new RegExp(`\\bgh\\s+release\\s+download\\s+["']?${STEPPING_STONE.replace(/\./g, "\\.")}["']?\\s.*--pattern\\s+["']?latest\\.json\\b`);
+  for (const line of lines) {
+    if (beta.test(line)) problems.push(`${file} names beta.json, which stays frozen (D70): ${line.trim()}`);
+    if (!latest.test(line)) continue;
+    if (!carriesLatest) {
+      problems.push(`${file} names latest.json, which only App release re-publishes, as R2's copy (D70): ${line.trim()}`);
+    } else if (/updater-feed\.mjs\b/.test(line) || (/\btraybay-windows\.json\b/.test(line) && !/^for\s+feed\s+in\b/.test(line.trim()))) {
+      problems.push(`${file} writes latest.json from the new feed instead of R2's frozen copy (D70): ${line.trim()}`);
+    }
+  }
+  if (carriesLatest && !lines.some((line) => download.test(line))) {
+    problems.push(`${file} does not re-publish R2's latest.json (gh release download ${STEPPING_STONE} --pattern latest.json), so installs from before the rename lose the stepping stone (D70)`);
+  }
+  return problems;
+}
+
 /** Problems in app-release.yml's text. */
 export function checkReleaseWorkflow(yaml) {
   const problems = [];
@@ -259,6 +293,11 @@ function selfTest() {
     "      - run: node scripts/verify-updater-signature.mjs --file a --sig a.sig --pubkey native/updater-key.pub --version 1.0.0",
     "",
   ].join("\n");
+  const goodFeed = goodYaml
+    + "      - run: |\n"
+    + "          gh release download v0.9.0 --repo \"$GITHUB_REPOSITORY\" --dir stepping-stone --pattern latest.json\n"
+    + "          cp stepping-stone/latest.json app-release/latest.json\n"
+    + "          for feed in traybay-windows.json latest.json; do curl -fsSL x; done\n";
   const goodNsi = '!define MAIN_BINARY "traybay"\nSection\n  File "/oname=${MAIN_BINARY}.exe.new" "${EXE_SRC}"\nSectionEnd\n';
   const goodToml = '[package]\nname = "traybay-native"\n\n[[bin]]\nname = "traybay"\npath = "src/main.rs"\n';
   const goodLock = 'version = 4\n\n[[package]]\nname = "slint"\n\n[[package]]\nname = "tray-icon"\n';
@@ -298,7 +337,18 @@ function selfTest() {
     ["secrets: inherit", checkSigningJobs("ci.yml", "jobs:\n  x:\n    uses: ./.github/workflows/other.yml\n    secrets: inherit\n", false), 1],
     ["a workflow-level env naming the key", checkSigningJobs("ci.yml", "env:\n  K: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}\njobs:\n  x:\n    steps:\n      - run: make\n", false), 1],
     ["a bypass only in a comment", checkSigningJobs("ci.yml", "jobs:\n  x:\n    steps:\n      # secrets: inherit, toJSON(secrets), secrets['X']\n      - run: make\n", false), 0],
-    ["no migration-crash check", checkReleaseWorkflow(goodYaml.replace(`"${TEST_MARKERS[2]}", `, "")), 1],
+    ["the frozen stepping stone", checkFrozenFeeds("app-release.yml", goodFeed, true), 0],
+    ["a release workflow that writes no old feed", checkFrozenFeeds("rc.yml", goodYaml, false), 0],
+    ["the old feeds only in comments", checkFrozenFeeds("rc.yml", goodYaml.replace("steps:", "steps:\n      # no latest.json, beta.json is never touched"), false), 0],
+    ["the new feed copied to latest.json", checkFrozenFeeds("app-release.yml", goodFeed + "          cp app-release/traybay-windows.json app-release/latest.json\n", true), 1],
+    ["latest.json written by the feed script", checkFrozenFeeds("app-release.yml", goodFeed + "          node scripts/updater-feed.mjs --version 1.0.0 --out a --feed-name latest.json\n", true), 1],
+    ["R2's copy not re-published", checkFrozenFeeds("app-release.yml", goodYaml, true), 1],
+    ["latest.json from a later release", checkFrozenFeeds("app-release.yml", goodFeed.replace("download v0.9.0", "download v0.10.0"), true), 1],
+    ["latest.json from the release itself", checkFrozenFeeds("app-release.yml", goodFeed.replace("download v0.9.0", 'download "$TAG"'), true), 1],
+    ["beta.json written by App release", checkFrozenFeeds("app-release.yml", goodFeed + "          cp a.json beta.json\n", true), 1],
+    ["beta.json replaced by Release candidate", checkFrozenFeeds("rc.yml", goodYaml + "      - run: gh release upload beta beta.json --clobber\n", false), 1],
+    ["latest.json written by Release candidate", checkFrozenFeeds("rc.yml", goodYaml + "      - run: cp feed.json latest.json\n", false), 1],
+    ["the new beta feed is not beta.json", checkFrozenFeeds("rc.yml", goodYaml + "      - run: gh release upload beta traybay-beta-windows.json beta-1.0.0.json\n", false), 0],
     ["no signature check", checkReleaseWorkflow(goodYaml.replace("scripts/verify-updater-signature.mjs", "scripts/other.mjs")), 1],
     ["a config override", checkReleaseWorkflow(goodYaml + "  - run: tauri signer sign --app-version 1 --config test.json x\n"), 1],
     ["plain-HTTP updates", checkReleaseWorkflow(goodYaml + "  - run: node scripts/updater-feed.mjs --allow-http\n"), 1],
@@ -344,6 +394,8 @@ if (process.argv.includes("--self-test")) {
     ...checkReleaseWorkflow(read(".github/workflows/app-release.yml")),
     ...checkSigner("app-release.yml", read(".github/workflows/app-release.yml")),
     ...checkSigner("rc.yml", read(".github/workflows/rc.yml")),
+    ...checkFrozenFeeds("app-release.yml", read(".github/workflows/app-release.yml"), true),
+    ...checkFrozenFeeds("rc.yml", read(".github/workflows/rc.yml"), false),
     ...checkSignerPin(read("package.json")),
     ...workflows.flatMap((name) => checkSigningJobs(name, read(`.github/workflows/${name}`), name === "rc.yml")),
     ...checkInstaller(read("native/installer/traybay.nsi")),

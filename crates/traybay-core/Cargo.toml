@@ -12,7 +12,7 @@ workspace = true
 
 # `host`: the host runtime (the host thread, supervision, discovery, status
 # files and HTTP, the lease, process verification, demand, resolving
-# commands, the move from before the rename and the log files), and with it the OS
+# commands and the log files), and with it the OS
 # layer and the network. On by default; without it the crate is the plain
 # data the window shows and sends (the snapshot, settings, commands, alerts,
 # history, pins, update offers), which builds for wasm32 (the web demo,
@@ -54,4 +54,4 @@ tempfile = "3.27.0"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }
 
 [target.'cfg(windows)'.dev-dependencies]
-winreg = "0.56.0" # the old sign-in value's tests (migrate::install)
+winreg = "0.56.0" # the end-to-end tests clean up their test sign-in key

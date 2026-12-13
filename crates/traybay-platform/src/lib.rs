@@ -23,7 +23,6 @@
 //! - [`contrast`]: whether High Contrast is on, and its system colours.
 //! - [`locale`]: the user's clock (12 or 24 hours, AM and PM).
 //! - [`clipboard`]: plain text on the clipboard (Windows).
-//! - [`recycle`]: a folder to the Recycle Bin (Windows).
 
 pub mod autostart;
 pub mod clipboard;
@@ -35,7 +34,6 @@ pub mod install;
 pub mod locale;
 pub mod memory;
 pub mod process;
-pub mod recycle;
 pub mod session;
 pub mod signal;
 pub mod single;

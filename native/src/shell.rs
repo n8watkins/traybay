@@ -78,17 +78,9 @@ pub struct Shell {
 
 /// Starts the host for `folders`, its events going to the shell: at start,
 /// and again in place after an update's setup did not start.
-pub fn start_host(
-    folders: &Folders,
-    migrated: &traybay_core::migrate::Started,
-) -> Result<HostHandle, String> {
+pub fn start_host(folders: &Folders) -> Result<HostHandle, String> {
     let mut options = traybay_core::host::Options::new(folders.clone());
     options.check_updates = true;
-    // What the move from the old folder asks of the host: the apps it
-    // stopped, started again; and why it has to wait, or why the old folder
-    // was kept, if so.
-    options.start_first = migrated.start_first.clone();
-    options.notices = migrated.notices.clone();
     // The sign-in entry follows the setting, as the Tauri app's does: the
     // same value, `"<this exe>" --autostart`, so the entry 0.6.x wrote for
     // the same install folder is already ours (D47). A home of its own
@@ -347,7 +339,7 @@ impl Shell {
             }
             Err(e) => {
                 tracing::error!("The update's setup did not start: {e}");
-                match start_host(&self.folders, &Default::default()) {
+                match start_host(&self.folders) {
                     Ok(host) => {
                         info!("The host started again after the failed update");
                         let sender = host.sender();
