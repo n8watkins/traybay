@@ -1052,14 +1052,23 @@ It is a demo on sample data for Traybay's build page, never a product: Traybay s
 - **Lockfile:** the demo's `Cargo.lock` started from `native/Cargo.lock`, and every crate the two share must stay at the app's version; job Web demo fails otherwise, so the browser shows the Slint the app ships.
 - **CI:** job Web demo lints and builds the demo, then drives it in headless Chromium (`native-web-demo/test/demo.test.mjs`): every scene by `set_scene` and by real clicks, every control that needs Windows, the looks, less motion, and no console error.
 
-## D62. A release tag packs the web demo as an artifact; where it is published is open (2026-12-13)
+## D62. A release tag packs the web demo as an artifact and publishes it to R2 (2026-12-13)
 
 On a release tag, workflow Web demo release builds the demo (D61) from the tag's source, runs its headless Chromium test, and packs it with `native-web-demo/scripts/package-demo.mjs` as the workflow artifact `traybay-web-demo-<tag>`.
 Job Web demo in CI runs the same packer on every pull request, so it is tested before a tag needs it.
 
 - **The pack:** `pkg/` (the wasm after `wasm-opt -Oz` and its JavaScript glue, with wasm-bindgen's `snippets/`), `poster-light.png` and `poster-dark.png` (the CI golden of the hub, which the page shows until the demo runs and when it cannot), `demo.json` (Traybay's version, the commit, Slint's version, every file's size raw, gzip and brotli with its SHA-256, the functions, scenes, looks, `data-` attributes and events), and `notices/` (a Slint attribution note, Slint's badge files unchanged, and Inter's SIL Open Font License 1.1).
-- **It publishes nothing:** it changes no installer, updater feed, release file or version, and uploads only to the run.
-  Where the build page gets the demo from is the owner's choice: an asset on the GitHub release, an R2 bucket, or a Pages deployment.
+- **The pack changes no release:** it changes no installer, updater feed, release file or version, and the pack job uploads only to the run.
+- **Where it is published (decided 2026-12-13):** every desktop app's demo pack goes to one Cloudflare R2 bucket, `n8builds-demos`, from the app's own release job, and the website loads it from there.
+  Job `publish` in Web demo release needs the pack job, downloads the artifact and runs `native-web-demo/scripts/publish-demo.mjs`, which uploads with `wrangler r2 object put --remote` (wrangler pinned to an exact version).
+  The job runs in the GitHub environment `demo-publish`, where the owner is a required reviewer and which holds the secrets `CLOUDFLARE_API_TOKEN` (R2 write on that one bucket only) and `CLOUDFLARE_ACCOUNT_ID`.
+- **Layout:** `traybay/<version>/<pack files>` (the version without its leading `v`) and `traybay/latest.json`, which is `{ "version", "path", "demo" }` with the pack's `demo.json` inside.
+  Versioned files are sent with `Cache-Control: public, max-age=31536000, immutable`, and `latest.json` with `public, max-age=300`.
+  Content types are set by extension (`application/wasm`, `text/javascript`, `application/json`, `image/png`, `image/svg+xml`, `text/plain`, `text/markdown`), and an unknown extension fails the job.
+- **Immutable versions:** the script stops when `traybay/<version>/demo.json` already exists, or when it cannot tell, and stops when the tag's version differs from the pack's `demo.json`.
+  It uploads `demo.json` last among the versioned files, so a half-finished upload can be run again, and `latest.json` only after every other upload succeeded.
+- **Checked on every pull request:** job Web demo in CI runs the script with `--dry-run` on the real pack, which prints each key, content type and cache header and calls nothing, and runs `npm run test:publish` on the key list.
+- **For other apps:** the script takes `--app`, `--version`, `--dir` and `--bucket`, so Pulse copies it and the `publish` job and changes only the app name.
 
 ## D63. The window takes the look Traybay shares with Pulse: details open in place, in a window of one height (2026-12-13)
 
