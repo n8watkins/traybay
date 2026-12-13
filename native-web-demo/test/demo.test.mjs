@@ -199,7 +199,7 @@ describe("the demo in a browser", () => {
     await until({ view: "panel" }, "a row opens the app's card");
     await tall("a card");
     await picture("click-card");
-    await click(160, 130);
+    await click(160, 226);
     await until({ view: "hub" }, "the row closes its card");
     // Lead Scraper's row: over its memory warning.
     await click(160, 134);
@@ -228,12 +228,13 @@ describe("the demo in a browser", () => {
     await until({ view: "history" }, "History");
     await page.keyboard.press("Escape");
     await until({ view: "hub" }, "Escape closes Resource history");
-    // Settings is a page: Compact on and off, then About from its version line.
+    // Settings is a page: View's Compact and Normal, then About from its
+    // version line.
     await click(318, 26);
     await until({ view: "settings" }, "the gear");
     await tall("Settings");
     await wheel(300);
-    await click(340, 83);
+    await click(130, 135);
     await page.waitForTimeout(300);
     await picture("click-compact-on");
     await click(21, 26);
@@ -244,7 +245,7 @@ describe("the demo in a browser", () => {
     await click(318, 26);
     await until({ view: "settings" }, "the gear again");
     await wheel(300);
-    await click(340, 83);
+    await click(55, 129);
     await wheel(2000);
     await click(48, -14);
     await until({ view: "about" }, "the version line");
@@ -293,17 +294,19 @@ describe("the demo in a browser", () => {
     await click(243, 352);
     await saysWindows("Tray log", "opens Traybay's log");
 
-    // An app's card, at its end: a component's action, then what More unfolds.
+    // An app's card: More unfolds its components, with their actions, and
+    // its links.
     await scene("panel");
     await until({ view: "panel" }, "panel");
     await wheel(2000);
-    await click(64, 161);
-    await saysWindows("an app's own action", 'asks VoiceDock to run "Start Piper"');
     await click(190, 275);
     await wheel(250);
-    await click(60, 233);
+    await click(64, 276);
+    await saysWindows("an app's own action", 'asks VoiceDock to run "Start Piper"');
+    await wheel(300);
+    await click(60, 284);
     await saysWindows("an app's Settings link", "opens http://127.0.0.1:7477/settings in your browser");
-    await click(229, 233);
+    await click(229, 284);
     await saysWindows("an app's Log link", "opens C:\\apps\\voicedock\\logs");
     await picture("tip-app-log");
 

@@ -1081,11 +1081,20 @@ This is the window's one look; there is no setting for it and no code of the loo
   A fixed height needs no measurement, is the same before and after the first frame, and a short list leaves empty room in the window: the price of a window that never jumps.
 - **A row already says what is wrong:** the line under the title bar repeats the reason only when no row carries it (`hub::alert_carried`: an app in the main view at the attention or problem level that the reason names, or a manifest problem, which has a row of its own).
   The pill always opens the reason, as a layer over the list with Close, Escape and a click outside.
-- **Sparklines:** the rows have none.
-  A tiny line per row with no scale said little and took the room the figures and the action need at 380 px; the two tiles carry the last 15 minutes that matter at a glance (every app added up, and Traybay itself), and an app's own last 15 minutes are in its card as a chart with a scale, its CPU and the way to 24 hours and 7 days.
-  Pin and Unpin in All apps no longer hide behind a sparkline's slot, so a touch reaches them.
-- **Compact:** a Compact row keeps its one action (Start or Stop), and a press on it opens the same card in place with the same actions as a Normal row.
-  There is no setting for either: a second kind of row that opens something else would be a second window to test and to explain.
+- **Sparklines:** a Normal row shows the app's memory over the last 15 minutes as a small line beside its memory figure, as the window had before this look; a Compact row has none.
+  The first cut of the look left them out for room at 380 px, and the owner asked for them back when he saw it: the line of each app is what he reads first.
+  The line sits on the row's first line, between the name and the memory, and what the app is doing runs under it to the CPU figure, so the chart costs the status line nothing.
+  A warning or a problem line is never cut: it wraps, and the row grows by the lines it needs.
+  All apps' rows have it too, and Pin and Unpin are buttons of their own beside the row, not behind the chart as they were, so a touch reaches them.
+  In Compact, which has one line for each app and no chart, a warning or a problem wraps under itself the same way.
+- **View:** Settings has a "View" choice, Normal or Compact, where the Compact switch was; it is the same setting (`compact`), and Normal is the default.
+  A Compact row keeps its one action (Start or Stop), and a press on it opens the same card in place with the same actions as a Normal row.
+- **A short card:** an app's card opens with its figures, what it is doing, Start or Stop and Restart, anything that is wrong, and one small chart (30 px, no legend), so the open row, its card and two more rows show in the 400 px window without scrolling.
+  The chart's legend, the way to 24 hours and 7 days, the app's description and its components are under "More" with the rest; the owner found the first card too tall for the window.
+- **Motion:** a card unfolds down from its row or its tile and folds back up; the problems layer drops from the pill and leaves the way it came; a page slides in from the side it is entered from (Settings, All apps and About from the right, what Back returns to from the left), and the page that leaves just goes.
+  Each takes 180 ms with an ease-out curve (`Theme.motion`), and none holds a click: what is under a card that is closing, or behind a layer that is leaving, takes the click at once.
+  There is none where the user turned animations off in Windows (`traybay_platform::contrast::reduce_motion`, read on every reveal into `Theme.reduce-motion`), none in the tests and the golden pictures, and none in the web demo under the browser's reduce-motion preference.
+  Every timer of it is a single shot that a press starts, so a hidden window runs none.
 - **Start at sign-in** is in Settings only; the hub's bottom bar keeps History and Log.
   The state it could show in the hub (another program made the sign-in entry, so Traybay leaves it alone) is shown where the setting is: the switch is locked with that reason under its name (`settings::tests`, golden `view-settings/sign-in-foreign`).
 - **Words:** Traybay's own tile says "its window 88 MB" (it said "window 88 MB"); an app whose memory is inside WSL says "1.2 GB inside WSL · 3% CPU" in its card, and its row shows its CPU where every other row does (it said "in WSL" there); states in the Status details table start with a capital ("Ready"); the star after a figure in that table has its legend under the table.
