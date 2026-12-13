@@ -137,18 +137,10 @@ describe("the demo in a browser", () => {
     await until({ tip: `On Windows, this ${words}.` }, what);
   };
 
-  const SCENES = {
-    hub: "hub",
-    panel: "panel",
-    details: "details",
-    history: "history",
-    settings: "settings",
-    about: "about",
-    compact: "hub",
-    warning: "panel",
-    update: "hub",
-    trouble: "hub",
-  };
+  // Every scene in scenes.json, with the view it shows.
+  const SCENES = Object.fromEntries(
+    JSON.parse(readFileSync(`${DEMO}scenes.json`, "utf8")).scenes.map((s) => [s.id, s.view]),
+  );
 
   test("starts on the hub, in the browser's look", async () => {
     assert.deepEqual(

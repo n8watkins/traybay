@@ -120,43 +120,46 @@ impl Look {
 }
 
 /// A scene: one view of one sample, as the build page tells its story.
+/// They are data (`scenes.json`, which the test and the release's
+/// `demo.json` read too), so the ids can change with the window's views
+/// while the page keeps calling `set_scene(id)`.
+#[derive(Clone)]
 struct Scene {
-    id: &'static str,
-    fixture: &'static str,
+    id: String,
+    fixture: String,
     update: bool,
     compact: bool,
     view: View,
-    app: &'static str,
+    app: String,
 }
 
-const SCENES: &[Scene] = &[
-    scene("hub", "busy", View::Hub, ""),
-    scene("panel", "busy", View::Panel, "voicedock"),
-    scene("details", "busy", View::Details, ""),
-    scene("history", "busy", View::History, "voicedock"),
-    scene("settings", "busy", View::Settings, ""),
-    scene("about", "busy", View::About, ""),
-    Scene {
-        compact: true,
-        ..scene("compact", "busy", View::Hub, "")
-    },
-    scene("warning", "busy", View::Panel, "leadscraper"),
-    Scene {
-        update: true,
-        ..scene("update", "busy", View::Hub, "")
-    },
-    scene("trouble", "trouble", View::Hub, ""),
-];
-
-const fn scene(id: &'static str, fixture: &'static str, view: View, app: &'static str) -> Scene {
-    Scene {
-        id,
-        fixture,
-        update: false,
-        compact: false,
-        view,
-        app,
-    }
+/// The scenes in `scenes.json`, the first the one `reset` shows.
+fn scenes() -> Vec<Scene> {
+    let doc: serde_json::Value =
+        serde_json::from_str(include_str!("../scenes.json")).expect("scenes.json reads");
+    let text = |s: &serde_json::Value, key: &str| s[key].as_str().unwrap_or_default().to_string();
+    let flag = |s: &serde_json::Value, key: &str| s[key].as_bool().unwrap_or(false);
+    doc["scenes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| Scene {
+            id: text(s, "id"),
+            fixture: text(s, "fixture"),
+            update: flag(s, "update"),
+            compact: flag(s, "compact"),
+            view: match s["view"].as_str() {
+                Some("all-apps") => View::AllApps,
+                Some("panel") => View::Panel,
+                Some("details") => View::Details,
+                Some("history") => View::History,
+                Some("settings") => View::Settings,
+                Some("about") => View::About,
+                _ => View::Hub,
+            },
+            app: text(s, "app"),
+        })
+        .collect()
 }
 
 pub struct Shell {
@@ -168,6 +171,8 @@ pub struct Shell {
     /// Counts scenes, so a step of an action started in the last one does
     /// nothing in this one.
     scene_count: u64,
+    /// From `scenes.json`.
+    scenes: Vec<Scene>,
     ticker: slint::Timer,
     tip: slint::Timer,
 }
@@ -191,6 +196,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         look: Look::System,
         still: false,
         scene_count: 0,
+        scenes: scenes(),
         ticker: slint::Timer::default(),
         tip: slint::Timer::default(),
     };
@@ -199,7 +205,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let mut shown = Ok(());
     with(|s| {
         s.apply_look();
-        s.set_scene("hub");
+        s.reset();
         s.ticker
             .start(slint::TimerMode::Repeated, TICK, || with(Shell::tick));
         if let Some(ui) = &s.session.ui {
@@ -263,22 +269,38 @@ fn hear_window(ui: &FlyoutWindow) {
 }
 
 impl Shell {
-    /// Shows a scene, its sample new (`crate::set_scene`).
+    /// The first scene, its sample new (`crate::reset`).
+    pub fn reset(&mut self) {
+        if let Some(first) = self.scenes.first().map(|s| s.id.clone()) {
+            self.set_scene(&first);
+        }
+    }
+
+    /// Shows a scene, its sample new (`crate::set_scene`); an unknown id
+    /// shows the first.
     pub fn set_scene(&mut self, id: &str) {
-        let scene = SCENES.iter().find(|s| s.id == id).unwrap_or(&SCENES[0]);
+        let Some(scene) = self
+            .scenes
+            .iter()
+            .find(|s| s.id == id)
+            .or(self.scenes.first())
+            .cloned()
+        else {
+            return;
+        };
         self.scene_count += 1;
-        self.host = SampleHost::new(scene.fixture, scene.update);
+        self.host = SampleHost::new(&scene.fixture, scene.update);
         if scene.compact {
             self.host.apply(Command::SetCompact(true));
         }
         self.hide_tip();
         self.session.latest = Some(self.host.now.clone());
-        self.session.open_at(scene.view, scene.app);
+        self.session.open_at(scene.view, &scene.app);
         self.session.fill();
         if let Some(ui) = &self.session.ui {
             session::arrived(ui);
         }
-        mark("scene", scene.id);
+        mark("scene", &scene.id);
         self.shown();
     }
 

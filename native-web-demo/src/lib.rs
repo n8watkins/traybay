@@ -56,22 +56,19 @@ pub fn start() -> Result<(), JsValue> {
 }
 
 /// Shows a scene: the window on one view of one sample, as the build page
-/// tells its story. `hub`, `panel` (VoiceDock's panel), `details` (the
-/// status details), `history` (VoiceDock's history), `settings`, `about`,
-/// `compact` (the hub, one line per app), `warning` (Lead Scraper over its
-/// memory warning), `update` (an update to install) and `trouble` (an app
-/// that failed). An unknown id shows the hub. The sample starts again, so
-/// a scene looks the same every time.
+/// tells its story; the ids are in `scenes.json` (and the release's
+/// `demo.json`). An unknown id shows the first scene. The sample starts
+/// again, so a scene looks the same every time.
 #[wasm_bindgen]
 pub fn set_scene(id: &str) {
     shell::with(|s| s.set_scene(id));
 }
 
-/// The first scene again, as the page first showed it: the hub, its sample
+/// The first scene again, as the page first showed it, its sample
 /// as it was, the look the page last asked for.
 #[wasm_bindgen]
 pub fn reset() {
-    shell::with(|s| s.set_scene("hub"));
+    shell::with(shell::Shell::reset);
 }
 
 /// The look: `light`, `dark`, `contrast` (Windows High Contrast, Night

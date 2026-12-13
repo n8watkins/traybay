@@ -1047,7 +1047,7 @@ It is a demo on sample data for Traybay's build page, never a product: Traybay s
   Slint's `accessibility` feature stays on, as in the app; it costs about 0.5 KB gzipped, and does nothing in a browser yet (AccessKit has no web adapter).
 - **Less motion:** `Theme.reduce-motion` makes the switch knob and the scroll bar change at once (the app leaves it off); the demo sets it from `prefers-reduced-motion` and then stops its drift.
 - **What the page gets** is three functions, `set_scene(id)`, `reset()` and `set_look(light|dark|contrast|system)`, and the canvas's `data-` attributes and two events (`traybay-demo-ready`, `traybay-demo-error`) to read: nothing of Slint's API, which the Royalty-free license forbids exposing (section 3).
-  Scenes: `hub`, `panel`, `details`, `history`, `settings`, `about`, `compact`, `warning`, `update` and `trouble`.
+  The scenes are data, `native-web-demo/scenes.json` (now `hub`, `panel`, `details`, `history`, `settings`, `about`, `compact`, `warning`, `update` and `trouble`), so they can follow the window's views without changing what the page calls.
   A panic hides the canvas and the page keeps its poster.
 - **Lockfile:** the demo's `Cargo.lock` started from `native/Cargo.lock`, and every crate the two share must stay at the app's version; job Web demo fails otherwise, so the browser shows the Slint the app ships.
 - **CI:** job Web demo lints and builds the demo, then drives it in headless Chromium (`native-web-demo/test/demo.test.mjs`): every scene by `set_scene` and by real clicks, every control that needs Windows, the looks, less motion, and no console error.
