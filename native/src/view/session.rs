@@ -195,7 +195,7 @@ impl Session {
         }
     }
 
-    /// The window's height in logical pixels, one for every view (D60): the
+    /// The window's height in logical pixels, one for every view (D62): the
     /// Window height setting, 85% of it with Compact rows
     /// (`FlyoutWindow.content-height`). It does not follow the content, so
     /// `Host::navigated` fits the window to the same height whatever view

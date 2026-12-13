@@ -172,7 +172,7 @@ pub fn own_tile(t: &TrayUsage, name: &str) -> OwnTile {
 /// The last 15 minutes of all the apps together, for the tile "Memory, all
 /// apps": each step is the sum of the apps' memory at that step, the
 /// histories lined up at their newest end (an app that started later has
-/// fewer steps). The rows carry no sparkline of their own (D60): one app's
+/// fewer steps). The rows carry no sparkline of their own (D62): one app's
 /// last 15 minutes are in its card, with its CPU.
 pub fn summed_history(s: &HostSnapshot) -> Vec<f64> {
     let histories: Vec<&[f64]> = s

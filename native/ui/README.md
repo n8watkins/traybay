@@ -1,6 +1,8 @@
 # Traybay's native window and widget kit
 
-The native window must look exactly like today's Traybay (`app/ui`), with the changes the owner approved on 2026-11-25 and 26.
+The native window began as an exact copy of the web view window (`app/ui`), with the changes the owner approved on 2026-11-25 and 26.
+Since D62 it has the look Traybay shares with Pulse: a plain window, soft tiles, pills, and details that open in place as cards under what opened them, in a window that keeps one height.
+Where a spec below says "today's", it means the words and figures of the web view window, which the native window still uses unless D62 changed them.
 This folder holds the shell (one window and its navigation), the shared look (theme tokens and widgets), one stub per view, and the gallery that shows them all.
 Build views from these pieces only.
 
@@ -37,7 +39,7 @@ A view lane adds nothing to a shared file.
 - `views/<name>-model.slint` holds what Rust fills: one global `<Name>Model`, and every struct and enum it uses.
   It holds no component.
   Every type it exports starts with the view's name in PascalCase (`HubLine`, `AllAppsGroup`, `PanelOpen`), so two lanes never export the same name through the chain: Slint only warns about a duplicate, and Rust then sees one of them (`view::router`'s tests check the prefix).
-- `views/<name>.slint` holds one component `<Name>View` (its title bar, its `ScrollArea`, and for the hub its bottom bar), and any components only it uses.
+- `views/<name>.slint` holds one component: `<Name>View` for a page (its title bar, its `ScrollArea`, and for the hub its bottom bar), or `<Name>Card` for a view that opens in place (the app panel, Details, History: the card's content, which the hub and All apps put in a `CardFrame`), and any components only it uses.
 - `src/view/<name>.rs` has `fill(ui: &dyn Models, ctx: &mut Ctx)`, called with the latest snapshot whenever the view shows or the snapshot changes, and `wire(ui: &dyn Models)`, called once per window to connect the global's callbacks.
   A callback asks for things through `view::intent` (below) and for other views through `Nav`.
   `ctx.arrived` is true on the first fill after the view began to show (opened, gone to, come back to by Back, or a new window), where today's view mounts: read a history then, or forget a "Copied" from an earlier visit; it is false on the refills of later snapshots.
@@ -45,6 +47,8 @@ A view lane adds nothing to a shared file.
 - `SHOTS` in the same module lists the view's golden pictures (`router::Shot`: a state name, a fixture, an app id, Compact or not, the height limit, and an optional `stage`).
   Add a state by adding a line; the golden test renders each in the shell's window, in light, dark and High Contrast.
   A state no fixture has comes from `stage`, a function in your module that changes the shot's copy of the snapshot, adds recent warnings or arms an action (`router::Stage`) before the fill; the fixtures stay as they are.
+  A state that only the window holds (the problems layer open, a card's More unfolded) is set by the stage's `after`, which runs on the models after the fill.
+  A shot of a card shows the window as it is once the card has scrolled into view; a shot whose height is over 600 (`WHOLE`) shows the whole page at its natural height, for reading every part in one picture.
   Times in the pictures show as the owner's window shows them, Pacific Standard Time (a fixed UTC-8) on an American 12-hour clock ("08:01 AM"), so they match on every PC and runner and line up with today's window rendered there; the window itself uses the PC's time zone and the user's clock setting (`format::since`).
 - Its tests go in its module; helpers only one view needs go in its module too, not in `format.rs`.
 
@@ -68,7 +72,7 @@ Ask the shell lane for anything in the kit:
 
 ### Definition of done for a view lane
 
-- The view looks exactly like today's in light, dark and High Contrast, with the approved differences in its spec below; the side-by-side sheets show it.
+- The view matches its spec below in light, dark and High Contrast.
 - Its `SHOTS` cover its states (at least Normal and Compact, and each state its spec names); its golden images are refreshed and looked at.
 - `npm run check:native` passes on Linux and Windows.
 - Every control takes the keyboard focus, shows the ring and has its role, label and state; rows move with the arrow keys.
@@ -92,7 +96,6 @@ A reply comes back on the UI thread to a closure that gets the window's models (
 | The window height | `send(Intent::WindowHeight(name))` | `Intent::WindowHeight("medium".into())`; `short`, `medium` or `tall` |
 | An app's memory warning | `send(Intent::MemoryWarning { app, mb })` | `Intent::MemoryWarning { app: id, mb: Some(1024) }`, in MiB, or `mb: None` to turn it off (D38); refused for an app the snapshot does not have and outside 16 MB to 1 TB (`settings::MEMORY_WARNING_MB`) |
 | A host command | `send(Intent::HostCommand(name))` | `Intent::HostCommand("checkUpdates".into())`; or `reloadSettings` |
-| The footer's sign-in switch | `send(Intent::ToggleSignIn)` | turns Start at sign-in the other way; the host writes the sign-in entry from the setting, except in a home of its own (D47) |
 | An app's action | `send(Intent::Action { app, action, component })` | `Intent::Action { app: id, action: "stop".into(), component: None }`; armed by the first press when it asks to confirm, shown armed on the next fill (`ctx.confirms`). A row's button carries both ids: `RowData.action-id` (set by `rows::row_data`) comes back in `RowList.act(id, action)`, so a view keeps no map of its own |
 | One of Traybay's targets | `send(Intent::OpenHost(target))` | `Intent::OpenHost(HostTarget::Log)`; `Log`, `Folder`, `SettingsFile`, `ReleasePage` (`HostTarget::from_name("log")`) |
 | An app's item | `send(Intent::OpenItem { app, kind, key })` | `Intent::OpenItem { app: id, kind: "open".into(), key: "logs".into() }`; `kind` `open` (by key) or `menu` (by index) |
@@ -104,6 +107,8 @@ A reply comes back on the UI thread to a closure that gets the window's models (
 | Copy any text | `copy(text, done)` | `copy(line, \|_, _\| {})` |
 
 Navigation is `Nav.go(View, id)`, `Nav.back()` and `Nav.close()` in Slint.
+`View.panel`, `View.details` and `View.history` are cards: going to one opens it on the page that shows (`Nav.page`, the hub or All apps), in the place of a card that was open, and `Nav.back()` closes it.
+`Nav.view` is the card or, with none open, the page; `Nav.id` is the app of a panel or of one app's history.
 
 ## The views
 
@@ -114,17 +119,26 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 
 ### Hub (copies `Hub.tsx`, the `HubHead` and `HubFoot` parts and `components/UpdateBanner.tsx`)
 
-- Title bar: logo, "Traybay", the level pill (`format::level_words(level)`), the summary (`format::title_summary(memory.n8Mb)`, "1.9 GB" only, the owner's choice of 2026-11-29; hovering it shows `format::title_summary_label`, "3 of 4 running · N8 1.9 GB in all", which a screen reader reads too), Settings, Close.
-  The hub's bar is tighter than a crumb's (6 px between its parts, 8 px from the logo to the title) and the summary takes the room before the buttons, so it fits on one line beside "Needs attention"; `hub::tests::the_summary_fits_beside_the_pill_on_one_line` checks every shot (`TitleProbe.summary-cut`), with Segoe UI too on Windows.
-- Under it, when something is wrong, the amber line with the reason only (`AlertLine`, `reason`); the summary stays in the title bar.
-- The watching note (`legacyTray`) with its own "Learn more" link, the update banner (`format::update_line(update)`), then the apps.
+- Title bar: logo, "Traybay", the level pill (`PillButton`, `format::level_words(level)`), Settings, Close.
+  The pill opens what it names: the problems layer while something is wrong (`reason`), else the Status details card.
+- Under it, when something is wrong and no row says so, the line with the reason only (`AlertLine`, in the level's color).
+  `hub::alert_carried` is that rule: the line is left out when an app in the main view at the attention or problem level is named by the reason, or the reason is a manifest problem, which has a row of its own; the pill still opens the reason.
+- Two tiles (`SummaryTile`), which stay in place over the list: "Memory, all apps" (`format::title_summary(memory.n8Mb)`, with the last 15 minutes of every app added up, `hub::summed_history`) opens the Resource history card, and "Traybay itself" (`hub::own_tile`: its memory, "its window 88 MB" beside it while the window is counted apart) opens the Status details card.
+  Each tile's name for a screen reader says the whole figure (`format::title_summary_label`, "3 of 4 running · 1.9 GB in all"; "Traybay itself, 13 MB, its window 88 MB").
+  In Compact the tiles have no chart and shorter titles.
+- The list (`ScrollArea`): the card a tile opened, at its top; the watching note (`legacyTray`) with its own "Learn more" link; the update banner (`format::update_line(update)`); then the apps.
 - The apps in the main view: `format::main_view_apps(apps)` (those with `inMainView`), each an `AppRow` from `rows::row_data`, Start or Stop as today, no action while watching.
+  A row has no sparkline: an app's last 15 minutes are in its card.
+  A press on a row opens the app's card under it (`PanelCard` in a `CardFrame`); the open row shows only the icon and the name, as the card's heading, and the card carries its figures, its line and its actions.
 - A manifest that could not be read: a `ProblemRow` per `problems` entry, after the apps.
 - The "more" line (`MoreLine`), words only, with `more.text`, only when `more` is present; it opens All apps (`Nav.go(View.all-apps, "")`).
-- The divider, then Traybay's own row: an `AppRow` with the id `traybay`, so it stays in the arrow-key order, line "This app", its private memory and window memory as today; it opens the status details.
 - An empty hub says today's "No apps yet." line.
-- Bottom bar: the sign-in box (`Intent::ToggleSignIn`, a box in both states, disabled with today's tooltip when `signInForeign` or a settings error), History, Log.
-- Approved differences: the more line and the main-view filter (D32); Compact rows (D35); the status card is gone, its words are in the title bar.
+- Bottom bar: History (opens and closes the Resource history card) and Log.
+  Start at sign-in is in Settings only.
+- The problems layer: the reason on a card over the list, the rest dimmed behind it (`Theme.scrim`; nothing is dimmed under High Contrast, where the card has a border).
+  Escape, its Close, a click outside it or a second press on the pill closes it, and the focus is on the pill again; "Open status details" goes on to that card.
+- One card at a time: opening one closes the one that showed; Escape or a second press on what opened it closes it, and the focus is on what opened it.
+- Approved differences from the web view window: the more line and the main-view filter (D32); Compact rows (D35); the look, the tiles, the cards in place and the problems layer (D62).
 
 ### Pinned apps: All apps (no counterpart today; approved 2026-11-25, D32)
 
@@ -132,38 +146,42 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 - Two groups, "In the main view" and "Not in the main view" (`GroupHeading`), from `format::all_apps_groups(apps)`: every app `pins::in_hub` keeps, by `inMainView`, in the snapshot's order; a group with no app is left out.
 - Each row is an `AppRow` with its Start or Stop as in the hub, and a Pin or Unpin action (`Intent::Setting { key: "pinned", .. }`): Unpin on a pinned app, Pin on an unpinned one.
   An app pulled into the main view by trouble is in the first group with Pin.
-- A row opens the app's panel; Back from the panel returns to All apps.
+  Pin and Unpin are always drawn, so a touch reaches them with no hover first.
+- A row opens the app's card under it, on this page; Back still leads to the hub.
 - Hiding never changes what runs: Unpin does not stop the app.
 - Shots: `pinned` at least, Normal and Compact.
 
 ### App panel (copies `Panel.tsx`, with `PanelHead`)
 
-- Title bar: Back, the app's small icon, its name (elided), the pill with `pending` or `words`, its Start or Stop and Restart (`format::row_action`, `format::restart_action`), Close.
-- Sections as today: State (`format::row_line`, the detail, `format::panel_figures`, GPU, description, notes, the app's other actions), Components (`ComponentRow` with `format::component_actions`), Last 15 minutes (`Chart` from `format::chart`, `chart_words`, with "24 hours, 7 days" opening this app's history), Processes (`Table`, `format::table_row_label`), Open (`OpenLinks`, `Intent::OpenItem`), and the app's settings (`ToggleRow`s: `enabled`, `autoStart`, `hosted`, then Memory warning).
+- A card under the app's row (`PanelCard`), on the hub or on All apps; the row above it is its heading, and it has no title bar of its own.
+- From the top: the figures on a line of their own (`format::panel_figures`: "644 MB · 12% CPU", or "1.2 GB inside WSL · 3% CPU" when the app reports memory the PC does not see in its processes); what the app is doing (`format::row_line`) with its Start or Stop and Restart beside it (`ActionButton`s from `format::row_action`, `format::restart_action`); its detail, GPU, description and notes; the last 15 minutes (`Chart` from `format::chart`, `chart_words`) with "24 hours and 7 days", which opens this app's history card; Components (`ComponentRow` with `format::component_actions`).
+- Then "More" (`MoreRow`), closed whenever the card opens or another app's card takes its place: the app's other actions, Processes (`Table`, `format::table_row_label`), Open (`OpenLinks`, `Intent::OpenItem`), the app's settings under "In Traybay" (`ToggleRow`s: `enabled`, `autoStart`, `hosted`, then Memory warning) and its version.
 - Memory warning (D38, no counterpart today): a `ToggleRow` after Turned on, off by default; on, a row of toggle `SmallButton`s, 250 MB, 500 MB, 1 GB, 2 GB and 4 GB, with the app's suggestion (`suggestedWarningMb`) and the value in force added when they are not presets, and "suggested" under the suggestion.
   Turning it on takes the suggestion, else 1 GB; every change is `Intent::MemoryWarning`.
-- `ctx.app` names the app; the router falls back to the hub when it leaves the snapshot.
-- Approved differences: none beyond the kit's look.
+- `ctx.app` names the app; the router closes the card when the app leaves the snapshot.
+- Compact opens the same card, with the same actions; there is no setting for it.
 
 ### Details (copies `Details.tsx`)
 
-- Title bar: Back, "Status details", Close.
-- Overall (`KeyValues`) with "Copy status" (`copy_status`, then "Copied" or "Could not copy" for 2.5 s), Apps, Problems, Recent warnings (`WarningList` from `ctx.warnings`), and the times from `format::since` (the Windows clock setting).
+- A card at the top of the hub's list (`DetailsCard`), joined to Traybay's own tile; the pill opens it too while nothing is wrong.
+- Overall (`KeyValues`) with "Copy status" (`copy_status`, then "Copied" or "Could not copy" for 2.5 s), Apps (an app's state in sentence case, "Ready"), Problems, Recent warnings (`WarningList` from `ctx.warnings`), the files, and the times from `format::since` (the Windows clock setting).
 - No whole-PC memory (D34).
-- The tray's status line opens this view (`Shell::show_view`).
+- The tray's status line opens the window on this card (`Shell::show_view`).
 
 ### Settings and About (copies `Settings.tsx`)
 
 - Settings: Back, "Settings", Close; the Traybay group (`ToggleRow`s for `notifications`, `checkUpdates`, `betaUpdates`, and Check now with `Intent::HostCommand("checkUpdates")`), "Shown in Traybay" (`hosted` per app), and the files links (settings file, Reload, folder, log).
   Start at sign-in shows its state from `settings.launchAtSignIn` and is disabled, with today's hint for a locked entry, only when another program made the entry (`signInForeign`); since the switch the native shell owns the entry (D47).
 - New, approved (D35): Compact, a switch (`Intent::Setting { key: "compact", .. }`, Normal by default), and Window height, a three-way choice Short (400, the default), Medium (500) and Tall (600) (`Intent::WindowHeight`).
-  The shell applies both from the snapshot on every fill and reveal (`Theme.compact`, `Theme.height-limit`) and fits the window; the view only draws them from `settings.compact` and `settings.windowHeight`.
+  The shell applies both from the snapshot on every fill and reveal (`Theme.compact`, `Theme.height-limit`) and sizes the window; the view only draws them from `settings.compact` and `settings.windowHeight`.
+  Window height is the window's height, not a limit: the window is that tall on every page and with any card open, and 85% of it with Compact rows (D62).
+- Settings and About are the two pages with Back; the window does not change height when either opens.
 - About: Back, "About Traybay", Close; today's version line (`Traybay <version>`, the end of `Settings.tsx`) on a view of its own, with the release page (`Intent::OpenHost(HostTarget::ReleasePage)`) when an update names one.
 
 ### History (copies `History.tsx`)
 
-- Title bar: Back, "Resource history", Close.
-- The range buttons "24 hours" and "7 days" (toggle `SmallButton`s), then one section per app: `HistoryOf::All` (every app shown in Traybay, then Traybay), or one app when `ctx.app` names it (from the panel).
+- A card at the top of the hub's list (`HistoryCard`), joined to the all-apps tile; History in the bottom bar opens and closes it too.
+- The range buttons "24 hours" and "7 days" (toggle `SmallButton`s in a `SegmentTrack`), then one section per app: `HistoryOf::All` (every app shown in Traybay, then Traybay), or one app when `ctx.app` names it (from the app's card, with "History of every app" to widen it).
 - Each section: the app's icon and name (`SectionHeading` `plain`), then "Reading" until the reply, the `Chart` and its legend, or "Nothing recorded in the last 24 hours." / "7 days."
 - Read with `intent::history` when the view arrives (`ctx.arrived`, as `History.tsx` reads on mount) and when the range changes, not on every fill; drop a reply whose `of` or `range` is not what shows.
   The reply always comes, with no items when there is nothing to read.
@@ -193,18 +211,20 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
 
 ## Widgets
 
-- `TitleBar`: the hub's (logo, "Traybay", level pill, summary from `view::format::title_summary` (the memory), Settings, Close) and the crumbs' (`back`, an optional small app icon, the title elided, a pill, `actions` as `BarAction`s from `view::action`).
-- `BottomBar`: the sign-in box (`switch-*`) and `links` as `BarLink`s.
-- `AlertLine`: the one amber line under the title bar when something is wrong; only what is wrong.
+- `TitleBar`: the hub's (logo, "Traybay", the level pill as a button with `pill-opens`, Settings, Close) and a page's (`back`, the title elided, Close).
+- `BottomBar`: `links` as `BarLink`s.
+- `AlertLine`: the one line under the title bar when something is wrong and no row says so, in its `level`'s color; only what is wrong.
+- `SummaryTile`: a soft tile with a title, a figure and a sparkline, which opens a card (`open` joins it to the card: the card's fill and square bottom corners); in Compact one line with no sparkline.
+- `CardFrame`: a card that opens in place, joined to the row or tile above it (`round-top-left`, `round-top-right` for the corner nothing is joined to); a group with the card's name for a screen reader.
+  When it opens it asks the view's `ScrollArea` to show it (`Reveal`): the list scrolls the least distance that shows the card with its row, and the top of a card taller than the room.
+- `MoreRow`: the row inside a card that unfolds the rest ("More", with a chevron and its expanded state).
 - `RowList` (a stable `[RowData]` model, rows built by `view::rows::row_data`), `AppRow`, `ProblemRow` (a manifest that could not be read; one line in Compact), `MoreLine`.
   An app row's text stops 10 px before its figures, or where they would be (today's empty grid column); a problem line wraps to two lines in Normal, as `.app .line.problem`; a row without an action keeps today's 26 px in Normal and a Compact button's 24 px in Compact, so Traybay's own figure lines up with the apps'.
-  An `AppRow` may carry an `extra` text button after its action (All apps' Pin or Unpin): the row's third part for the arrow keys, its hover and `rows::refocus`, as wide as `extra-widest` in every row so the figures line up.
-  With `extra-on-hover` (All apps, off by default) the button shows only while the row is hovered or has the focus, drawn over the sparkline's slot (`ExtraPart`, `overlay`); it keeps its place in the tree, so Tab, the arrow keys and a screen reader reach it undrawn.
-  Undrawn, it takes no mouse: a press there (a touch, with no hover first) goes to the row and opens the app's panel, never to an unseen Pin (`all_apps::tests::pin_over_the_sparkline_acts_only_while_it_is_drawn`).
+  An `AppRow` may carry an `extra` text button after its action (All apps' Pin or Unpin): the row's third part for the arrow keys, its hover and `rows::refocus`, as wide as `extra-widest` in every row so the figures line up; it is always drawn (`all_apps::tests::pin_is_always_there_and_a_press_on_the_row_opens_its_card`).
   A row stays hovered while the mouse is on one of its buttons, as today's `.app:hover`.
-  Compact rows have no sparkline, so the button stays drawn there.
-- `Pill`, `Tag`, `AppIcon` (28, 24 small, 18 compact, with the level dot; an app without a readable icon gets a tile of its initials on a color from its id, one initial under 20 px, `AppMark` from `Icons::mark`; docs/DECISIONS.md, D52), `ProgressBar`.
-- `IconButton`, `SmallButton` (plain, primary, or a toggle that looks primary when `checked`; `widest` keeps one width across its words), `LinkButton`, `LinkSwitch`, `TextLink`, `HeadLink`; armed buttons show `armed`, which Rust sets.
+  A row whose card is open (`open`) shows only its icon and name, with the card's fill and square bottom corners; `expandable` gives it the expanded state a screen reader says.
+- `Pill`, `PillButton` (the pill as a button, the hub's), `Tag`, `AppIcon` (28, 24 small, 18 compact, with the level dot; an app without a readable icon gets a tile of its initials on a color from its id, one initial under 20 px, `AppMark` from `Icons::mark`; docs/DECISIONS.md, D52), `ProgressBar`.
+- `IconButton`, `ActionButton` (a card's Start, Stop or Restart: a glyph and a word), `SmallButton` (plain, primary, or a toggle that looks primary when `checked`; `widest` keeps one width across its words; `segment` inside a `SegmentTrack`, the track a choice of ranges sits in), `LinkButton`, `QuietLink` (a muted link with a chevron), `TextLink`, `HeadLink`; armed buttons show `armed`, which Rust sets.
 - `Banner` (`BannerKind` info, attention or problem; glyph, text, detail, progress, two buttons, a link that opens more text).
   With a `link`, pass the paragraph's `words` too (`format::words(text)`, set once, not on every fill): the words flow in 1.45 line boxes and the link follows the last one on its line, as today's inline "Learn more" (without `words` the paragraph wraps as usual and the link goes under it).
 - `Section` (a labelled region), `SectionHeading` (with `has-links` for links at the right, or `plain` with an app icon for the history), `GroupHeading`, `Divider`, `Switch`, `ToggleRow`.
@@ -223,15 +243,18 @@ The tray menu and the logs (`tray.rs`, `shell.rs`, `main.rs`) are outside the wi
 
 ## Behaviour the kit gives every view
 
-- Every open by the tray icon shows the hub, as today; the tray's status line opens the status details; either way Back leads only to the hub.
-- A new view puts the keyboard focus at its top, where a screen reader says its title (`Nav.title`, which the router sets), and Tab goes on to its first control.
+- Every open by the tray icon shows the hub, as today; the tray's status line opens the hub with the Status details card open.
+- The window keeps one height (D62): the Window height setting (400, 500 or 600), and 85% of it with Compact rows (340, 425, 510), on every page, with any card open and with any number of apps (`Session::content_height`, `FlyoutWindow.content-height`; `router::tests::the_window_keeps_one_height_and_a_card_is_no_visit`).
+  A page or a card that needs more scrolls inside it.
+- A new page puts the keyboard focus at its top, where a screen reader says its title (`Nav.title`, which the router sets), and Tab goes on to its first control.
+  A card is not a new page (`Nav.visit` counts pages): the focus stays on what opened it, and its group is named for a screen reader.
 - A group of controls the arrow keys move within is one Tab stop: `Pressable` and `SmallButton` take `tab-stop` (default true), and the group sets it false on all but one (Settings' window height: the chosen one, the first when none is chosen).
 - Keyboard: every control takes the focus from Tab and shows the ring; `AppRow` moves with Up, Down, Home, End, Left and Right as `keyboard.ts` does (`RowFocus`), and Rust can focus a row by app id (`RowFocus.to-id`), even a row a reorder just made anew.
 - Focusing a control in the list scrolls it into view, by the least distance that shows it; the title bar's and bottom bar's controls never scroll the list.
   The scroll is Slint's own (a newly focused item scrolls every `Flickable` around it into view, smoothly unless Windows' animations are off); the kit adds none, so there is one scroll, never two that add up.
 - An action that asks to confirm is armed by the first click for 4 seconds, held by app, action and component in Rust, so a refresh or a reordered list keeps it on its app; any view change and hiding the window disarm everything.
-- A panel (or one app's history) whose app leaves the snapshot falls back to the hub, and Back forgets views of apps that are gone.
-- Escape goes back, or in the hub hides the window; Back returns to the view before.
+- An app's card (or one app's history) closes when its app leaves the snapshot, and Back forgets views of apps that are gone.
+- Escape closes the problems layer, else the open card, else goes back, or in the hub hides the window; Back returns to the page before.
 
 ## Rules for every view
 

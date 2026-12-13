@@ -30,7 +30,8 @@ use crate::view::session::{self, Session};
 
 /// How long a hidden window is kept before it is dropped (D17).
 pub const KEEP_HIDDEN: Duration = Duration::from_secs(10);
-/// The window's width in logical pixels; its height follows its content.
+/// The window's width in logical pixels; its height is the Window height
+/// setting's (`Session::content_height`).
 const WIDTH: f64 = 380.0;
 /// After a drop, how long to wait before trimming (what the window left
 /// behind is freed by then).
@@ -411,8 +412,8 @@ impl Hub {
         // area by the taskbar, bottom-right by default.
         let anchor = anchor.unwrap_or(Rect::new(work.right(), work.bottom(), 1, 1));
         let scale = monitor.scale;
-        // As tall as the view wants, up to the height-limit setting; the
-        // view's scroll area takes the rest (`Session::content_height`).
+        // As tall as the Window height setting says, whatever shows (D62);
+        // the view's scroll area takes the rest (`Session::content_height`).
         let content = f64::from(content);
         let width = (WIDTH * scale).round() as i32;
         let wanted = (content * scale).round() as i32;

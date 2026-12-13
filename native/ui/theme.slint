@@ -1,7 +1,7 @@
 // Traybay's look as tokens: every colour, size, radius and gap of the
 // window, light and dark, and the system's own colours under High Contrast.
 // The sizes and gaps began as the web view window's (app/ui/src/style.css);
-// the colors and radii are the family look it shares with Pulse (D60). Rust
+// the colors and radii are the family look it shares with Pulse (D62). Rust
 // sets `dark`, `contrast` and `system` when a window is created (src/view/theme.rs); every widget reads the tokens here,
 // never a colour of its own.
 
@@ -58,7 +58,7 @@ export global Theme {
 
     // Colors. The neutrals, the accent and the chart colors are Pulse's
     // (its `Theme` in apps/native/ui/panel.slint), so the two tray apps read
-    // as one family (docs/DECISIONS.md, D60): a plain window, soft tiles on
+    // as one family (docs/DECISIONS.md, D62): a plain window, soft tiles on
     // it with no line around them, green switches, memory in violet and the
     // processor in blue. The level colors are Traybay's own.
     out property <color> bg: contrast ? system.canvas : dark ? #0d0f0e : #ffffff;

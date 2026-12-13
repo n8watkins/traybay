@@ -47,9 +47,6 @@ pub enum Intent {
     MemoryWarning { app: String, mb: Option<u32> },
     /// `reloadSettings` or `checkUpdates` (`commands::host_command`).
     HostCommand(String),
-    /// The footer's "Start at sign-in" switch: turns it the other way
-    /// (`commands::sign_in_command`; the host writes the entry, D47).
-    ToggleSignIn,
     /// An action of an app, or of one of its components. One that asks to
     /// confirm is armed by the first press and runs on the second within 4 s
     /// (`view::confirm`); the armed state shows on the next fill.
@@ -136,9 +133,6 @@ pub fn resolve(
             commands::set_memory_warning(app, mb.map(u64::from)).map(Effect::Send)
         }
         Intent::HostCommand(name) => commands::host_command(&name).map(Effect::Send),
-        Intent::ToggleSignIn => commands::sign_in_command(snapshot)
-            .map(Effect::Send)
-            .ok_or_else(|| "not ready".into()),
         Intent::Action {
             app,
             action,
@@ -444,23 +438,16 @@ mod tests {
         assert!(send(Intent::HostCommand("shutdown".into())).is_err());
         assert!(send(Intent::WindowHeight("500".into())).is_err());
         assert!(send(setting("anything", true, None)).is_err());
-        // Before the first snapshot, which says what the setting is now.
-        assert!(resolve(Intent::ToggleSignIn, None, &folders()).is_err());
     }
 
-    /// D47: the switch and the setting's key both change Start at sign-in;
-    /// the host writes the entry from the setting.
+    /// D47: the setting's key changes Start at sign-in; the host writes the
+    /// entry from the setting.
     #[test]
-    fn start_at_sign_in_changes_by_the_switch_and_by_its_key() {
-        let mut s = fixture("busy");
+    fn start_at_sign_in_changes_by_its_key() {
+        let s = fixture("busy");
         for on in [true, false] {
             assert_eq!(
                 resolved(setting("launchAtSignIn", on, None), &s),
-                Ok(Effect::Send(Command::SetLaunchAtSignIn(on)))
-            );
-            s.settings.launch_at_sign_in = !on;
-            assert_eq!(
-                resolved(Intent::ToggleSignIn, &s),
                 Ok(Effect::Send(Command::SetLaunchAtSignIn(on)))
             );
         }

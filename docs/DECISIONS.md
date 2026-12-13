@@ -1035,3 +1035,34 @@ A spike (pull request #114) proved it, but had to copy parts of traybay-core, be
 - **traybay-platform gets a third arm** for targets that are neither Windows nor Unix (`spawn`, `signal`, `folders`): nothing can be started or stopped there, and the calls say so (`Unsupported`, `false`).
   The alternative was to keep the demo off the crate and pass the clock format and High Contrast in through the window's host; that would have changed `view::format` and `view::theme` for the demo's sake, while the third arm is a few lines that leave every caller as it is, and `locale` and `contrast` already have non-Windows answers.
 - **CI:** job Lint runs clippy on traybay-core without `host`, and on it and traybay-platform for `wasm32-unknown-unknown`, so neither half stops building unnoticed.
+
+## D62. The window takes the look Traybay shares with Pulse: details open in place, in a window of one height (2026-12-13)
+
+The owner compared three looks for the native window on a live preview and chose the one it shares with Pulse, then asked for two things on top of it: details that open in place, under what was clicked, and a window that does not change height while he moves around in it.
+This is the window's one look; there is no setting for it and no code of the looks that were not chosen.
+
+- **The look:** a plain window, soft tiles and cards, pills for states, a muted link with a chevron for the way to more (`Theme`, `SummaryTile`, `CardFrame`, `PillButton`, `ActionButton`, `QuietLink`, `MoreRow`).
+  The sizes, gaps and type are the ones the window had; the colors and radii are the family's.
+  Under High Contrast every token still maps to the system's colors, and nothing is dimmed.
+- **Cards in place:** an app's details open as a card under its row, joined to it; the Resource history and the Status details open as cards at the top of the list, joined to the tile that opened them.
+  One card shows at a time, Escape or a second press on what opened it closes it, and the keyboard focus stays on what opened it.
+  A card's "More" row unfolds what is needed less often (the app's other actions, its processes, what it opens, its settings, its version), so a card opens short.
+  Settings, with About behind its version line, and All apps stay pages with Back: they are places to go to, not a detail of one thing on the hub.
+  In the router the three card views are still views (`View::Panel`, `Details`, `History`), shown on a page (`Router::page`); the views kept their models, their fills and their tests.
+- **One height:** the window is as tall as the Window height setting says (Short 400, Medium 500, Tall 600 logical pixels), and 85% of that with Compact rows (340, 425, 510), on every page, with any card open and with any number of apps.
+  Compact is for a smaller window, so it takes a share of the same setting and not a second setting.
+  The setting was a limit before ("how tall the window grows before the list scrolls"); the window grew with the list and changed height from page to page.
+  A height that follows the hub's rows was tried first and dropped: Slint reads a layout's preferred height only once a frame is drawn, so a window sized before its first frame, or right after a page change, was sized from a stale figure (131 px for a hub with rows, in a test).
+  A fixed height needs no measurement, is the same before and after the first frame, and a short list leaves empty room in the window: the price of a window that never jumps.
+- **A row already says what is wrong:** the line under the title bar repeats the reason only when no row carries it (`hub::alert_carried`: an app in the main view at the attention or problem level that the reason names, or a manifest problem, which has a row of its own).
+  The pill always opens the reason, as a layer over the list with Close, Escape and a click outside.
+- **Sparklines:** the rows have none.
+  A tiny line per row with no scale said little and took the room the figures and the action need at 380 px; the two tiles carry the last 15 minutes that matter at a glance (every app added up, and Traybay itself), and an app's own last 15 minutes are in its card as a chart with a scale, its CPU and the way to 24 hours and 7 days.
+  Pin and Unpin in All apps no longer hide behind a sparkline's slot, so a touch reaches them.
+- **Compact:** a Compact row keeps its one action (Start or Stop), and a press on it opens the same card in place with the same actions as a Normal row.
+  There is no setting for either: a second kind of row that opens something else would be a second window to test and to explain.
+- **Start at sign-in** is in Settings only; the hub's bottom bar keeps History and Log.
+  The state it could show in the hub (another program made the sign-in entry, so Traybay leaves it alone) is shown where the setting is: the switch is locked with that reason under its name (`settings::tests`, golden `view-settings/sign-in-foreign`).
+- **Words:** Traybay's own tile says "its window 88 MB" (it said "window 88 MB"); an app whose memory is inside WSL says "1.2 GB inside WSL · 3% CPU" in its card, and its row shows its CPU where every other row does (it said "in WSL" there); states in the Status details table start with a capital ("Ready"); the star after a figure in that table has its legend under the table.
+- **What it costs:** the software renderer and Segoe UI stay (D41), no font or image was added besides one small glyph, and two glyphs left with the sign-in box.
+  The memory of the hidden app and of the open window is measured against main on a Windows runner by the manually started workflow `Native memory` (`native/scripts/measure.ps1`), never on a PC someone is using.
