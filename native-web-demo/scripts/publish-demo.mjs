@@ -9,9 +9,13 @@
 //
 // The script is app-agnostic on purpose: another app's release job copies it
 // and the workflow job and changes only --app. --dry-run prints each key,
-// content type and cache header and calls nothing. A real run needs wrangler
-// on the PATH (or WRANGLER_BIN) and CLOUDFLARE_API_TOKEN and
-// CLOUDFLARE_ACCOUNT_ID in the environment.
+// content type and cache header and calls nothing.
+//
+// It uses R2's S3-compatible API through the AWS CLI (on GitHub's ubuntu
+// runners; AWS_BIN overrides the command), because a token limited to one
+// bucket is an object-level token, and those work only with the S3 API, not
+// with the REST API wrangler uses. A real run needs R2_ACCESS_KEY_ID,
+// R2_SECRET_ACCESS_KEY and CLOUDFLARE_ACCOUNT_ID in the environment.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,6 +75,55 @@ export function latestBody({ app, version, demo }) {
   return `${JSON.stringify({ version, path: `${app}/${version}/`, demo }, null, 2)}\n`;
 }
 
+/** R2's S3-compatible endpoint for an account. */
+export function endpointFor(accountId) {
+  if (!/^[0-9a-f]{32}$/i.test(accountId)) throw new Error("CLOUDFLARE_ACCOUNT_ID is not a 32-character account id");
+  return `https://${accountId}.r2.cloudflarestorage.com`;
+}
+
+/** The AWS CLI's `head-object` arguments for a key. */
+export function headArgs({ endpoint, bucket, key }) {
+  return ["s3api", "head-object", "--endpoint-url", endpoint, "--bucket", bucket, "--key", key];
+}
+
+/** The AWS CLI's `put-object` arguments for one upload. */
+export function putArgs({ endpoint, bucket, upload }) {
+  return [
+    "s3api", "put-object", "--endpoint-url", endpoint, "--bucket", bucket, "--key", upload.key,
+    "--body", upload.file, "--content-type", upload.type, "--cache-control", upload.cache,
+  ];
+}
+
+/** True for the AWS CLI's "404 Not Found" from head-object, and nothing else. */
+export function is404(stderr) {
+  return /\(404\) when calling the HeadObject operation/.test(stderr);
+}
+
+/**
+ * The environment the AWS CLI runs in: the R2 key pair as AWS credentials,
+ * region `auto` (R2 ignores it), no pager, and checksums only when an
+ * operation requires them (recent CLI versions add a CRC checksum trailer to
+ * every upload by default, which R2 does not document support for).
+ */
+export function s3Env(env) {
+  for (const k of ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "CLOUDFLARE_ACCOUNT_ID"]) {
+    if (!env[k]) throw new Error(`${k} is not set`);
+  }
+  return {
+    endpoint: endpointFor(env.CLOUDFLARE_ACCOUNT_ID),
+    env: {
+      PATH: env.PATH,
+      HOME: env.HOME,
+      AWS_ACCESS_KEY_ID: env.R2_ACCESS_KEY_ID,
+      AWS_SECRET_ACCESS_KEY: env.R2_SECRET_ACCESS_KEY,
+      AWS_DEFAULT_REGION: "auto",
+      AWS_PAGER: "",
+      AWS_REQUEST_CHECKSUM_CALCULATION: "when_required",
+      AWS_RESPONSE_CHECKSUM_VALIDATION: "when_required",
+    },
+  };
+}
+
 function parse(argv) {
   const o = { dryRun: false };
   for (let i = 0; i < argv.length; i++) {
@@ -102,31 +155,30 @@ function main() {
     return;
   }
 
-  const wrangler = process.env.WRANGLER_BIN ?? "wrangler";
+  const { env, endpoint } = s3Env(process.env);
+  const aws = process.env.AWS_BIN ?? "aws";
   const marker = `${o.app}/${o.version}/demo.json`;
   // Versions are immutable: stop when the marker is there. Anything but a
-  // clear "no such object" also stops, so an auth or network error never
-  // reads as "free".
+  // clear 404 also stops, so a 403 or a network error never reads as "free".
   let exists = true;
   try {
-    execFileSync(wrangler, ["r2", "object", "get", `${o.bucket}/${marker}`, "--remote", "--pipe"], {
+    execFileSync(aws, headArgs({ endpoint, bucket: o.bucket, key: marker }), {
+      env,
       stdio: ["ignore", "ignore", "pipe"],
     });
   } catch (e) {
     const err = `${e.stderr ?? ""}${e.stdout ?? ""}`;
-    if (/does not exist|NoSuchKey|not found|10007/i.test(err)) exists = false;
-    else throw new Error(`could not check ${marker}:\n${err}`);
+    if (is404(err)) exists = false;
+    else throw new Error(`could not check ${marker}:\n${err || e.message}`);
   }
   if (exists) throw new Error(`${marker} already exists: versions are immutable, bump the version`);
 
   for (const u of uploads) {
     console.log(`put ${u.key} (${u.type})`);
-    execFileSync(
-      wrangler,
-      ["r2", "object", "put", `${o.bucket}/${u.key}`, "--remote", "--file", u.file,
-        "--content-type", u.type, "--cache-control", u.cache],
-      { stdio: "inherit" },
-    );
+    execFileSync(aws, putArgs({ endpoint, bucket: o.bucket, upload: u }), {
+      env,
+      stdio: ["ignore", "ignore", "inherit"],
+    });
   }
   console.log(`published ${o.app} ${o.version}`);
 }
