@@ -72,6 +72,9 @@ pub struct Options {
     /// the data folder that has to wait, or an old data folder that is kept
     /// (`crate::migrate`).
     pub notices: Vec<Problem>,
+    /// The waits before restarting an app after its first, second and third
+    /// crash in 10 minutes (D14: 5 s, 30 s, 2 min); shorter only in tests.
+    pub restart_delays: [StdDuration; 3],
 }
 
 impl Options {
@@ -86,6 +89,7 @@ impl Options {
             sample_closed: StdDuration::from_secs(10),
             start_first: Vec::new(),
             notices: Vec::new(),
+            restart_delays: crate::supervisor::RESTART_DELAYS,
         }
     }
 }
@@ -810,7 +814,7 @@ impl Host {
                     info!("{id}: stopped itself on purpose; not restarted");
                 }
                 Some(_) if app.wanted => {
-                    app.crashed(now);
+                    app.crashed(now, self.options.restart_delays);
                     match (&app.gave_up, app.restart_at) {
                         (Some(why), _) => warn!("{id}: exited; not restarted again: {why}"),
                         (None, Some(at)) => warn!(

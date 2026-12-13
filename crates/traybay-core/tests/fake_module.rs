@@ -46,6 +46,49 @@ fn fake_module() -> &'static Path {
     })
 }
 
+/// Every line the hosts of this test binary log (at debug and above), with
+/// when it came; a test reads the lines that name its own app id.
+static LOG: Mutex<Vec<(Instant, String)>> = Mutex::new(Vec::new());
+
+/// Sends the host's log to [`LOG`], once per test binary.
+fn capture_log() {
+    static ONCE: OnceLock<()> = OnceLock::new();
+    ONCE.get_or_init(|| {
+        struct Capture;
+        impl std::io::Write for Capture {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                let text = String::from_utf8_lossy(buf);
+                let mut log = LOG.lock().unwrap_or_else(|p| p.into_inner());
+                for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                    log.push((Instant::now(), line.trim_end().to_string()));
+                }
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(|| Capture)
+            .with_ansi(false)
+            .with_target(false)
+            .without_time()
+            .with_max_level(tracing::Level::DEBUG)
+            .finish();
+        let _ = tracing::subscriber::set_global_default(subscriber);
+    });
+}
+
+/// The log lines that contain `text`, with when each came.
+fn log_lines(text: &str) -> Vec<(Instant, String)> {
+    LOG.lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .iter()
+        .filter(|(_, line)| line.contains(text))
+        .cloned()
+        .collect()
+}
+
 fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -60,10 +103,17 @@ struct Tray {
     host: Option<HostHandle>,
     latest: Arc<Mutex<Option<Arc<HostSnapshot>>>>,
     notices: Arc<Mutex<Vec<String>>>,
+    /// D14's restart delays unless a test shortens them.
+    restart_delays: Option<[Duration; 3]>,
 }
 
 impl Tray {
     fn start() -> Tray {
+        Tray::start_with_restart_delays(None)
+    }
+
+    fn start_with_restart_delays(restart_delays: Option<[Duration; 3]>) -> Tray {
+        capture_log();
         let dir = tempfile::tempdir().unwrap();
         let folders = Folders::under(dir.path());
         std::fs::create_dir_all(&folders.modules).unwrap();
@@ -73,6 +123,7 @@ impl Tray {
             host: None,
             latest: Arc::new(Mutex::new(None)),
             notices: Arc::new(Mutex::new(Vec::new())),
+            restart_delays,
         };
         tray.start_host();
         tray
@@ -83,6 +134,9 @@ impl Tray {
         options.tick = Duration::from_millis(200);
         options.sample_open = Duration::from_millis(500);
         options.sample_closed = Duration::from_millis(500);
+        if let Some(delays) = self.restart_delays {
+            options.restart_delays = delays;
+        }
         let latest = Arc::clone(&self.latest);
         let notices = Arc::clone(&self.notices);
         let host = host::start(options, move |event| match event {
@@ -612,6 +666,103 @@ fn another_program_stops_an_app_and_it_stays_stopped_until_started() {
         .map(|e| e.unwrap().file_name())
         .collect();
     assert!(left.is_empty(), "{left:?}");
+}
+
+/// A crash loop end to end (D14 with shortened delays): an app that keeps
+/// crashing is restarted after each delay in turn, the fourth exit in 10
+/// minutes stops the restarts, and the row and the log say why it exited
+/// (its exit code) and where its error output is; Start clears it.
+#[test]
+fn a_crash_loop_is_restarted_then_given_up_and_says_why() {
+    let delays = [
+        Duration::from_secs(1),
+        Duration::from_secs(2),
+        Duration::from_secs(3),
+    ];
+    let tray = Tray::start_with_restart_delays(Some(delays));
+    tray.write_manifest(
+        "crashloop",
+        fake_manifest(
+            "crashloop",
+            json!({ "type": "file", "intervalSeconds": 1 }),
+            &[
+                "--status",
+                "file",
+                "--interval-seconds",
+                "1",
+                "--crash-after-seconds",
+                "1",
+                "--exit-code",
+                "3",
+            ],
+            json!({ "autoStartDefault": true, "open": { "logs": "logs/" } }),
+        ),
+    );
+    let app = tray.wait_app("crashloop", "Traybay to give up on the app", |a| {
+        a.summary.starts_with("Stopped: it exited 4 times")
+    });
+    assert_eq!(app.state, "failed");
+    assert_eq!(app.level, LevelName::Problem);
+    let detail = app.detail.clone().unwrap_or_default();
+    assert!(detail.contains("exit code 3"), "{detail}");
+    let captured = tray.folders.logs.join("apps").join("crashloop.log");
+    assert!(
+        detail.contains(&captured.display().to_string()),
+        "the row names the captured error output: {detail}"
+    );
+
+    // The log: each exit with its code and the planned delay, in order.
+    let exits = log_lines("crashloop: exited");
+    let starts = log_lines("crashloop: started");
+    assert_eq!(exits.len(), 4, "{exits:?}");
+    for (i, (at, line)) in exits.iter().take(3).enumerate() {
+        assert!(line.contains("exit code 3"), "{line}");
+        let wanted = delays[i].as_secs();
+        assert!(
+            line.ends_with(&format!("restarting in {wanted} s")),
+            "{line}"
+        );
+        // The next start comes after the delay (a tick is 200 ms).
+        let next = starts
+            .iter()
+            .find(|(s, _)| s > at)
+            .unwrap_or_else(|| panic!("no start after {line}"));
+        assert!(
+            next.0 - *at >= delays[i] - Duration::from_millis(250),
+            "restarted after {:?}, not {:?}",
+            next.0 - *at,
+            delays[i]
+        );
+    }
+    let gave_up = &exits[3].1;
+    assert!(gave_up.contains("WARN"), "{gave_up}");
+    assert!(gave_up.contains("not restarted again"), "{gave_up}");
+    assert!(gave_up.contains("exit code 3"), "{gave_up}");
+    assert!(
+        gave_up.contains(&captured.display().to_string()),
+        "{gave_up}"
+    );
+    assert!(gave_up.contains("its own log"), "{gave_up}");
+
+    // The captured error output holds the app's last words from each run.
+    let text = std::fs::read_to_string(&captured).unwrap();
+    assert_eq!(
+        text.matches("crashing on purpose with exit code 3").count(),
+        4,
+        "{text}"
+    );
+
+    // Not started a fifth time.
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!(log_lines("crashloop: started").len(), 4);
+    let app = tray.wait_app("crashloop", "the row", |_| true);
+    assert!(!app.running);
+
+    // Start clears it, and it runs again.
+    tray.action("crashloop", "start", None);
+    tray.wait_app("crashloop", "the app to run after Start", |a| {
+        a.running && !a.summary.starts_with("Stopped")
+    });
 }
 
 /// The seconds in "Exited; restarting in N s".
@@ -1229,6 +1380,7 @@ fn tray_with_settings(settings: serde_json::Value) -> Tray {
         host: None,
         latest: Arc::new(Mutex::new(None)),
         notices: Arc::new(Mutex::new(Vec::new())),
+        restart_delays: None,
     };
     tray.start_host();
     tray

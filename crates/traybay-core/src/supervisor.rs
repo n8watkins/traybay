@@ -43,7 +43,13 @@ use crate::verify::{Attribution, ProcessTable, Verdict};
 pub const STATUS_GRACE_SECONDS: i64 = 60;
 /// Restart delays after the first, second and third crash in 10 minutes;
 /// the fourth gives up.
-pub const BACKOFF_SECONDS: [i64; 3] = [5, 30, 120];
+pub const BACKOFF_SECONDS: [u64; 3] = [5, 30, 120];
+/// [`BACKOFF_SECONDS`] as durations, the host's default (`Options`).
+pub const RESTART_DELAYS: [std::time::Duration; 3] = [
+    std::time::Duration::from_secs(BACKOFF_SECONDS[0]),
+    std::time::Duration::from_secs(BACKOFF_SECONDS[1]),
+    std::time::Duration::from_secs(BACKOFF_SECONDS[2]),
+];
 pub const CRASH_WINDOW_MINUTES: i64 = 10;
 /// How long an action's outcome stays on the row.
 pub const OUTCOME_SECONDS: i64 = 10;
@@ -384,20 +390,22 @@ impl AppRuntime {
         );
     }
 
-    /// Notes a crash and plans the restart, or gives up after the fourth
+    /// Notes a crash and plans the restart after `delays` (D14's
+    /// [`BACKOFF_SECONDS`] outside tests), or gives up after the fourth
     /// crash in 10 minutes.
-    pub fn crashed(&mut self, now: DateTime<Utc>) {
+    pub fn crashed(&mut self, now: DateTime<Utc>, delays: [std::time::Duration; 3]) {
         self.crashes
             .retain(|t| now - *t < Duration::minutes(CRASH_WINDOW_MINUTES));
         self.crashes.push(now);
         let n = self.crashes.len();
-        if n > BACKOFF_SECONDS.len() {
+        if n > delays.len() {
             self.restart_at = None;
             self.gave_up = Some(format!(
                 "it exited {n} times in {CRASH_WINDOW_MINUTES} minutes"
             ));
         } else {
-            self.restart_at = Some(now + Duration::seconds(BACKOFF_SECONDS[n - 1]));
+            let delay = Duration::from_std(delays[n - 1]).unwrap_or(Duration::seconds(5));
+            self.restart_at = Some(now + delay);
         }
     }
 
@@ -1028,13 +1036,13 @@ mod tests {
     fn crash_backoff_then_give_up() {
         let mut app = runtime();
         let now = Utc::now();
-        app.crashed(now);
+        app.crashed(now, RESTART_DELAYS);
         assert_eq!(app.restart_at, Some(now + Duration::seconds(5)));
-        app.crashed(now + Duration::seconds(10));
+        app.crashed(now + Duration::seconds(10), RESTART_DELAYS);
         assert_eq!(app.restart_at, Some(now + Duration::seconds(40)));
-        app.crashed(now + Duration::seconds(60));
+        app.crashed(now + Duration::seconds(60), RESTART_DELAYS);
         assert_eq!(app.restart_at, Some(now + Duration::seconds(180)));
-        app.crashed(now + Duration::seconds(300));
+        app.crashed(now + Duration::seconds(300), RESTART_DELAYS);
         assert_eq!(app.restart_at, None);
         assert!(app.gave_up.as_deref().unwrap().contains("4 times"));
     }
@@ -1109,7 +1117,7 @@ mod tests {
         let mut app = runtime();
         let now = Utc::now();
         for minutes in [0, 11, 22, 33] {
-            app.crashed(now + Duration::minutes(minutes));
+            app.crashed(now + Duration::minutes(minutes), RESTART_DELAYS);
         }
         assert!(app.gave_up.is_none());
         assert_eq!(
