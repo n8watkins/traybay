@@ -1,0 +1,25 @@
+{
+  "contract": 3,
+  "id": "n8hotkeys",
+  "version": "2.1.0",
+  "updatedAt": "2026-12-13T14:32:09.118Z",
+  "pid": 4100,
+  "pidStartedAt": "2026-12-13T08:01:57.412Z",
+  "state": "busy",
+  "summary": "Stopping",
+  "exiting": true,
+  "resources": {
+    "sampledAt": "2026-12-13T14:32:09.050Z",
+    "intervalSeconds": 5,
+    "processes": [
+      {
+        "pid": 4100,
+        "startedAt": "2026-12-13T08:01:57.412Z",
+        "parentPid": 900,
+        "role": "main",
+        "rssMb": 6.5,
+        "cpuPercent": 0
+      }
+    ]
+  }
+}

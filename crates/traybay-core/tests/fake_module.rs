@@ -531,6 +531,168 @@ fn counts_hidden_children_and_restarts_after_a_crash() {
     });
 }
 
+/// N8 Hotkeys on 2026-12-13: its installer stopped it with its own `--stop`,
+/// and Traybay restarted the old program 5 s later, racing the copy of the
+/// new one. An app that says it is exiting on purpose (a last status with
+/// `exiting: true`, spec 5.5) is stopped, not crashed: it is not restarted,
+/// whatever its status transport, and Start runs it again.
+#[test]
+fn an_app_that_stops_itself_on_purpose_is_not_restarted() {
+    let tray = Tray::start();
+    let port = free_port().to_string();
+    tray.write_manifest(
+        "quitfile",
+        fake_manifest(
+            "quitfile",
+            json!({ "type": "file", "intervalSeconds": 1 }),
+            &[
+                "--status",
+                "file",
+                "--interval-seconds",
+                "1",
+                "--quit-after-seconds",
+                "3",
+            ],
+            json!({ "autoStartDefault": true }),
+        ),
+    );
+    tray.write_manifest(
+        "quithttp",
+        fake_manifest(
+            "quithttp",
+            json!({ "type": "http", "url": format!("http://127.0.0.1:{port}/traybay/v3/status"), "intervalSeconds": 1, "timeoutMs": 1000 }),
+            &[
+                "--status",
+                "http",
+                "--port",
+                &port,
+                "--interval-seconds",
+                "1",
+                "--quit-after-seconds",
+                "3",
+            ],
+            json!({ "autoStartDefault": true }),
+        ),
+    );
+    for id in ["quitfile", "quithttp"] {
+        tray.wait_app(id, "the app to be ready", |a| a.state == "ready");
+    }
+    for id in ["quitfile", "quithttp"] {
+        let app = tray.wait_app(id, "the app to stop itself", |a| !a.running);
+        assert!(
+            !app.summary.starts_with("Exited; restarting"),
+            "{id}: a stop on purpose is not a crash: {}",
+            app.summary
+        );
+    }
+    // A crash would be restarted after 5 s (D14): wait past that.
+    std::thread::sleep(Duration::from_secs(8));
+    for id in ["quitfile", "quithttp"] {
+        let app = tray.wait_app(id, "the app's row", |_| true);
+        assert!(!app.running, "{id} was started again");
+        assert_eq!(app.state, "stopped", "{id}");
+        assert_eq!(app.level, LevelName::Off, "{id}");
+        assert!(!app.should_run, "{id}");
+        assert_eq!(app.summary, "Installed but not running", "{id}");
+    }
+    // Start runs it again.
+    tray.action("quitfile", "start", None);
+    tray.wait_app("quitfile", "the app to run again", |a| a.state == "ready");
+}
+
+/// An exit the app did not announce stays a crash, even with exit code 0,
+/// and is restarted with D14's delays: 5 s, then 30 s.
+#[test]
+fn an_exit_without_the_signal_is_a_crash_even_with_code_0() {
+    let tray = Tray::start();
+    tray.write_manifest(
+        "quietexit",
+        fake_manifest(
+            "quietexit",
+            json!({ "type": "file", "intervalSeconds": 1 }),
+            &[
+                "--status",
+                "file",
+                "--interval-seconds",
+                "1",
+                "--crash-after-seconds",
+                "3",
+                "--exit-code",
+                "0",
+            ],
+            json!({ "autoStartDefault": true }),
+        ),
+    );
+    let first = ready_root(&tray, "quietexit", "the app to be ready", |_| true);
+    let app = tray.wait_app("quietexit", "the first restart to be planned", |a| {
+        a.summary.starts_with("Exited; restarting")
+    });
+    let planned_at = Instant::now();
+    assert_eq!(app.level, LevelName::Attention);
+    assert!(app.should_run, "a crash keeps the app wanted");
+    let delay = restart_delay(&app.summary);
+    assert!((4..=5).contains(&delay), "{}", app.summary);
+    let second = ready_root(&tray, "quietexit", "the app to run again", |p| p != first);
+    assert!(
+        planned_at.elapsed() >= Duration::from_secs(4),
+        "restarted after {:?}",
+        planned_at.elapsed()
+    );
+    let app = tray.wait_app("quietexit", "the second restart to be planned", |a| {
+        a.summary.starts_with("Exited; restarting") && !a.processes.iter().any(|p| p.pid == second)
+    });
+    let delay = restart_delay(&app.summary);
+    assert!((28..=30).contains(&delay), "{}", app.summary);
+}
+
+/// An installer asks the running Traybay to stop an app (`traybay
+/// --stop-app <id>`): the answer comes once the process has ended, the app
+/// stays stopped, and `--start-app` runs it again (D68).
+#[test]
+fn another_program_stops_an_app_and_it_stays_stopped_until_started() {
+    use traybay_core::control::{self, Op, exit};
+    let tray = tray_with_a_running_app("askedstop");
+    let run = tray.run_dir();
+    let root = ready_root(&tray, "askedstop", "the app to be ready", |_| true);
+
+    let (code, message) = control::command(&run, Op::StopApp, Some("askedstop"));
+    assert_eq!(code, exit::DONE, "{message}");
+    assert!(!alive(root), "answered before the process ended: {message}");
+    let app = tray.wait_app("askedstop", "the row to show it stopped", |a| !a.running);
+    assert!(!app.should_run);
+    // Not restarted, as a crash would be after 5 s.
+    std::thread::sleep(Duration::from_secs(7));
+    let app = tray.wait_app("askedstop", "the row", |_| true);
+    assert!(!app.running && app.state == "stopped", "{}", app.summary);
+
+    let (code, message) = control::command(&run, Op::StopApp, Some("askedstop"));
+    assert_eq!(code, exit::DONE, "already stopped: {message}");
+    let (code, message) = control::command(&run, Op::StopApp, Some("nosuchapp"));
+    assert_eq!(code, exit::UNKNOWN_APP, "{message}");
+
+    let (code, message) = control::command(&run, Op::StartApp, Some("askedstop"));
+    assert_eq!(code, exit::DONE, "{message}");
+    ready_root(&tray, "askedstop", "the app to run again", |p| p != root);
+    let (code, message) = control::command(&run, Op::StartApp, Some("askedstop"));
+    assert_eq!(code, exit::DONE, "already running: {message}");
+    assert!(message.contains("already"), "{message}");
+    // Nothing is left in the requests folder.
+    let left: Vec<_> = std::fs::read_dir(run.join(control::DIR))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// The seconds in "Exited; restarting in N s".
+fn restart_delay(summary: &str) -> i64 {
+    summary
+        .trim_start_matches("Exited; restarting in ")
+        .trim_end_matches(" s")
+        .parse()
+        .unwrap_or_else(|_| panic!("not a planned restart: {summary}"))
+}
+
 #[test]
 fn rejects_a_process_the_app_does_not_own() {
     let tray = Tray::start();

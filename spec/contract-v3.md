@@ -285,6 +285,7 @@ The same document is served over HTTP or written to the status file.
 | `presence` | no | For apps with the `presence` feature: `lastSeenAt` (timestamp or null), `clients` (count) and app-defined string fields. |
 | `resources` | yes | Section 4.1. |
 | `jobs` | no | Running and recently finished jobs (5.3): `{ id, action, component?, state: running \| done \| failed, percent?, message?, startedAt }`. |
+| `exiting` | no | `true` in the last status of an app that is exiting on purpose (5.5). `false` means the same as leaving it out. |
 
 ### 4.1 Resources
 
@@ -347,6 +348,21 @@ All endpoints live under the origin of `status.url`, on `127.0.0.1` only.
 
 The host computes one system memory pressure level (`ok`, `attention`, `problem`, with hysteresis) and pushes every change to apps with the `pressure` feature, and pushes the current level again when such an app starts.
 What an app does with it is its own policy; VoiceDock's hub, for example, unloads idle models at `attention` and refuses to start heavy engines at `problem`.
+
+### 5.5 Exiting on purpose
+
+An app that ends on its own on purpose (its own Quit, its own stop switch, a request from its installer) says so, so the host does not take the exit for a crash and start it again.
+
+- Before its main process ends, the app writes a last status document with `"exiting": true` to `<id>.status.json` in the runtime folder, atomically (5.2), whatever its `status.type`.
+  An `http` app writes the file for this one document, and MAY also serve it until it exits.
+- That document SHOULD have `state` `busy` and a summary such as "Stopping".
+- When the main process the host follows ends and the host did not ask it to stop, the host reads that file before it decides anything.
+  The exit is a stop on purpose when the document's `exiting` is `true`, its `pid` and `pidStartedAt` name the process that ended (creation time within 1 s), and its `updatedAt` is under 30 s old.
+  A status with `exiting: true` the host already read over HTTP counts the same way.
+- A stop on purpose is recorded as a stop: the host does not start the app again until the user starts it, or until a new install of the app gives "start with the host" its turn again.
+- Any other exit the host did not ask for is a crash, whatever the exit code: an exit code of 0 alone is not a stop on purpose.
+- An app the host asked to stop (3.4) need not write the document, and writing it changes nothing.
+- An older host ignores `exiting` and treats the exit as a crash, as before; an app that never writes it is treated as before.
 
 ## 6. The status vocabulary
 
@@ -450,6 +466,7 @@ An app with `trayIcon: "hide-when-hosted"` reads the lease at start and every 5 
 - **Within version 3**, changes are additions only: new optional fields and new `features` flags.
   Hosts ignore unknown fields at run time, so an app can adopt a newer minor field without breaking an older host.
   The authoring check (`traybay-contract check`) is strict and rejects unknown fields, so typos are caught; an app pins the kit version it is checked against.
+- Added within version 3 since its first release: the status field `exiting` (5.5).
 - A change that would make a document valid today invalid, or change what a field means, is a new major.
 - **Version 2** is this contract under its earlier names (tag `v0.6.0`, `spec/contract-v2.md`).
   Moving an app from 2 to 3 is mechanical: the new names and `contract: 3`, nothing to redesign.

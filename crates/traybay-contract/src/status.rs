@@ -29,6 +29,10 @@ pub struct Status {
     pub resources: Resources,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jobs: Option<Vec<Job>>,
+    /// The app is exiting on purpose: when its main process ends, the host
+    /// records a stop, not a crash (spec 5.5). Added within contract 3.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exiting: bool,
 }
 
 /// Optional protocol features (spec 4).

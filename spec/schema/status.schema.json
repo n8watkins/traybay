@@ -65,6 +65,7 @@
         }
       }
     },
+    "exiting": { "type": "boolean" },
     "jobs": {
       "type": "array",
       "maxItems": 32,

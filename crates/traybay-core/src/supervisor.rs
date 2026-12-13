@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::Path;
 #[cfg(test)]
 use std::path::PathBuf;
-use std::process::Child;
+use std::process::{Child, ExitStatus};
 
 use chrono::{DateTime, Duration, Utc};
 use traybay_contract::action::Outcome;
@@ -34,7 +34,7 @@ use crate::model::{
 };
 use crate::resolve;
 use crate::settings::AppSettings;
-use crate::status_io::Observation;
+use crate::status_io::{self, Ended, Observation};
 use crate::util::round1;
 use crate::verify::{Attribution, ProcessTable, Verdict};
 
@@ -63,6 +63,28 @@ pub struct Root {
 impl Root {
     pub fn ours(&self) -> bool {
         self.child.is_some()
+    }
+}
+
+/// The root process ended and the host had not asked it to.
+#[derive(Debug, Clone)]
+pub struct Exited {
+    pub ended: Ended,
+    /// Its exit status, when the host held its handle.
+    pub status: Option<ExitStatus>,
+    /// The last status the host had read from it (over HTTP, the poller's).
+    pub last: Option<Status>,
+}
+
+impl Exited {
+    /// Whether the app said it was exiting on purpose (spec 5.5): in the
+    /// last status the host read, or in the status file read now, before
+    /// the exit is classified. Anything else is a crash, exit code 0 too.
+    pub fn on_purpose(&self, run_dir: &Path, id: &str, now: DateTime<Utc>) -> bool {
+        self.last
+            .as_ref()
+            .is_some_and(|s| status_io::says_exiting(s, &self.ended, now))
+            || status_io::exited_on_purpose(run_dir, id, &self.ended, now)
     }
 }
 
@@ -258,13 +280,18 @@ impl AppRuntime {
     }
 
     /// Follows the root process: notes its start time, reaps it when it
-    /// exits, and adopts the process a live status names. Returns true when
-    /// the root went away without being asked to (a crash).
+    /// exits, and adopts the process a live status names. Returns what ended
+    /// when the root went away without the host asking it to; whether that
+    /// was a crash or a stop on purpose is [`Exited::on_purpose`]'s call.
     ///
     /// `is_the_apps` decides whether the process a status names is the app's
     /// at all (in its container, or its program by location): a status file
     /// is only a claim, and the root's tree is counted and asked to stop.
-    pub fn follow_root(&mut self, table: &ProcessTable, is_the_apps: impl Fn(u32) -> bool) -> bool {
+    pub fn follow_root(
+        &mut self,
+        table: &ProcessTable,
+        is_the_apps: impl Fn(u32) -> bool,
+    ) -> Option<Exited> {
         // Adopt an app found running: its status names its main process.
         if self.root.is_none()
             && let Some(status) = self.status()
@@ -280,7 +307,7 @@ impl AppRuntime {
                     );
                     self.refused_root = Some(pid);
                 }
-                return false;
+                return None;
             }
             self.refused_root = None;
             self.root = Some(Root {
@@ -292,15 +319,15 @@ impl AppRuntime {
             if self.container.is_none() {
                 self.container = self.open_container();
             }
-            return false;
+            return None;
         }
-        let Some(root) = self.root.as_mut() else {
-            return false;
-        };
+        let root = self.root.as_mut()?;
         let mut exited = false;
+        let mut exit_status = None;
         if let Some(child) = root.child.as_mut() {
-            if let Ok(Some(_)) = child.try_wait() {
+            if let Ok(Some(status)) = child.try_wait() {
                 exited = true;
+                exit_status = Some(status);
             } else if root.started_at.is_none() {
                 root.started_at = table.get(root.pid).map(|p| p.started_at);
             }
@@ -313,21 +340,48 @@ impl AppRuntime {
             exited = true;
         }
         if !exited {
-            return false;
+            return None;
         }
-        let exited_pid = self.root.take().map(|r| r.pid);
+        let root = self.root.take()?;
+        let ended = Ended {
+            pid: root.pid,
+            started_at: root.started_at,
+            launched_at: root.launched_at,
+        };
         // A status from another process of the same app (it handed over to
         // an instance that already ran) is adopted next tick, not a crash.
         // A status that still names the process that just exited is not one.
         let handed_over = self
             .status()
-            .is_some_and(|s| Some(s.pid) != exited_pid && table.is_alive(s.pid, s.pid_started_at));
+            .is_some_and(|s| s.pid != ended.pid && table.is_alive(s.pid, s.pid_started_at));
         if handed_over {
-            return false;
+            return None;
         }
         // Its last status is gone with it.
+        let last = self.status().cloned();
         self.observation = Observation::Absent;
-        self.stopping.is_none()
+        if self.stopping.is_some() {
+            return None;
+        }
+        Some(Exited {
+            ended,
+            status: exit_status,
+            last,
+        })
+    }
+
+    /// The app ended on its own on purpose (spec 5.5): a stop, as if the
+    /// user had stopped it. It stays stopped until it is started again.
+    pub fn stopped_on_purpose(&mut self, now: DateTime<Utc>) {
+        self.wanted = false;
+        self.restart_at = None;
+        self.demand = None;
+        self.record(
+            "stop",
+            Outcome::Ok,
+            Some("It stopped itself on purpose".into()),
+            now,
+        );
     }
 
     /// Notes a crash and plans the restart, or gives up after the fourth
