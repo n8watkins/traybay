@@ -16,7 +16,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration as StdDuration, Instant};
 
 use chrono::{DateTime, Duration, Utc};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 use traybay_contract::action::{ActionResult, Outcome};
 use traybay_contract::manifest::{
     ActionKind, LifecycleFeature, Manifest, Run, StatusSource, StopKind,
@@ -30,6 +30,7 @@ use traybay_platform::{folders as pfolders, memory, signal};
 
 use crate::PRODUCT_NAME;
 use crate::alerts::Budget;
+use crate::app_log;
 use crate::control;
 use crate::demand::{self, DemandState};
 use crate::discovery::{self, Problem};
@@ -173,6 +174,7 @@ pub fn start(
         .map_err(StartError::Io)?
         .ok_or(StartError::AnotherHost)?;
     std::fs::create_dir_all(&options.folders.modules).map_err(StartError::Io)?;
+    app_log::prune(&options.folders.logs, crate::logging::LOG_KEEP_DAYS);
     let (commands, receiver) = mpsc::channel();
     let thread = std::thread::Builder::new()
         .name("traybay-host".into())
@@ -777,6 +779,14 @@ impl Host {
                 );
             }
             app.observation = observation;
+            // Keep a chatty app's error output small while it runs (D64): one
+            // file-size read per started app and tick.
+            if app.root.as_ref().is_some_and(|r| r.child.is_some()) {
+                let file = app_log::path(&self.options.folders.logs, id);
+                if let Err(e) = app_log::trim(&file) {
+                    debug!("{id}: its error output was not trimmed ({e})");
+                }
+            }
 
             let install = resolve::install_dir(app.manifest(), &self.options.folders).ok();
             let owns = owns_matcher(app, &self.options.folders);
@@ -813,18 +823,32 @@ impl Host {
                     app.stopped_on_purpose(now);
                     info!("{id}: stopped itself on purpose; not restarted");
                 }
-                Some(_) if app.wanted => {
-                    app.crashed(now, self.options.restart_delays);
-                    match (&app.gave_up, app.restart_at) {
-                        (Some(why), _) => warn!("{id}: exited; not restarted again: {why}"),
-                        (None, Some(at)) => warn!(
-                            "{id}: exited unexpectedly; restarting in {} s",
+                // Every unexpected exit names how it ended, in the log and in
+                // the app's kept error output (D64).
+                Some(exit) => {
+                    let words = crate::supervisor::exit_words(exit.status.as_ref());
+                    crate::app_log::note(
+                        &self.options.folders.logs,
+                        id,
+                        &format!("exited unexpectedly: {words}"),
+                        now,
+                    );
+                    app.last_exit = Some(words.clone());
+                    if app.wanted {
+                        app.crashed(now, self.options.restart_delays);
+                    }
+                    match (app.wanted, &app.gave_up, app.restart_at) {
+                        (true, Some(why), _) => warn!(
+                            "{id}: exited ({words}); not restarted again: {why}. {}",
+                            app.crash_detail(&self.options.folders)
+                        ),
+                        (true, None, Some(at)) => warn!(
+                            "{id}: exited unexpectedly ({words}); restarting in {} s",
                             (at - now).num_seconds().max(0)
                         ),
-                        _ => {}
+                        _ => info!("{id}: exited ({words})"),
                     }
                 }
-                Some(_) => info!("{id}: exited"),
                 None => {}
             }
             // The copy from before an update is gone: its line in Details too.
@@ -1397,6 +1421,16 @@ impl Host {
                     folders.modules.display().to_string(),
                 ));
             }
+            // Its error output goes straight to a file of its own (D64); an
+            // app still starts when that file cannot be opened.
+            let what = format!("{} {}", id, app.manifest().version);
+            let stderr = match app_log::open_for_run(&folders.logs, id, &what, now) {
+                Ok(file) => Some(file),
+                Err(e) => {
+                    warn!("{id}: its error output is not kept ({e})");
+                    None
+                }
+            };
             let child = spawn(
                 &SpawnSpec {
                     program: &launch.program,
@@ -1404,6 +1438,7 @@ impl Host {
                     cwd: &launch.cwd,
                     hidden: launch.hidden,
                     env: &env,
+                    stderr,
                 },
                 app.container.as_ref(),
             )
@@ -2268,6 +2303,7 @@ fn run_exec(launch: &resolve::Launch) -> Result<ActionResult, String> {
             cwd: &launch.cwd,
             hidden: launch.hidden,
             env: &[],
+            stderr: None,
         },
         None,
     )

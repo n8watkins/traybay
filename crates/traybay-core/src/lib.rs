@@ -32,6 +32,8 @@ pub mod update;
 pub mod util;
 
 #[cfg(feature = "host")]
+pub mod app_log;
+#[cfg(feature = "host")]
 pub mod control;
 #[cfg(feature = "host")]
 pub mod demand;

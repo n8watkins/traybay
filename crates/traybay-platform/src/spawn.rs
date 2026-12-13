@@ -15,6 +15,12 @@ pub struct SpawnSpec<'a> {
     pub hidden: bool,
     /// Extra environment variables.
     pub env: &'a [(String, String)],
+    /// Where the program's standard error goes: a file opened for appending
+    /// (the host's capture of an app's error output, D64), or nowhere. A
+    /// file, never a pipe: the program writes to disk directly, so it never
+    /// waits on the host and the host needs no thread to read it. Standard
+    /// input and output go nowhere.
+    pub stderr: Option<std::fs::File>,
 }
 
 /// Starts a program. With a container, the process is created suspended,
@@ -22,12 +28,16 @@ pub struct SpawnSpec<'a> {
 /// escape the container.
 pub fn spawn(spec: &SpawnSpec, container: Option<&Container>) -> io::Result<Child> {
     let mut command = Command::new(spec.program);
+    let stderr = match &spec.stderr {
+        Some(file) => Stdio::from(file.try_clone()?),
+        None => Stdio::null(),
+    };
     command
         .args(spec.args)
         .current_dir(spec.cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(stderr)
         .envs(spec.env.iter().map(|(k, v)| (k, v)));
 
     #[cfg(windows)]

@@ -675,9 +675,9 @@ fn another_program_stops_an_app_and_it_stays_stopped_until_started() {
 #[test]
 fn a_crash_loop_is_restarted_then_given_up_and_says_why() {
     let delays = [
-        Duration::from_secs(1),
         Duration::from_secs(2),
         Duration::from_secs(3),
+        Duration::from_secs(4),
     ];
     let tray = Tray::start_with_restart_delays(Some(delays));
     tray.write_manifest(
@@ -722,13 +722,18 @@ fn a_crash_loop_is_restarted_then_given_up_and_says_why() {
             line.ends_with(&format!("restarting in {wanted} s")),
             "{line}"
         );
-        // The next start comes after the delay (a tick is 200 ms).
+        // The next start comes after the delay. The line above carries the
+        // host's exact plan; here the wait is only checked to be real: the
+        // host plans from the tick's start, which on a busy machine comes up
+        // to about a second before the line is logged (it reads the whole
+        // process table first), hence the slack. A restart without the wait
+        // comes on the next tick, 200 ms later.
         let next = starts
             .iter()
             .find(|(s, _)| s > at)
             .unwrap_or_else(|| panic!("no start after {line}"));
         assert!(
-            next.0 - *at >= delays[i] - Duration::from_millis(250),
+            next.0 - *at >= delays[i] - Duration::from_secs(1),
             "restarted after {:?}, not {:?}",
             next.0 - *at,
             delays[i]
@@ -742,7 +747,9 @@ fn a_crash_loop_is_restarted_then_given_up_and_says_why() {
         gave_up.contains(&captured.display().to_string()),
         "{gave_up}"
     );
-    assert!(gave_up.contains("its own log"), "{gave_up}");
+    assert!(gave_up.contains("Its own log: "), "{gave_up}");
+    assert!(detail.contains("Its own log: "), "{detail}");
+    assert!(detail.starts_with("Not restarted again: "), "{detail}");
 
     // The captured error output holds the app's last words from each run.
     let text = std::fs::read_to_string(&captured).unwrap();
