@@ -601,29 +601,6 @@ pub fn panel_figures(app: &AppView) -> String {
     line
 }
 
-/// A state in the contract's vocabulary ("ready", "starting") as the window
-/// writes it: its first letter a capital ("Ready").
-pub fn sentence_case(text: &str) -> String {
-    let mut letters = text.chars();
-    match letters.next() {
-        Some(first) => first.to_uppercase().chain(letters).collect(),
-        None => String::new(),
-    }
-}
-
-/// The details table's memory cell: what the app reports inside WSL with a
-/// `*` when it measures nothing itself, else its memory, else "-".
-pub fn details_memory(app: &AppView) -> String {
-    let reported = app.memory_mb.unwrap_or(0.0) == 0.0 && app.namespaced_mb.unwrap_or(0.0) > 0.0;
-    if reported {
-        format!("{}*", memory(app.namespaced_mb))
-    } else if app.memory_mb.is_some() {
-        memory(app.memory_mb)
-    } else {
-        "-".into()
-    }
-}
-
 /// A table row's words for a screen reader (Slint has no table roles):
 /// each column's title, then its cell ("Process voicedock-hub, Memory 643
 /// MB"). Columns without a title give their cell alone.
@@ -852,8 +829,6 @@ mod tests {
             "1.2 GB inside WSL · 3% CPU"
         );
         assert_eq!(panel_figures(&app("voicedock", "busy")), "643 MB · 12% CPU");
-        assert_eq!(sentence_case("ready"), "Ready");
-        assert_eq!(sentence_case(""), "");
     }
 
     #[test]
@@ -1100,9 +1075,6 @@ mod tests {
         assert_eq!(h.cpu, "CPU, max 0%");
         let vd = app("voicedock", "busy");
         assert_eq!(panel_figures(&vd), "643 MB · 12% CPU");
-        let ls = app("leadscraper", "busy");
-        assert_eq!(details_memory(&ls), "1.2 GB*");
-        assert_eq!(details_memory(&vd), "643 MB");
         assert_eq!(
             table_row_label(&["Process", "Memory", ""], &["hub", "643 MB", "verified"]),
             "Process hub, Memory 643 MB, verified"
