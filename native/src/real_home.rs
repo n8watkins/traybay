@@ -112,16 +112,10 @@ mod tests {
             "C:\\src\\traybay\\native\\target\\release\\traybay.exe",
             "C:\\Users\\x\\Desktop\\traybay.exe",
             // Another exe in the install folder, or the right name elsewhere:
-            // the data folder, a test folder, the install folder of before the
-            // rename.
+            // the data folder, a test folder.
             "C:\\Users\\x\\AppData\\Local\\Programs\\Traybay\\uninstall.exe",
             "C:\\Users\\x\\AppData\\Local\\Traybay\\traybay.exe",
             "C:\\Users\\x\\AppData\\Local\\Programs\\Traybay Test\\traybay.exe",
-            format!(
-                "C:\\Users\\x\\AppData\\Local\\{}\\traybay.exe",
-                traybay_core::migrate::OLD_INSTALL_FOLDER
-            )
-            .as_str(),
         ] {
             assert!(!may(exe, None), "{exe}");
             assert!(!may(exe, Some("D:\\Apps\\Traybay")), "{exe}");

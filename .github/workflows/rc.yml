@@ -37,7 +37,8 @@
 # beta.json, the feed copies from before it read, is never touched again: it
 # names the last candidate before the rename, which reads this feed first
 # (the stepping stone, docs/NATIVE-SWITCH.md, "The releases that carry the
-# rename").
+# rename"). It stays frozen (D70), and native/scripts/check-release.mjs
+# refuses any command here that names it.
 #
 # The signature carries the signed version in its trusted comment
 # (`tauri signer sign --app-version`), which the native updater (n8-update)
@@ -241,7 +242,7 @@ jobs:
         shell: pwsh
         run: |
           $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("native\target\release\traybay.exe"))
-          foreach ($marker in "n8-update: loopback-http test feature compiled in", "TRAYBAY_TEST_FAIL_STARTS", "TRAYBAY_TEST_MIGRATION_CRASH", "WebView2Loader") {
+          foreach ($marker in "n8-update: loopback-http test feature compiled in", "TRAYBAY_TEST_FAIL_STARTS", "WebView2Loader") {
             if ($text.Contains($marker)) { throw "traybay.exe contains '$marker'" }
           }
       - name: NSIS 3.11

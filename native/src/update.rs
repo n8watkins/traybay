@@ -546,29 +546,6 @@ pub fn test_fail_start(failed_before: u32) -> bool {
     false
 }
 
-/// The hook the rename's move of the data folder calls after each of its steps
-/// (`traybay_core::migrate::data::run`). Test builds only:
-/// `TRAYBAY_TEST_MIGRATION_CRASH=<copy|move|done>` ends the process right
-/// after that step, as a crash would (exit code 99), so CI can check that the
-/// next start finishes the move. Other builds always go on, and do not
-/// contain the variable's name.
-pub fn migration_crash_hook() -> impl Fn(traybay_core::migrate::data::Step) -> bool + Send + Sync {
-    #[cfg(feature = "test-updates")]
-    let wanted = std::env::var("TRAYBAY_TEST_MIGRATION_CRASH").ok();
-    move |step| {
-        #[cfg(feature = "test-updates")]
-        if let Some(wanted) = &wanted {
-            let name = format!("{step:?}").to_lowercase();
-            if *wanted == name {
-                tracing::error!("Test: the process ends on purpose after the move's {name} step");
-                crate::exit_now(99);
-            }
-        }
-        let _ = step;
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::{BufRead, BufReader, Write};

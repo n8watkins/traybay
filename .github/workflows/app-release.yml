@@ -4,11 +4,13 @@
 # signature, checksums, and traybay-windows.json, the feed every installed
 # Traybay reads through
 # https://github.com/n8watkins/traybay/releases/latest/download/traybay-windows.json.
-# The same feed goes out as latest.json too, the stepping stone that installs
-# from before the rename read (0.6.x and 0.7.x; docs/NATIVE-SWITCH.md,
-# "The releases that carry the rename"), so every one of them takes the
-# current release as an update; R3 freezes it. The feed's shape is the one the
-# 0.6.x Tauri app's updater reads (docs/NATIVE-SWITCH.md, "The update bridge").
+# Next to it goes latest.json, the stepping stone that installs from before
+# the rename read (docs/NATIVE-SWITCH.md, "Update feeds per system"): since R3
+# (D70) it is frozen, a byte copy of R2's (v0.9.0's), so such an install takes
+# R2, which still carries the move from the old name, and R2 then takes the
+# current release from traybay-windows.json. v0.9.0 must never be deleted.
+# The feed's shape is the one the 0.6.x Tauri app's updater reads
+# (docs/NATIVE-SWITCH.md, "The update bridge").
 # The guards below name the repository after its rename: before it, this
 # workflow publishes nothing, and only a dry run runs.
 #
@@ -27,8 +29,8 @@
 #                   until the owner approves it (docs/RELEASE-APPROVAL.md).
 #   sign-throwaway  a dry run signs with a throwaway key made on the spot, so it
 #                   proves the signing and the checks without the real key.
-#   feed            checks the signature, writes latest.json and the checksums;
-#                   read-only.
+#   feed            checks the signature, writes traybay-windows.json and the
+#                   checksums, and copies R2's latest.json; read-only.
 #   publish         uploads to the release; the only job that can write. Skipped
 #                   by a dry run, which therefore leaves nothing published.
 #
@@ -196,7 +198,7 @@ jobs:
         shell: pwsh
         run: |
           $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("native\target\release\traybay.exe"))
-          foreach ($marker in "n8-update: loopback-http test feature compiled in", "TRAYBAY_TEST_FAIL_STARTS", "TRAYBAY_TEST_MIGRATION_CRASH", "WebView2Loader") {
+          foreach ($marker in "n8-update: loopback-http test feature compiled in", "TRAYBAY_TEST_FAIL_STARTS", "WebView2Loader") {
             if ($text.Contains($marker)) { throw "traybay.exe contains '$marker'" }
           }
           $info = (Get-Item "native\target\release\traybay.exe").VersionInfo
@@ -373,10 +375,17 @@ jobs:
             --feed-name traybay-windows.json --platform windows-x86_64 \
             --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$setup" \
             --sig "app-release/$setup.sig"
-          # The stepping stone (docs/NATIVE-SWITCH.md, "The releases that carry
-          # the rename"): installs from before the rename read latest.json on
-          # the latest release, so it carries the same feed until R3 freezes it.
-          cp app-release/traybay-windows.json app-release/latest.json
+          # The stepping stone, frozen at R2 (D70): installs from before the
+          # rename read latest.json on the latest release, so every release
+          # carries R2's own latest.json, byte for byte, naming R2's installer.
+          gh release download v0.9.0 --repo "$GITHUB_REPOSITORY" --dir stepping-stone --pattern latest.json
+          stone_version="$(jq -r '.version' stepping-stone/latest.json)"
+          stone_url="$(jq -r '.platforms["windows-x86_64"].url' stepping-stone/latest.json)"
+          if [ "$stone_version" != "0.9.0" ] || [ "$stone_url" != "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.9.0/Traybay_0.9.0_x64-setup.exe" ]; then
+            echo "::error::v0.9.0's latest.json names $stone_version at $stone_url, not R2's installer."
+            exit 1
+          fi
+          cp stepping-stone/latest.json app-release/latest.json
           (cd app-release && sha256sum -- "$setup" > "Traybay_${VERSION}_SHA256SUMS.txt" && cat "Traybay_${VERSION}_SHA256SUMS.txt")
           cat app-release/traybay-windows.json
           {

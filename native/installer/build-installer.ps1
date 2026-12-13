@@ -62,14 +62,10 @@ if (-not (Test-Path -LiteralPath $Icon)) { throw "icon not found: $Icon" }
 $name = "Traybay"
 $bundleId = "dev.n8builds.traybay"
 $outName = "Traybay_${Version}_x64-setup.exe"
-# The install it replaces: the real one's old name (traybay.nsi's defaults), or for a test build
-# a test name, so a test install never removes a real one.
-$oldArgs = @()
 if ($TestName) {
     $name = $TestName
     $bundleId = "test." + ($TestName -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
     $outName = ($TestName -replace '[^A-Za-z0-9]', '') + "_${Version}_x64-setup.exe"
-    $oldArgs = @("/DOLD_PRODUCT_NAME=$TestName Old", "/DOLD_BUNDLE_ID=$bundleId.old")
 }
 $outFile = Join-Path $Out $outName
 if (Test-Path -LiteralPath $outFile) { Remove-Item -LiteralPath $outFile }
@@ -84,7 +80,7 @@ $nsisArgs = @(
     "/DEXE_SRC=$Exe",
     "/DICON_FILE=$Icon",
     "/DOUT_FILE=$outFile"
-) + $oldArgs + @((Join-Path $PSScriptRoot "traybay.nsi"))
+) + @((Join-Path $PSScriptRoot "traybay.nsi"))
 # Test installers only: the switches CI uses to reach failure paths (traybay.nsi, TEST_HOOKS).
 if ($TestName) { $nsisArgs = @("/DTEST_HOOKS") + $nsisArgs }
 & $Makensis @nsisArgs
