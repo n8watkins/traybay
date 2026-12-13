@@ -325,6 +325,9 @@ impl Hub {
         if let Some(ui) = &self.session.ui {
             let theme = ui.global::<Theme>();
             crate::view::theme::apply(&theme, &crate::view::theme::for_window(ui.window()));
+            // No transitions where the user asked Windows for none (and in
+            // the tests, which look at what shows when one is over).
+            theme.set_reduce_motion(cfg!(test) || traybay_platform::contrast::reduce_motion());
             if let Some(snapshot) = &self.session.latest {
                 crate::view::theme::apply_settings(&theme, &snapshot.settings);
             }

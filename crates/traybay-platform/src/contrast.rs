@@ -54,9 +54,37 @@ pub fn high_contrast() -> Option<SystemColors> {
     }
 }
 
+/// Whether the user asked Windows for less motion (Settings, Accessibility,
+/// Visual effects, "Animation effects" off): a window then shows and
+/// changes without transitions. False when it cannot be read and where the
+/// platform has no such setting.
+pub fn reduce_motion() -> bool {
+    #[cfg(windows)]
+    {
+        crate::win::contrast::reduce_motion()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn elsewhere_motion_is_never_reduced() {
+        assert!(!reduce_motion());
+    }
+
+    /// Whatever the PC's setting is, reading it twice gives one answer.
+    #[cfg(windows)]
+    #[test]
+    fn the_real_motion_setting_is_read() {
+        assert_eq!(reduce_motion(), reduce_motion());
+    }
 
     #[test]
     fn a_colorref_is_blue_green_red() {
