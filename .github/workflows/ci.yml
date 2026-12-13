@@ -603,6 +603,13 @@ jobs:
         run: npm test
         env:
           DEMO_PICTURES: ${{ runner.temp }}/web-demo-pictures
+      # What a release tag packs (web-demo-release.yml), so the packer is
+      # tested before a tag needs it.
+      - name: Pack, as a release does
+        run: |
+          node scripts/package-demo.mjs "$RUNNER_TEMP/traybay-web-demo"
+          test -s "$RUNNER_TEMP/traybay-web-demo/demo.json"
+          test -s "$RUNNER_TEMP/traybay-web-demo/pkg/traybay_web_demo_bg.wasm"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
