@@ -1,0 +1,654 @@
+// Design exploration (branch design/ui-experiments): the hub in the three
+// alternative looks. `shell.slint` shows it in place of `HubView` while
+// `Theme.variant` is not 0; today's hub (`hub.slint`) is untouched. It reads
+// the same `HubModel` Rust fills for today's hub, so nothing in Rust changes.
+//
+//   1 "Refined": today's structure. The state is one button in the title
+//     bar; the warning is said once, in the app's row; every row is on one
+//     grid; a row's action looks like a button; the bottom bar only leads
+//     somewhere.
+//   2 "Pulse family": Pulse's palette, tiles and pill. Two summary tiles
+//     (all apps' memory, Traybay's own) replace the title bar's figure and
+//     Traybay's row; the pill opens what is wrong as a layer over the list;
+//     a row's action carries its word.
+//   3 "Triage": sorted by what needs you. An app that needs attention is a
+//     card at the top with its action spelled out; the rest are quiet
+//     one-line rows under "Running" and "Not running".
+import {
+    Theme, Product, Level, ScrollArea, Banner, BannerKind, AlertLine, GlyphName, Glyph, Label, WrapLabel,
+    ProblemRow, MoreLine, Divider, IconButton, LinkButton, Pressable
+} from "../widgets.slint";
+import { StatusChip, QuietLink, VariantRow, SummaryTile, AttentionCard, GroupWords } from "../widgets/variants.slint";
+import { Nav, View } from "../nav.slint";
+import { HubModel } from "hub-model.slint";
+
+export component HubVariantView inherits Rectangle {
+    property <int> v: Theme.variant;
+    property <bool> compact: Theme.compact;
+    // The host says something is wrong.
+    property <bool> wrong: HubModel.level == Level.attention || HubModel.level == Level.problem;
+    // A row on screen already says what is wrong (its line in the level's
+    // color), so the line under the title bar would say it twice. Measured,
+    // not counted: Slint has no "any" over a model, a hidden layout's height
+    // is one. (Shipping this, Rust would say it with a flag.)
+    property <bool> carried: needs-probe.preferred-height > 0px;
+    property <bool> any-running: running-probe.preferred-height > 0px;
+    property <bool> any-stopped: stopped-probe.preferred-height > 0px;
+    // Pulse family: what is wrong, open over the list.
+    property <bool> layer-open;
+    property <bool> layer-shown: root.layer-open && root.v == 2 && HubModel.alert != "";
+
+    pure function needs(level: Level) -> bool {
+        return level == Level.attention || level == Level.problem;
+    }
+
+    preferred-height: l.preferred-height;
+    min-height: l.min-height;
+    vertical-stretch: 1;
+
+    needs-probe := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: 0;
+        visible: false;
+        for row in HubModel.rows: VerticalLayout {
+            if root.needs(row.level): Rectangle {
+                height: 1px;
+            }
+        }
+    }
+    running-probe := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: 0;
+        visible: false;
+        for row in HubModel.rows: VerticalLayout {
+            if !root.needs(row.level) && row.level != Level.off: Rectangle {
+                height: 1px;
+            }
+        }
+    }
+    stopped-probe := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: 0;
+        visible: false;
+        for row in HubModel.rows: VerticalLayout {
+            if row.level == Level.off: Rectangle {
+                height: 1px;
+            }
+        }
+    }
+
+    l := VerticalLayout {
+        // The title bar.
+        head := Rectangle {
+            accessible-role: window-title-bar;
+            accessible-label: Product.name;
+            height: hl.preferred-height;
+            vertical-stretch: 0;
+
+            hl := HorizontalLayout {
+                padding-top: root.compact ? 8px : 12px;
+                padding-bottom: root.compact ? 6px : 8px;
+                padding-right: root.compact ? 8px : 10px;
+                padding-left: root.compact ? 12px : 14px;
+                spacing: 8px;
+
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../../../app/src-tauri/icons/128x128.png");
+                        width: Theme.logo;
+                        height: Theme.logo;
+                        accessible-role: none;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    Label {
+                        text: Product.name;
+                        font-size: Theme.text-title;
+                        font-weight: Theme.weight-bold;
+                        height: 20px;
+                        min-width: self.preferred-width;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: self.text;
+                    }
+                }
+                // Refined: the level and the figure, one button.
+                if root.v == 1: VerticalLayout {
+                    alignment: center;
+                    StatusChip {
+                        level: HubModel.level;
+                        text: HubModel.level-text;
+                        extra: HubModel.summary;
+                        label: HubModel.level-text + ", " + HubModel.summary-label;
+                        tooltip: HubModel.alert != "" ? HubModel.alert : HubModel.summary-label;
+                        clicked => {
+                            Nav.go(View.details, "");
+                        }
+                    }
+                }
+                // Pulse family: Pulse's pill; it opens what is wrong.
+                if root.v == 2: VerticalLayout {
+                    alignment: center;
+                    StatusChip {
+                        outlined: true;
+                        level: HubModel.level;
+                        text: HubModel.level-text;
+                        label: HubModel.level-text;
+                        tooltip: HubModel.alert != "" ? HubModel.alert : HubModel.summary-label;
+                        hint: HubModel.alert != "" ? "Shows what is wrong" : "Opens status details";
+                        clicked => {
+                            if HubModel.alert != "" {
+                                root.layer-open = true;
+                            } else {
+                                Nav.go(View.details, "");
+                            }
+                        }
+                    }
+                }
+                // Triage: the card below says what is wrong; the pill shows
+                // only when no card does.
+                if root.v == 3 && !(root.wrong && root.carried): VerticalLayout {
+                    alignment: center;
+                    StatusChip {
+                        level: HubModel.level;
+                        text: HubModel.level-text;
+                        label: HubModel.level-text;
+                        tooltip: HubModel.alert != "" ? HubModel.alert : HubModel.summary-label;
+                        clicked => {
+                            Nav.go(View.details, "");
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                if root.v == 3 && HubModel.summary != "": VerticalLayout {
+                    alignment: center;
+                    QuietLink {
+                        text: HubModel.summary + " in all";
+                        label: HubModel.summary-label;
+                        tooltip: HubModel.summary-label;
+                        hint: "Opens status details";
+                        clicked => {
+                            Nav.go(View.details, "");
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        glyph: GlyphName.gear;
+                        label: "Settings";
+                        tooltip: "Settings";
+                        compact: false;
+                        in-bar: true;
+                        clicked => {
+                            Nav.go(View.settings, "");
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        glyph: GlyphName.close;
+                        glyph-size: 12px;
+                        label: "Hide " + Product.name;
+                        tooltip: "Hide";
+                        compact: false;
+                        in-bar: true;
+                        clicked => {
+                            Nav.close();
+                        }
+                    }
+                }
+            }
+        }
+
+        // What is wrong, when no row on screen says it.
+        if root.v != 2 && HubModel.alert != "" && !root.carried: HorizontalLayout {
+            padding-left: Theme.gutter;
+            padding-right: Theme.gutter;
+            padding-bottom: Theme.section-gap;
+            AlertLine {
+                text: HubModel.alert;
+            }
+        }
+
+        // Pulse family: the summary tiles.
+        if root.v == 2: HorizontalLayout {
+            padding-left: Theme.gutter;
+            padding-right: Theme.gutter;
+            padding-bottom: root.compact ? 4px : 6px;
+            spacing: 6px;
+            SummaryTile {
+                title: "Memory, all apps";
+                short-title: "All apps";
+                value: HubModel.summary;
+                mark: Theme.spark;
+                label: HubModel.summary-label;
+                tooltip: HubModel.summary-label;
+                hint: "Opens status details";
+                clicked => {
+                    Nav.go(View.details, "");
+                }
+            }
+            SummaryTile {
+                title: HubModel.tray.name + " itself";
+                short-title: HubModel.tray.name;
+                value: HubModel.tray.memory;
+                mark: Theme.spark;
+                spark-line: HubModel.tray.spark-line;
+                spark-fill: HubModel.tray.spark-fill;
+                label: HubModel.tray.label;
+                tooltip: HubModel.tray.tooltip;
+                hint: "Opens status details";
+                clicked => {
+                    Nav.go(View.details, "");
+                }
+            }
+        }
+
+        ScrollArea {
+            VerticalLayout {
+                if HubModel.update-shown: VerticalLayout {
+                    padding-left: Theme.gutter;
+                    padding-right: Theme.gutter;
+                    padding-bottom: Theme.banner-gap;
+                    Banner {
+                        kind: HubModel.update-problem ? BannerKind.problem : BannerKind.info;
+                        glyph: GlyphName.update;
+                        text: HubModel.update-text;
+                        detail: HubModel.update-detail;
+                        progress: HubModel.update-progress;
+                        secondary: HubModel.update-secondary;
+                        primary: HubModel.update-primary;
+                        secondary-clicked => {
+                            HubModel.update-secondary-clicked();
+                        }
+                        primary-clicked => {
+                            HubModel.update-primary-clicked();
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    padding-top: 2px;
+                    padding-bottom: 4px + 6px;
+
+                    if HubModel.empty != "": VerticalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 24px + Theme.text-body;
+                        padding-bottom: 24px + Theme.text-body;
+                        WrapLabel {
+                            text: HubModel.empty;
+                            color: Theme.muted;
+                            accessible-role: AccessibleRole.text;
+                            accessible-label: self.text;
+                        }
+                    }
+
+                    // Refined and Pulse family: the apps in their order.
+                    if root.v != 3: VerticalLayout {
+                        for row[i] in HubModel.rows: VariantRow {
+                            app-id: row.id;
+                            index: i;
+                            total: HubModel.rows.length + (root.v == 1 ? 1 : 0);
+                            name: row.name;
+                            line: row.line;
+                            tone: row.tone;
+                            memory: row.memory;
+                            sub: row.sub;
+                            spark-line: row.spark-line;
+                            spark-fill: row.spark-fill;
+                            level: row.level;
+                            icon: row.icon;
+                            tooltip: row.tooltip;
+                            label: row.label;
+                            action: row.action;
+                            action-label: row.action-label;
+                            action-tooltip: row.action-tooltip;
+                            action-enabled: row.action-enabled;
+                            armed: row.armed;
+                            // Compact has no room for the word beside the
+                            // app's line: the outlined glyph alone.
+                            worded: root.v == 2 && !root.compact;
+                            spark: root.v == 1;
+                            clicked => {
+                                Nav.go(View.panel, row.id);
+                            }
+                            action-clicked => {
+                                HubModel.act(row.id, row.action-id);
+                            }
+                        }
+                    }
+
+                    // Triage: what needs you, then what runs, then what
+                    // does not.
+                    if root.v == 3: VerticalLayout {
+                        for row[i] in HubModel.rows: VerticalLayout {
+                            if root.needs(row.level): VerticalLayout {
+                                padding-left: 2px;
+                                padding-right: 2px;
+                                padding-bottom: 4px;
+                                AttentionCard {
+                                    app-id: row.id;
+                                    index: i;
+                                    total: HubModel.rows.length;
+                                    name: row.name;
+                                    line: row.line;
+                                    tone: row.tone;
+                                    memory: row.memory;
+                                    sub: row.sub;
+                                    level: row.level;
+                                    icon: row.icon;
+                                    tooltip: row.tooltip;
+                                    label: row.label;
+                                    action: row.action;
+                                    action-label: row.action-label;
+                                    action-tooltip: row.action-tooltip;
+                                    action-enabled: row.action-enabled;
+                                    armed: row.armed;
+                                    clicked => {
+                                        Nav.go(View.panel, row.id);
+                                    }
+                                    action-clicked => {
+                                        HubModel.act(row.id, row.action-id);
+                                    }
+                                }
+                            }
+                        }
+                        // A manifest that cannot be read needs you too.
+                        for problem in HubModel.problems: ProblemRow {
+                            name: problem.name;
+                            message: problem.message;
+                        }
+                        if root.any-running: GroupWords {
+                            text: "Running";
+                        }
+                        for row[i] in HubModel.rows: VerticalLayout {
+                            if !root.needs(row.level) && row.level != Level.off: VariantRow {
+                                app-id: row.id;
+                                index: i;
+                                total: HubModel.rows.length;
+                                name: row.name;
+                                line: row.line;
+                                tone: row.tone;
+                                memory: row.memory;
+                                level: row.level;
+                                icon: row.icon;
+                                tooltip: row.tooltip;
+                                label: row.label;
+                                action: row.action;
+                                action-label: row.action-label;
+                                action-tooltip: row.action-tooltip;
+                                action-enabled: row.action-enabled;
+                                armed: row.armed;
+                                one-line: true;
+                                roomy: !root.compact;
+                                clicked => {
+                                    Nav.go(View.panel, row.id);
+                                }
+                                action-clicked => {
+                                    HubModel.act(row.id, row.action-id);
+                                }
+                            }
+                        }
+                        if root.any-stopped: GroupWords {
+                            text: "Not running";
+                        }
+                        for row[i] in HubModel.rows: VerticalLayout {
+                            if row.level == Level.off: VariantRow {
+                                app-id: row.id;
+                                index: i;
+                                total: HubModel.rows.length;
+                                name: row.name;
+                                line: row.line;
+                                tone: row.tone;
+                                memory: row.memory;
+                                level: row.level;
+                                icon: row.icon;
+                                tooltip: row.tooltip;
+                                label: row.label;
+                                action: row.action;
+                                action-label: row.action-label;
+                                action-tooltip: row.action-tooltip;
+                                action-enabled: row.action-enabled;
+                                armed: row.armed;
+                                one-line: true;
+                                roomy: !root.compact;
+                                clicked => {
+                                    Nav.go(View.panel, row.id);
+                                }
+                                action-clicked => {
+                                    HubModel.act(row.id, row.action-id);
+                                }
+                            }
+                        }
+                    }
+
+                    if root.v != 3: VerticalLayout {
+                        for problem in HubModel.problems: ProblemRow {
+                            name: problem.name;
+                            message: problem.message;
+                        }
+                    }
+                    if HubModel.more != "": MoreLine {
+                        text: HubModel.more;
+                        clicked => {
+                            Nav.go(View.all-apps, "");
+                        }
+                    }
+
+                    // Refined keeps Traybay's own row, on the apps' grid,
+                    // without the second figure ("window 88 MB": the details
+                    // have it in full).
+                    if root.v == 1: Divider { }
+                    if root.v == 1: VariantRow {
+                        app-id: HubModel.tray.id;
+                        index: HubModel.rows.length;
+                        total: HubModel.rows.length + 1;
+                        name: HubModel.tray.name;
+                        line: HubModel.tray.line;
+                        tone: HubModel.tray.tone;
+                        memory: HubModel.tray.memory;
+                        spark-line: HubModel.tray.spark-line;
+                        spark-fill: HubModel.tray.spark-fill;
+                        level: HubModel.tray.level;
+                        icon: HubModel.tray.icon;
+                        tooltip: HubModel.tray.tooltip;
+                        label: HubModel.tray.label;
+                        spark: true;
+                        clicked => {
+                            Nav.go(View.details, "");
+                        }
+                    }
+                }
+            }
+        }
+
+        // The bottom bar: only what leads somewhere. Start at sign-in is in
+        // Settings, where the other set-once choices are.
+        foot := Rectangle {
+            accessible-role: none;
+            height: fl.preferred-height;
+            vertical-stretch: 0;
+
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Theme.line;
+            }
+
+            fl := HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                padding-top: 6px;
+                padding-bottom: 5px;
+                spacing: 2px;
+
+                for link in HubModel.links: LinkButton {
+                    glyph: link.glyph;
+                    text: link.text;
+                    tooltip: link.tooltip;
+                    enabled: link.enabled;
+                    in-bar: true;
+                    clicked => {
+                        if link.key == "history" {
+                            Nav.go(View.history, "");
+                        } else {
+                            HubModel.open-log();
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                // Triage: Traybay's own figure, in place of its row.
+                if root.v == 3: VerticalLayout {
+                    alignment: center;
+                    QuietLink {
+                        text: HubModel.tray.name + " " + HubModel.tray.memory;
+                        label: HubModel.tray.label;
+                        tooltip: HubModel.tray.tooltip;
+                        hint: "Opens status details";
+                        clicked => {
+                            Nav.go(View.details, "");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Pulse family: what is wrong, as a layer over the list with the rest
+    // dimmed behind it (Pulse's problem list). A click outside, its Close or
+    // Escape closes it.
+    if root.layer-shown: TouchArea {
+        x: 0;
+        y: head.height;
+        width: root.width;
+        height: root.height - head.height;
+        clicked => {
+            root.layer-open = false;
+        }
+        Rectangle {
+            background: Theme.contrast ? Theme.system.canvas : Theme.bg.with-alpha(0.78);
+        }
+    }
+    if root.layer-shown: Rectangle {
+        x: Theme.gutter;
+        y: head.height - 2px;
+        width: root.width - 2 * Theme.gutter;
+        height: cl.preferred-height;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: Theme.contrast ? Theme.system.canvas-text : Theme.line;
+        border-radius: Theme.radius-card;
+        drop-shadow-blur: Theme.contrast ? 0px : 12px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: #00000026;
+        accessible-role: groupbox;
+        accessible-label: HubModel.level-text;
+
+        // Swallows clicks on the card itself.
+        TouchArea { }
+
+        init => {
+            keys.focus();
+        }
+        keys := FocusScope {
+            width: 0;
+            height: 0;
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.layer-open = false;
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        cl := VerticalLayout {
+            padding-left: 12px;
+            padding-right: 6px;
+            padding-top: 6px;
+            padding-bottom: 8px;
+            spacing: 4px;
+
+            HorizontalLayout {
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Label {
+                        text: HubModel.level-text;
+                        font-weight: Theme.weight-bold;
+                    }
+                }
+                IconButton {
+                    glyph: GlyphName.close;
+                    glyph-size: 12px;
+                    label: "Close";
+                    tooltip: "Close";
+                    compact: false;
+                    in-bar: true;
+                    clicked => {
+                        root.layer-open = false;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                padding-right: 6px;
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: Theme.radius-button;
+                        background: Theme.level-bg(HubModel.level);
+                        border-width: Theme.contrast ? 1px : 0px;
+                        border-color: Theme.frame;
+                        Text {
+                            text: "!";
+                            font-size: 14px;
+                            font-weight: 700;
+                            color: Theme.level-color(HubModel.level);
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    WrapLabel {
+                        text: HubModel.alert;
+                        font-weight: Theme.weight-bold;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: self.text;
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                QuietLink {
+                    text: "Open status details";
+                    font-size: Theme.text-link;
+                    clicked => {
+                        root.layer-open = false;
+                        Nav.go(View.details, "");
+                    }
+                }
+            }
+        }
+    }
+}

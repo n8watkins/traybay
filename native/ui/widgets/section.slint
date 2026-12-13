@@ -15,7 +15,7 @@ export component Section inherits Rectangle {
     accessible-label: root.label;
     background: Theme.card;
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: Theme.card-line;
     border-radius: Theme.radius-card;
     min-height: l.preferred-height;
 
@@ -73,11 +73,14 @@ export component SectionHeading {
             padding-top: root.aligned ? root.baseline - root.title-baseline : 0px;
             horizontal-stretch: 1;
             Label {
-                text: root.plain ? root.text : root.text.to-uppercase();
-                font-size: root.plain ? Theme.text-small : Theme.text-group;
+                // The variants (design exploration) write headings as
+                // words, not small capitals, as Pulse does.
+                property <bool> words: root.plain || Theme.variant != 0;
+                text: self.words ? root.text : root.text.to-uppercase();
+                font-size: self.words ? Theme.text-small : Theme.text-group;
                 font-weight: Theme.weight-bold;
-                letter-spacing: root.plain ? 0px : Theme.group-spacing;
-                color: root.plain ? Theme.fg : Theme.faint;
+                letter-spacing: self.words ? 0px : Theme.group-spacing;
+                color: root.plain || Theme.variant == 2 ? Theme.fg : Theme.variant != 0 ? Theme.muted : Theme.faint;
             }
         }
         @children
@@ -168,11 +171,11 @@ export component Switch {
             border-radius: 9px;
             border-width: 1px;
             border-color: self.gray ? Theme.disabled-text
-                : root.checked ? Theme.accent
+                : root.checked ? Theme.switch-on
                 : Theme.contrast ? Theme.button-text
                 : Theme.muted;
             background: self.gray ? (root.checked ? Theme.disabled-text : transparent)
-                : root.checked ? Theme.accent : transparent;
+                : root.checked ? Theme.switch-on : transparent;
 
             knob := Rectangle {
                 x: root.checked ? 20px : 4px;
@@ -181,7 +184,7 @@ export component Switch {
                 height: 10px;
                 border-radius: 5px;
                 background: parent.gray ? (root.checked ? Theme.system.canvas : Theme.disabled-text)
-                    : root.checked ? Theme.on-accent
+                    : root.checked ? Theme.on-switch
                     : Theme.contrast ? Theme.button-text
                     : Theme.muted;
                 animate x { duration: 120ms; }

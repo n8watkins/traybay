@@ -3,63 +3,460 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Traybay web demo (spike)</title>
+<title>Traybay UI experiments</title>
+<meta name="claude:search" content="A picker for three alternative looks of the Traybay tray window. The real window runs live on sample data and stays in view while you switch between today's look, Refined, Pulse family and Triage, change the scene and the light, dark or high contrast look, star the ones to keep and copy a summary of the picks. Also a design comparison, variant preview or UI bake-off.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; background: #e9ecef; font: 14px system-ui, sans-serif; }
-  body.dark { background: #0d1117; color: #e6edf3; }
-  /* The window at its real logical width (380 px); the Rust side sets the
-     canvas height to what the view asks, up to the height limit, as the
-     Windows shell sizes its window. On a narrow screen the frame scales
-     down with CSS. */
-  #frame { width: 380px; margin: 16px auto; transform-origin: top center; }
-  #canvas { display: block; outline: none; border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.18); }
-  /* Slint hands winit the window's layout limits, and the shell's window has
-     none it can state (its size comes from the view's preferred height, set
-     from Rust as the Windows shell does), so winit writes a 1 px maximum
-     into the canvas's inline style. On Windows that limit only binds when a
-     person drags the frame; in the page it collapses the canvas. */
-  #canvas { min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; }
-  #looks { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
-  #looks button { font: inherit; padding: 4px 10px; }
+  /* Layout idea: the window is the stage, fixed in view at its real size on
+     a quiet "desk"; everything you choose with sits in one panel beside it
+     (under it on an upright phone) and only that panel's list scrolls. */
+  :root {
+    --desk: #e4e8ec;
+    --panel: #ffffff;
+    --ink: #15191d;
+    --quiet: #56606a;
+    --rule: #d5dbe1;
+    --pick: #0f5fc2;
+    --pick-soft: #e3eefb;
+    --star: #a86400;
+    --font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --desk: #0a0c0f;
+      --panel: #171b20;
+      --ink: #eef1f4;
+      --quiet: #a3adb8;
+      --rule: #2b323a;
+      --pick: #7db8ff;
+      --pick-soft: #1b2b40;
+      --star: #f2b84b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --desk: #0a0c0f;
+    --panel: #171b20;
+    --ink: #eef1f4;
+    --quiet: #a3adb8;
+    --rule: #2b323a;
+    --pick: #7db8ff;
+    --pick-soft: #1b2b40;
+    --star: #f2b84b;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--desk);
+    color: var(--ink);
+    font: 14px/1.45 var(--font);
+    display: flex;
+    overflow: hidden;
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
+
+  /* The stage: the window at its real 380 px, scaled down only when the
+     screen is smaller than the window. */
+  #stage {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  #fit { position: relative; flex: none; }
+  #frame { width: 380px; transform-origin: top left; }
+  #canvas {
+    /* winit sizes the canvas as a content box. */
+    box-sizing: content-box;
+    display: block;
+    outline: none;
+    border-radius: 8px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .22), 0 0 0 1px rgba(128, 128, 128, .25);
+    /* winit writes a 1 px maximum into the canvas's inline style (the
+       window states no limits of its own); it would collapse the canvas. */
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    max-height: none !important;
+  }
+  #trouble {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    color: var(--ink);
+  }
+  #trouble.shown { display: flex; }
+  #trouble p { margin: 0; max-width: 300px; overflow-wrap: anywhere; }
+
+  /* The panel: controls on top, the variants (the only thing that scrolls),
+     the picks at the bottom. */
+  #side {
+    flex: 0 0 400px;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border-left: 1px solid var(--rule);
+  }
+  #controls { padding: 12px 14px 10px; border-bottom: 1px solid var(--rule); display: grid; gap: 8px; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0; text-wrap: balance; }
+  .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .row > span { flex: none; width: 44px; color: var(--quiet); font-size: 12.5px; }
+  .chips { display: flex; gap: 4px; overflow-x: auto; min-width: 0; padding: 2px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips button {
+    flex: none;
+    border: 1px solid var(--rule);
+    background: transparent;
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 13px;
+    cursor: pointer;
+    min-height: 30px;
+  }
+  .chips button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+  #variants { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: 0; padding: 6px 8px; list-style: none; display: grid; gap: 4px; align-content: start; }
+  #variants li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    border: 1px solid transparent;
+    border-radius: 10px;
+  }
+  #variants li.current { background: var(--pick-soft); border-color: var(--pick); }
+  .choose {
+    text-align: left;
+    background: none;
+    border: 0;
+    padding: 9px 4px 10px 10px;
+    cursor: pointer;
+    border-radius: 10px;
+    min-width: 0;
+  }
+  .choose b { font-weight: 600; font-size: 14.5px; }
+  .choose .tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid var(--pick);
+    color: var(--pick);
+    font-size: 11.5px;
+    font-weight: 500;
+    vertical-align: 1px;
+  }
+  .choose span.what { display: block; color: var(--quiet); font-size: 13px; margin-top: 2px; }
+  .choose span.weak { display: block; color: var(--quiet); font-size: 12.5px; margin-top: 3px; }
+  .star {
+    background: none;
+    border: 0;
+    width: 44px;
+    height: 44px;
+    cursor: pointer;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    color: var(--quiet);
+  }
+  .star svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+  .star[aria-pressed="true"] { color: var(--star); }
+  .star[aria-pressed="true"] svg { fill: currentColor; }
+
+  #picks { border-top: 1px solid var(--rule); padding: 8px 14px 12px; display: grid; gap: 6px; }
+  #picks .row { justify-content: space-between; }
+  #picks strong { font-weight: 600; font-size: 13px; }
+  #summary {
+    width: 100%;
+    height: 62px;
+    resize: none;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--desk);
+    color: var(--ink);
+    font: 12.5px/1.4 var(--font);
+    padding: 6px 8px;
+  }
+  #copy {
+    border: 1px solid var(--ink);
+    background: var(--ink);
+    color: var(--panel);
+    border-radius: 8px;
+    padding: 5px 14px;
+    cursor: pointer;
+    min-height: 32px;
+    font-weight: 500;
+  }
+  #credit { color: var(--quiet); font-size: 11.5px; margin: 0; }
+
+  /* Upright: the window on top, the panel under it. */
+  @media (orientation: portrait), (max-width: 760px) and (min-height: 520px) {
+    body { flex-direction: column; }
+    #stage { flex: none; padding: 8px 8px 6px; align-items: flex-start; }
+    #side { flex: 1 1 0; border-left: 0; border-top: 1px solid var(--rule); }
+    #controls { padding: 8px 10px 6px; gap: 4px; }
+    h1 { display: none; }
+    #summary { height: 44px; }
+    #credit { display: none; }
+  }
+  /* A sideways phone: a narrower panel, and no room for the credit. */
+  @media (orientation: landscape) and (max-height: 520px) {
+    #stage { padding: 6px; }
+    #side { flex-basis: 46%; }
+    #controls { padding: 6px 10px; gap: 2px; }
+    h1 { display: none; }
+    #summary { height: 34px; }
+    #picks { padding: 5px 10px 6px; gap: 3px; }
+    #credit { display: none; }
+    .choose { padding: 6px 4px 6px 10px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .chips button, #variants li { transition: background-color .12s, border-color .12s; }
+  }
 </style>
 </head>
 <body>
-<div id="looks">
-  <button data-look="light">Light</button>
-  <button data-look="dark">Dark</button>
-  <button data-look="contrast">High contrast</button>
-</div>
-<div id="frame"><canvas id="canvas" width="380" height="400"></canvas></div>
+<main id="stage" aria-label="The Traybay window, live">
+  <div id="fit">
+    <div id="frame"><canvas id="canvas" width="380" height="400" aria-label="Traybay's window on sample data"></canvas></div>
+    <div id="trouble" role="status"><p id="trouble-text">Starting the window.</p></div>
+  </div>
+</main>
+<section id="side" aria-label="Choices">
+  <div id="controls">
+    <h1>Traybay UI experiments</h1>
+    <div class="row"><span id="scene-label">Scene</span><div class="chips" id="scenes" role="group" aria-labelledby="scene-label"></div></div>
+    <div class="row"><span id="look-label">Look</span><div class="chips" id="looks" role="group" aria-labelledby="look-label"></div></div>
+  </div>
+  <ul id="variants" aria-label="Variants"></ul>
+  <div id="picks">
+    <div class="row"><strong>Your picks</strong><button id="copy" type="button">Copy picks</button></div>
+    <textarea id="summary" readonly aria-label="Picks summary"></textarea>
+    <p id="credit">The window is Traybay's real interface, built with Slint and compiled for the browser, on sample apps. Text is drawn in Inter here; Windows uses Segoe UI.</p>
+  </div>
+</section>
 <script type="module">
-  import init, * as traybay from "./pkg/traybay_web_demo.js";
-  const t0 = performance.now();
+  // What the page offers. Each variant's line says what changed and why;
+  // `weak` is its weak spot.
+  const VARIANTS = [
+    { id: 0, name: "Today", what: "The look that ships now, to compare against.", weak: "" },
+    { id: 1, name: "Refined",
+      what: "Same layout, tidied. The warning is said once, in the app's own row. The status is one button that looks like a button. Sparklines, figures and Stop sit in the same place on every row. The footer only holds links.",
+      weak: "Weak spot: the least new. Stop and Start are still glyphs, now outlined, and 1.9 GB still has no label." },
+    { id: 2, name: "Pulse family", recommended: true,
+      what: "Rebuilt to match Pulse, its neighbor in the tray: Pulse's colors, labeled tiles on top for all apps' memory and Traybay's own, a status pill that opens what is wrong over the list, Stop and Start written out. Recommended because it fixes the most and makes the two apps one family.",
+      weak: "Weak spot: rows give up their sparklines for the words, and Compact goes back to glyphs." },
+    { id: 3, name: "Triage",
+      what: "Sorted by what needs you. An app with a warning or a crash becomes a card on top with its action written out; healthy apps shrink to one quiet line each under Running and Not running.",
+      weak: "Weak spot: apps change places when their state changes, and a healthy app shows less." },
+  ];
+  const SCENES = [
+    { id: "warning", name: "Warning", fixture: "busy", view: "hub" },
+    { id: "healthy", name: "All fine", fixture: "healthy", view: "hub" },
+    { id: "problem", name: "Crash", fixture: "trouble", view: "hub" },
+    { id: "compact", name: "Compact", fixture: "busy", view: "hub", compact: true },
+    { id: "panel", name: "App panel", fixture: "busy", view: "panel", app: "voicedock" },
+    { id: "details", name: "Details", fixture: "busy", view: "details" },
+    { id: "history", name: "History", fixture: "busy", view: "history" },
+    { id: "settings", name: "Settings", fixture: "busy", view: "settings" },
+  ];
+  const LOOKS = [
+    { id: "light", name: "Light" },
+    { id: "dark", name: "Dark" },
+    { id: "contrast", name: "High contrast" },
+  ];
+  const ROUND = "Traybay UI experiments, round 1";
+  const KEY = "traybay-ui-experiments-1";
+
+  const store = {
+    read() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } },
+    write(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode: picks last for this visit */ } },
+  };
+  const saved = store.read();
+  const prefersDark = () => {
+    const forced = document.documentElement.dataset.theme;
+    return forced ? forced === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  };
+  const state = {
+    variant: 2,
+    scene: "warning",
+    look: prefersDark() ? "dark" : "light",
+    stars: new Set(Array.isArray(saved.stars) ? saved.stars : []),
+  };
+  let traybay = null;
+
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...kids);
+    return node;
+  };
+
+  // The window: fixture first (it resets Compact), then Compact, the look,
+  // the variant, and last the view.
+  function show() {
+    if (!traybay) return;
+    const scene = SCENES.find((s) => s.id === state.scene);
+    traybay.set_fixture(scene.fixture);
+    traybay.set_compact(Boolean(scene.compact));
+    traybay.set_look(state.look);
+    traybay.set_variant(state.variant);
+    traybay.go(scene.view, scene.app || "");
+  }
+
+  function chips(host, items, key) {
+    host.replaceChildren(...items.map((item) => {
+      const b = el("button", { type: "button", textContent: item.name });
+      b.setAttribute("aria-pressed", String(state[key] === item.id));
+      b.addEventListener("click", () => {
+        state[key] = item.id;
+        for (const other of host.children) other.setAttribute("aria-pressed", String(other === b));
+        show();
+      });
+      return b;
+    }));
+  }
+
+  const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>';
+
+  function variants() {
+    $("variants").replaceChildren(...VARIANTS.map((v) => {
+      const li = el("li");
+      li.classList.toggle("current", state.variant === v.id);
+      const choose = el("button", { type: "button", className: "choose" });
+      choose.setAttribute("aria-pressed", String(state.variant === v.id));
+      choose.append(el("b", { textContent: v.name }));
+      if (v.recommended) choose.append(el("span", { className: "tag", textContent: "Recommended" }));
+      choose.append(el("span", { className: "what", textContent: v.what }));
+      if (v.weak) choose.append(el("span", { className: "weak", textContent: v.weak }));
+      choose.addEventListener("click", () => {
+        state.variant = v.id;
+        for (const other of $("variants").children) {
+          const on = other === li;
+          other.classList.toggle("current", on);
+          other.querySelector(".choose").setAttribute("aria-pressed", String(on));
+        }
+        show();
+      });
+      const star = el("button", { type: "button", className: "star", innerHTML: STAR });
+      const mark = () => {
+        const on = state.stars.has(v.id);
+        star.setAttribute("aria-pressed", String(on));
+        star.setAttribute("aria-label", (on ? "Starred: keep " : "Star to keep ") + v.name);
+      };
+      mark();
+      star.addEventListener("click", () => {
+        if (state.stars.has(v.id)) state.stars.delete(v.id); else state.stars.add(v.id);
+        mark();
+        store.write({ stars: [...state.stars] });
+        summary();
+      });
+      li.append(choose, star);
+      return li;
+    }));
+  }
+
+  // The summary says its own rule, so it can be pasted anywhere and read.
+  function summary() {
+    const keep = VARIANTS.filter((v) => state.stars.has(v.id)).map((v) => v.name);
+    const drop = VARIANTS.filter((v) => !state.stars.has(v.id)).map((v) => v.name);
+    $("summary").value = `${ROUND}. Starred = keep, unstarred = drop.\n`
+      + `Keep: ${keep.length ? keep.join(", ") : "none starred yet"}.\n`
+      + `Drop: ${drop.length ? drop.join(", ") : "none"}.`;
+  }
+
+  $("copy").addEventListener("click", async () => {
+    const box = $("summary");
+    let done = false;
+    try { await navigator.clipboard.writeText(box.value); done = true; } catch { /* the frame refused: select it instead */ }
+    if (!done) { box.focus(); box.select(); try { done = document.execCommand("copy"); } catch { done = false; } }
+    box.scrollTop = 0;
+    $("copy").textContent = done ? "Copied" : "Select and copy";
+    setTimeout(() => { $("copy").textContent = "Copy picks"; }, 1600);
+  });
+
+  // The window keeps its real 380 px; on a smaller screen the frame scales
+  // down, and the stage keeps a fixed size so nothing below it jumps when a
+  // view is shorter.
+  const LIMIT = 400;
+  function fit() {
+    const stage = $("stage");
+    const pad = parseFloat(getComputedStyle(stage).paddingLeft) * 2;
+    const upright = getComputedStyle(document.body).flexDirection === "column";
+    const roomW = stage.clientWidth - pad;
+    const roomH = upright ? Math.max(180, innerHeight * 0.5) : stage.clientHeight - pad;
+    const s = Math.min(1, roomW / 380, roomH / LIMIT);
+    $("frame").style.transform = s < 1 ? `scale(${s})` : "";
+    $("fit").style.width = `${380 * s}px`;
+    $("fit").style.height = `${LIMIT * s}px`;
+  }
+  addEventListener("resize", fit);
+  fit();
+
+  chips($("scenes"), SCENES, "scene");
+  chips($("looks"), LOOKS, "look");
+  variants();
+  summary();
+  // Start with the variant on show in view in its list (a phone's list is
+  // short); only the list moves, never the page.
+  const bringCurrent = () => {
+    const list = $("variants");
+    const li = list.querySelector("li.current");
+    if (li) list.scrollTop = Math.max(0, li.offsetTop - list.offsetTop - 4);
+  };
+  bringCurrent();
+
+  // For the headless pictures: set everything at once.
+  window.preview = {
+    state,
+    apply(next) {
+      Object.assign(state, next);
+      chips($("scenes"), SCENES, "scene");
+      chips($("looks"), LOOKS, "look");
+      variants();
+      show();
+    },
+  };
+
+  const fail = (why) => {
+    $("trouble-text").textContent = `The live window did not start here (${why}). The pictures in the report show every variant.`;
+    $("trouble").classList.add("shown");
+  };
+  $("trouble").classList.add("shown");
   window.traybayReady = (async () => {
     try {
-      await init();
+      const glue = await import("./pkg/traybay_web_demo.js");
+      try {
+        await glue.default();
+      } catch (e) {
+        // winit on the web leaves its event loop with an exception on purpose.
+        if (!String(e).includes("Using exceptions for control flow")) throw e;
+      }
+      traybay = glue;
+      window.traybay = glue;
+      $("trouble").classList.remove("shown");
+      show();
+      // Escape goes back, as in the window.
+      addEventListener("keydown", (e) => { if (e.key === "Escape") traybay.back(); });
     } catch (e) {
-      // winit on the web leaves its event loop with an exception on purpose.
-      if (!String(e).includes("Using exceptions for control flow")) throw e;
+      fail(String(e && e.message || e).slice(0, 160));
     }
-    window.traybay = traybay;
-    const pick = (look) => {
-      traybay.set_look(look);
-      document.body.classList.toggle("dark", look !== "light");
-    };
-    for (const b of document.querySelectorAll("#looks button")) {
-      b.addEventListener("click", () => pick(b.dataset.look));
-    }
-    pick(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    // Escape goes back, as in the window (the Windows shell hears it from
-    // winit; here the page does).
-    addEventListener("keydown", (e) => { if (e.key === "Escape") traybay.back(); });
-    const frame = document.getElementById("frame");
-    const fit = () => {
-      const s = Math.min(1, (window.innerWidth - 16) / 380);
-      frame.style.transform = s < 1 ? `scale(${s})` : "";
-    };
-    fit();
-    addEventListener("resize", fit);
-    window.traybayInitMs = performance.now() - t0;
   })();
 </script>
 </body>

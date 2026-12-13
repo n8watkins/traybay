@@ -6,6 +6,7 @@ import {
     SmallButton, Chart, ChartLegend
 } from "../widgets.slint";
 import { Nav } from "../nav.slint";
+import { SegmentedPair } from "../widgets/variants.slint";
 import { HistoryModel, HistoryState } from "history-model.slint";
 
 export component HistoryView inherits VerticalLayout {
@@ -24,8 +25,28 @@ export component HistoryView inherits VerticalLayout {
         // the sections 6 px apart with 10 px at the sides, a section's
         // 6 px margin and the flyout's 6 px below the last one.
         VerticalLayout {
+            // The variants (design exploration): the range as one segmented
+            // control, as Pulse's ranges are.
+            if Theme.variant != 0: HorizontalLayout {
+                padding-left: Theme.gutter;
+                padding-top: 2px;
+                padding-bottom: 6px;
+                alignment: start;
+                SegmentedPair {
+                    label: "Range";
+                    first: "24 hours";
+                    second: "7 days";
+                    second-chosen: HistoryModel.week;
+                    chosen(week) => {
+                        if (HistoryModel.week != week) {
+                            HistoryModel.week = week;
+                            HistoryModel.range-chosen(HistoryModel.app-id, week);
+                        }
+                    }
+                }
+            }
             // `role="group" aria-label="Range"` around the two toggles.
-            Rectangle {
+            if Theme.variant == 0: Rectangle {
                 accessible-role: groupbox;
                 accessible-label: "Range";
                 min-height: range-row.preferred-height;

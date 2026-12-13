@@ -103,3 +103,16 @@ pub fn view_name() -> String {
 pub fn set_fixture(name: &str) {
     shell::with(|s| s.set_fixture(name));
 }
+
+/// Design exploration: the look the window draws (0 today's, 1 Refined,
+/// 2 Pulse family, 3 Triage).
+#[wasm_bindgen]
+pub fn set_variant(variant: i32) {
+    shell::with(|s| s.set_variant(variant));
+}
+
+/// Compact rows on or off, as the Settings switch sets it.
+#[wasm_bindgen]
+pub fn set_compact(on: bool) {
+    shell::with(|s| s.set_compact(on));
+}

@@ -1,0 +1,840 @@
+// Design exploration (branch design/ui-experiments): the widgets of the
+// three alternative looks, "Refined" (1), "Pulse family" (2) and "Triage"
+// (3). Nothing here is drawn while `Theme.variant` is 0, today's look, which
+// is all the shipped app sets. Every widget reads the kit's tokens and is
+// built on the kit's `Pressable`, so hover, press, focus ring, tooltip and
+// High Contrast behave as everywhere else.
+import { Theme, Level, Tone } from "../theme.slint";
+import { Glyph, GlyphName, Label, WrapLabel, Pressable } from "base.slint";
+import { AppIcon, AppMark } from "status.slint";
+import { Spark } from "charts.slint";
+import { RowAction, RowFocus } from "rows.slint";
+
+// The hub's state as one button: the level's words, an optional quiet figure
+// ("1.9 GB") and a chevron, so it reads as something that opens. Filled with
+// the level's soft color, or (`outlined`) Pulse's pill: a line around a
+// level dot and the words.
+export component StatusChip {
+    in property <Level> level;
+    in property <string> text;
+    in property <string> extra;
+    in property <string> label: root.text;
+    in property <string> tooltip;
+    in property <string> hint: "Opens status details";
+    in property <bool> outlined;
+    callback clicked();
+
+    forward-focus: p;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.hint;
+    accessible-action-default => {
+        root.clicked();
+    }
+    horizontal-stretch: 0;
+    height: 24px;
+    min-width: l.preferred-width;
+    preferred-width: l.preferred-width;
+
+    p := Pressable {
+        width: 100%;
+        height: 100%;
+        tooltip: root.tooltip;
+        in-bar: true;
+        ring-radius: 12px;
+        clicked => {
+            root.clicked();
+        }
+
+        Rectangle {
+            border-radius: 12px;
+            background: root.outlined ? (p.hovered ? Theme.card : transparent) : Theme.level-bg(root.level);
+            border-width: root.outlined || Theme.contrast ? 1px : 0px;
+            border-color: Theme.contrast ? Theme.contrast-border(true, p.hovered) : Theme.line;
+
+            // The hover of a filled chip: a little darker.
+            Rectangle {
+                border-radius: 12px;
+                background: !root.outlined && p.pressed ? Theme.press
+                    : !root.outlined && p.hovered ? Theme.hover
+                    : transparent;
+            }
+        }
+
+        l := HorizontalLayout {
+            padding-left: root.outlined ? 8px : 10px;
+            padding-right: 7px;
+            spacing: 5px;
+
+            if root.outlined: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: Theme.dot-color(root.level);
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Label {
+                    text: root.text;
+                    font-size: Theme.text-pill;
+                    font-weight: Theme.weight-bold;
+                    color: Theme.contrast ? Theme.button-text : Theme.level-color(root.level);
+                    height: 16px;
+                }
+            }
+            if root.extra != "": VerticalLayout {
+                alignment: center;
+                Label {
+                    text: root.extra;
+                    font-size: Theme.text-pill;
+                    color: Theme.contrast ? Theme.button-text : Theme.fg;
+                    height: 16px;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Glyph {
+                    name: GlyphName.chevron;
+                    size: 9px;
+                    colorize: Theme.contrast ? Theme.button-text : Theme.level-color(root.level);
+                }
+            }
+        }
+    }
+}
+
+// Quiet words that open something: muted, the text color under the mouse,
+// with a chevron after them.
+export component QuietLink {
+    in property <string> text;
+    in property <string> label: root.text;
+    in property <string> hint;
+    in property <string> tooltip;
+    in property <bool> in-bar: true;
+    in property <length> font-size: Theme.text-small;
+    callback clicked();
+
+    forward-focus: p;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.hint;
+    accessible-action-default => {
+        root.clicked();
+    }
+    horizontal-stretch: 0;
+    height: 24px;
+    min-width: l.preferred-width;
+    preferred-width: l.preferred-width;
+
+    p := Pressable {
+        width: 100%;
+        height: 100%;
+        tooltip: root.tooltip;
+        in-bar: root.in-bar;
+        clicked => {
+            root.clicked();
+        }
+
+        Rectangle {
+            border-radius: Theme.radius-button;
+            background: p.pressed ? Theme.press : p.hovered ? Theme.hover : transparent;
+            border-width: Theme.contrast ? 1px : 0px;
+            border-color: Theme.contrast-border(true, p.hovered);
+        }
+
+        l := HorizontalLayout {
+            padding-left: 7px;
+            padding-right: 5px;
+            spacing: 3px;
+
+            VerticalLayout {
+                alignment: center;
+                Label {
+                    text: root.text;
+                    font-size: root.font-size;
+                    color: Theme.contrast ? Theme.button-text : p.hovered ? Theme.fg : Theme.muted;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Glyph {
+                    name: GlyphName.chevron;
+                    size: 9px;
+                    colorize: Theme.contrast ? Theme.button-text : p.hovered ? Theme.fg : Theme.muted;
+                }
+            }
+        }
+    }
+}
+
+// A button that looks like one at rest: a line around a glyph, with its
+// word beside it when `text` is set ("Stop", "Start"), so a row's action
+// can be read without hovering. Armed (waiting for the second click) it
+// says "Confirm" in the problem color, as the kit's buttons do.
+export component ActionButton {
+    in property <GlyphName> glyph;
+    in property <string> text;
+    in property <string> label;
+    in property <string> tooltip;
+    in property <bool> enabled: true;
+    in property <bool> armed;
+    in property <bool> in-bar;
+    in property <bool> compact: Theme.compact;
+    // The room every row's button takes, so they line up ("Start", "Stop").
+    in property <length> column: 0px;
+    callback clicked();
+    callback navigate(event: KeyEvent) -> EventResult;
+    callback focus-changed(has-focus: bool);
+
+    property <bool> worded: root.text != "";
+    property <length> side: root.compact ? 22px : 26px;
+
+    forward-focus: p;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.tooltip;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+    horizontal-stretch: 0;
+    height: root.side;
+    width: root.worded ? max(root.column, l.preferred-width) : root.side;
+
+    public function focus-me() {
+        p.focus-me();
+    }
+
+    p := Pressable {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        tooltip: root.tooltip;
+        in-bar: root.in-bar;
+        ring-radius: frame.border-radius;
+        clicked => {
+            root.clicked();
+        }
+        navigate(event) => {
+            root.navigate(event)
+        }
+        focus-changed(has) => {
+            root.focus-changed(has);
+        }
+
+        frame := Rectangle {
+            border-radius: Theme.variant == 2 ? root.side / 2 : Theme.radius-button;
+            border-width: 1px;
+            border-color: Theme.contrast ? Theme.contrast-border(root.enabled, p.hovered)
+                : root.armed ? Theme.problem
+                : Theme.line;
+            background: root.armed ? Theme.problem-bg
+                : p.pressed ? Theme.press
+                : p.hovered ? Theme.hover
+                : Theme.family ? transparent
+                : Theme.card;
+            opacity: Theme.faded(root.enabled, 0.45);
+        }
+
+        Rectangle {
+          opacity: Theme.faded(root.enabled, 0.45);
+          l := HorizontalLayout {
+            padding-left: root.worded ? 9px : 0px;
+            padding-right: root.worded ? 10px : 0px;
+            spacing: 5px;
+            alignment: center;
+
+            if !root.armed || !root.worded: VerticalLayout {
+                alignment: center;
+                Glyph {
+                    name: root.glyph;
+                    size: root.glyph == GlyphName.stop ? 11px : 12px;
+                    colorize: !root.enabled && Theme.contrast ? Theme.disabled-text
+                        : root.armed ? Theme.problem
+                        : Theme.contrast ? Theme.button-text
+                        : p.hovered ? Theme.fg
+                        : Theme.muted;
+                }
+            }
+            if root.worded: VerticalLayout {
+                alignment: center;
+                Label {
+                    text: root.armed ? "Confirm" : root.text;
+                    font-size: Theme.text-small;
+                    color: !root.enabled && Theme.contrast ? Theme.disabled-text
+                        : root.armed ? Theme.problem
+                        : Theme.button-text;
+                }
+            }
+          }
+        }
+    }
+}
+
+// An app's row in a variant's hub. The same parts as the kit's `AppRow`
+// (the row opens the app's panel, its one action beside it; the arrow keys
+// and Rust's focus requests work as there), on a fixed grid: the sparkline,
+// the figures and the action each keep one column in every row, Traybay's
+// own row included, so nothing steps sideways from row to row.
+//   `worded`: the action carries its word ("Stop", "Start").
+//   `spark`: the sparkline's column is there (empty for a row without one).
+//   `one-line`: name, line and memory on one line (Compact, and Triage's
+//   quiet rows), `roomy` giving that line a little more height.
+export component VariantRow {
+    in property <string> app-id;
+    in property <int> index: -1;
+    in property <int> total;
+    in property <string> name;
+    in property <string> line;
+    in property <Tone> tone: Tone.normal;
+    in property <string> memory;
+    in property <string> sub;
+    in property <string> spark-line;
+    in property <string> spark-fill;
+    in property <Level> level: Level.off;
+    in property <AppMark> icon;
+    in property <string> tooltip;
+    in property <string> label;
+    in property <RowAction> action: RowAction.none;
+    in property <string> action-label;
+    in property <string> action-tooltip: root.action-label;
+    in property <bool> action-enabled: true;
+    in property <bool> armed;
+    in property <bool> worded;
+    in property <bool> spark;
+    in property <bool> one-line: Theme.compact;
+    in property <bool> roomy;
+    // The surface under the row (its level dot is ringed with it).
+    in property <color> surface: Theme.bg;
+    // On a tinted card (Triage): no hover fill of its own, the line in the
+    // level's color.
+    in property <bool> on-card;
+    callback clicked();
+    callback action-clicked();
+
+    property <bool> has-action: root.action != RowAction.none;
+    property <bool> can-act: root.has-action && root.action-enabled;
+    property <length> icon-size: !root.one-line ? Theme.app-icon : root.roomy ? 22px : Theme.app-icon-compact;
+    property <length> action-room: root.worded ? 64px : root.one-line && !root.roomy ? 22px : 26px;
+    out property <bool> hovered: row-ta.has-hover;
+
+    forward-focus: mp;
+    accessible-role: none;
+    min-height: l.preferred-height;
+
+    property <int> wanted: RowFocus.serial;
+    changed wanted => {
+        root.take-focus();
+    }
+    init => {
+        root.take-focus();
+    }
+    function take-focus() {
+        if !RowFocus.pending || (root.app-id == "" && root.index < 0) {
+            return;
+        }
+        if RowFocus.id != "" ? RowFocus.id == root.app-id : RowFocus.index == root.index {
+            RowFocus.pending = false;
+            if RowFocus.part >= 1 && root.can-act {
+                act.focus-me();
+            } else {
+                mp.focus-me();
+            }
+        }
+    }
+    function focus-changed(has: bool, part: int) {
+        if has {
+            RowFocus.focused-id = root.app-id;
+            RowFocus.focused-part = part;
+        } else if RowFocus.focused-id == root.app-id && RowFocus.focused-part == part {
+            RowFocus.focused-id = "";
+        }
+    }
+
+    row-ta := TouchArea {
+        Rectangle {
+            border-radius: Theme.radius-card;
+            background: row-ta.has-hover && !root.on-card ? Theme.hover : transparent;
+            border-width: Theme.contrast ? 1px : 0px;
+            border-color: row-ta.has-hover ? Theme.hover-border : transparent;
+        }
+
+        l := HorizontalLayout {
+            padding-right: root.on-card ? 0px : 6px;
+            spacing: 2px;
+
+            main := Rectangle {
+                horizontal-stretch: 1;
+                min-height: ml.preferred-height;
+                accessible-role: button;
+                accessible-label: root.label != "" ? root.label : root.name + ", " + root.line
+                    + (root.memory != "" ? ", " + root.memory : "")
+                    + (root.sub != "" && !root.one-line ? ", " + root.sub : "");
+                accessible-description: root.tooltip;
+                accessible-action-default => {
+                    root.clicked();
+                }
+
+                mp := Pressable {
+                    width: 100%;
+                    height: 100%;
+                    tooltip: root.tooltip;
+                    ring-radius: Theme.radius-card;
+                    clicked => {
+                        root.clicked();
+                    }
+                    navigate(event) => {
+                        if event.text == Key.RightArrow && root.can-act {
+                            act.focus-me();
+                            return accept;
+                        }
+                        RowFocus.key(event, root.index, root.total, 0) ? EventResult.accept : EventResult.reject
+                    }
+                    focus-changed(has) => {
+                        root.focus-changed(has, 0);
+                    }
+
+                    ml := HorizontalLayout {
+                        padding-top: !root.one-line ? 7px : root.roomy ? 6px : 4px;
+                        padding-bottom: !root.one-line ? 7px : root.roomy ? 6px : 4px;
+                        padding-left: root.on-card ? 0px : 8px;
+                        // Room for the focus ring beside the figures.
+                        padding-right: 6px;
+                        spacing: root.one-line ? 8px : 10px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            AppIcon {
+                                source: root.icon.image;
+                                initials: root.icon.initials;
+                                initial: root.icon.initial;
+                                tint: root.icon.tint;
+                                level: root.level;
+                                size: root.icon-size;
+                                surface: root.surface;
+                                show-dot: !root.on-card;
+                            }
+                        }
+                        if !root.one-line: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Label {
+                                text: root.name;
+                                font-weight: Theme.weight-bold;
+                            }
+                            if root.tone != Tone.problem: Label {
+                                text: root.line;
+                                font-size: Theme.text-small;
+                                color: Theme.tone-color(root.tone);
+                            }
+                            if root.tone == Tone.problem: WrapLabel {
+                                text: root.line;
+                                font-size: Theme.text-small;
+                                color: Theme.tone-color(root.tone);
+                                max-lines: 2;
+                            }
+                        }
+                        if root.one-line: HorizontalLayout {
+                            spacing: 8px;
+                            horizontal-stretch: 1;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Label {
+                                    text: root.name;
+                                    font-weight: Theme.weight-bold;
+                                    max-width: self.preferred-width;
+                                }
+                            }
+                            // The smaller line sits on the name's baseline.
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                padding-top: 1px;
+                                Label {
+                                    text: root.line;
+                                    font-size: Theme.text-small;
+                                    color: Theme.tone-color(root.tone);
+                                }
+                            }
+                        }
+                        // The sparkline's column, kept when a row has none.
+                        if root.spark && !root.one-line: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 0;
+                            width: 44px;
+                            Spark {
+                                line: root.spark-line;
+                                fill: root.spark-fill;
+                            }
+                        }
+                        // The figures' column: one width in every row. A
+                        // one-line row with no figure gives the room to its
+                        // words.
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 0;
+                            width: !root.one-line ? 56px : root.memory != "" ? 52px : 0px;
+                            if root.memory != "" && !root.one-line: Label {
+                                text: root.memory;
+                                font-size: Theme.text-small;
+                                font-weight: Theme.weight-bold;
+                                line-height: Theme.line-height-fig;
+                                horizontal-alignment: right;
+                                overflow: clip;
+                            }
+                            if root.sub != "" && !root.one-line: Label {
+                                text: root.sub;
+                                font-size: Theme.text-small;
+                                color: Theme.muted;
+                                line-height: Theme.line-height-fig;
+                                horizontal-alignment: right;
+                                overflow: clip;
+                            }
+                            if root.memory != "" && root.one-line: Label {
+                                text: root.memory;
+                                font-weight: Theme.weight-heavy;
+                                horizontal-alignment: right;
+                                overflow: clip;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // The action's column, kept when a row has no action.
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                width: root.action-room;
+                HorizontalLayout {
+                    alignment: end;
+                    act := ActionButton {
+                        visible: root.has-action;
+                        glyph: root.action == RowAction.stop ? GlyphName.stop
+                            : root.action == RowAction.restart ? GlyphName.restart
+                            : GlyphName.play;
+                        text: !root.worded ? ""
+                            : root.action == RowAction.stop ? "Stop"
+                            : root.action == RowAction.restart ? "Restart"
+                            : "Start";
+                        column: root.action-room;
+                        label: root.action-label;
+                        tooltip: root.action-tooltip;
+                        enabled: root.can-act;
+                        armed: root.armed;
+                        compact: root.one-line && !root.roomy;
+                        clicked => {
+                            root.action-clicked();
+                        }
+                        navigate(event) => {
+                            if event.text == Key.LeftArrow {
+                                mp.focus-me();
+                                return accept;
+                            }
+                            RowFocus.key(event, root.index, root.total, 1) ? EventResult.accept : EventResult.reject
+                        }
+                        focus-changed(has) => {
+                            root.focus-changed(has, 1);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A summary tile, as Pulse's: a soft tile with a small color mark, what it
+// counts, the figure large, and an optional sparkline. It opens something.
+// Compact: the label and the figure on one line.
+export component SummaryTile {
+    in property <string> title;
+    // The title on Compact's one line, where there is less room.
+    in property <string> short-title;
+    in property <string> value;
+    in property <color> mark;
+    in property <string> spark-line;
+    in property <string> spark-fill;
+    in property <string> label: root.title + ", " + root.value;
+    in property <string> hint;
+    in property <string> tooltip;
+    in property <bool> compact: Theme.compact;
+    callback clicked();
+
+    forward-focus: p;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.hint;
+    accessible-action-default => {
+        root.clicked();
+    }
+    horizontal-stretch: 1;
+    min-height: root.compact ? 30px : 54px;
+    preferred-height: self.min-height;
+
+    p := Pressable {
+        width: 100%;
+        height: 100%;
+        tooltip: root.tooltip;
+        in-bar: true;
+        ring-radius: Theme.radius-card;
+        clicked => {
+            root.clicked();
+        }
+
+        Rectangle {
+            border-radius: Theme.radius-card;
+            background: Theme.card;
+            border-width: Theme.contrast ? 1px : 0px;
+            border-color: Theme.contrast-border(true, p.hovered);
+
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: p.pressed ? Theme.press : p.hovered ? Theme.hover : transparent;
+            }
+        }
+
+        // The mark and the title.
+        Rectangle {
+            x: 10px;
+            y: root.compact ? (root.height - 7px) / 2 : 12px;
+            width: 7px;
+            height: 7px;
+            border-radius: 2px;
+            background: Theme.contrast ? Theme.system.canvas-text : root.mark;
+        }
+        Label {
+            x: 22px;
+            y: root.compact ? (root.height - self.height) / 2 : 7px;
+            width: root.compact ? root.width - 22px - 30px - value-text.width : root.width - 22px - 22px;
+            text: root.compact && root.short-title != "" ? root.short-title : root.title;
+            font-size: Theme.text-small;
+            color: root.compact ? Theme.muted : Theme.fg;
+            font-weight: root.compact ? Theme.weight-normal : Theme.weight-bold;
+        }
+        Glyph {
+            x: root.width - 9px - 9px;
+            y: root.compact ? (root.height - 9px) / 2 : 11px;
+            name: GlyphName.chevron;
+            size: 9px;
+            colorize: Theme.contrast ? Theme.button-text : p.hovered ? Theme.fg : Theme.muted;
+        }
+        // The figure, large; in Compact at the right of its line.
+        value-text := Label {
+            x: root.compact ? root.width - 24px - self.width : 10px;
+            y: root.compact ? (root.height - self.height) / 2 : 26px;
+            width: self.preferred-width;
+            text: root.value;
+            font-size: root.compact ? Theme.text-body : 16px;
+            font-weight: Theme.weight-heavy;
+            line-height: 1.25;
+        }
+        if !root.compact && root.spark-line != "": Spark {
+            x: root.width - 10px - self.width;
+            y: 27px;
+            line: root.spark-line;
+            fill: root.spark-fill;
+        }
+    }
+}
+
+// Triage's card for an app that needs something: on the level's soft
+// color, the app, what is wrong in full, its figure, its action with its
+// word, and the way into its panel. The whole card opens the panel.
+export component AttentionCard {
+    in property <string> app-id;
+    in property <int> index: -1;
+    in property <int> total;
+    in property <string> name;
+    in property <string> line;
+    in property <Tone> tone;
+    in property <string> memory;
+    in property <string> sub;
+    in property <Level> level;
+    in property <AppMark> icon;
+    in property <string> tooltip;
+    in property <string> label;
+    in property <RowAction> action;
+    in property <string> action-label;
+    in property <string> action-tooltip;
+    in property <bool> action-enabled;
+    in property <bool> armed;
+    in property <bool> compact: Theme.compact;
+    callback clicked();
+    callback action-clicked();
+
+    accessible-role: none;
+    min-height: l.preferred-height;
+
+    Rectangle {
+        border-radius: Theme.radius-card;
+        background: Theme.level-bg(root.level);
+        border-width: Theme.contrast ? 1px : 0px;
+        border-color: Theme.frame;
+    }
+    // The level's color down the card's leading edge.
+    if !Theme.contrast: Rectangle {
+        x: 0;
+        y: 8px;
+        width: 3px;
+        height: root.height - 16px;
+        border-radius: 1.5px;
+        background: Theme.level-color(root.level);
+    }
+
+    l := VerticalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        padding-top: root.compact ? 2px : 4px;
+        padding-bottom: root.compact ? 2px : 4px;
+
+        VariantRow {
+            app-id: root.app-id;
+            index: root.index;
+            total: root.total;
+            name: root.name;
+            line: root.line;
+            tone: root.tone;
+            memory: root.memory;
+            sub: root.sub;
+            level: root.level;
+            icon: root.icon;
+            tooltip: root.tooltip;
+            label: root.label;
+            action: root.action;
+            action-label: root.action-label;
+            action-tooltip: root.action-tooltip;
+            action-enabled: root.action-enabled;
+            armed: root.armed;
+            // Compact keeps what is wrong in full and the action as a glyph.
+            worded: !root.compact;
+            one-line: root.compact;
+            on-card: true;
+            clicked => {
+                root.clicked();
+            }
+            action-clicked => {
+                root.action-clicked();
+            }
+        }
+    }
+}
+
+// A group's words over its rows ("Running", "Not running"): sentence case,
+// small and muted.
+export component GroupWords {
+    in property <string> text;
+    in property <bool> compact: Theme.compact;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    min-height: l.preferred-height;
+
+    l := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: root.compact ? 5px : 8px;
+        padding-bottom: root.compact ? 1px : 2px;
+
+        Label {
+            text: root.text;
+            font-size: Theme.text-pill;
+            font-weight: Theme.weight-bold;
+            color: Theme.muted;
+        }
+    }
+}
+
+// One choice of a segmented control.
+component Segment {
+    in property <string> text;
+    in property <bool> checked;
+    callback clicked();
+
+    forward-focus: p;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        root.clicked();
+    }
+    horizontal-stretch: 0;
+    height: 24px;
+    width: l.preferred-width;
+
+    p := Pressable {
+        width: 100%;
+        height: 100%;
+        ring-radius: Theme.radius-button - 2px;
+        clicked => {
+            root.clicked();
+        }
+
+        Rectangle {
+            border-radius: Theme.radius-button - 2px;
+            background: root.checked ? Theme.bg : p.hovered ? Theme.hover : transparent;
+            border-width: root.checked || Theme.contrast ? 1px : 0px;
+            border-color: Theme.contrast ? (root.checked ? Theme.system.highlight : Theme.contrast-border(true, p.hovered)) : Theme.line;
+        }
+
+        l := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            VerticalLayout {
+                alignment: center;
+                Label {
+                    text: root.text;
+                    font-size: Theme.text-small;
+                    font-weight: root.checked ? Theme.weight-bold : Theme.weight-normal;
+                    color: Theme.contrast ? Theme.button-text : root.checked ? Theme.fg : Theme.muted;
+                }
+            }
+        }
+    }
+}
+
+// Two choices as one segmented control (Pulse's `Seg`): a soft track, the
+// chosen one raised on it. For the History view's range.
+export component SegmentedPair {
+    in property <string> first;
+    in property <string> second;
+    in property <bool> second-chosen;
+    in property <string> label;
+    callback chosen(second: bool);
+
+    accessible-role: groupbox;
+    accessible-label: root.label;
+    horizontal-stretch: 0;
+    height: 28px;
+    width: l.preferred-width;
+
+    Rectangle {
+        border-radius: Theme.radius-button;
+        background: Theme.contrast ? transparent : Theme.track;
+    }
+
+    l := HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        Segment {
+            text: root.first;
+            checked: !root.second-chosen;
+            clicked => {
+                root.chosen(false);
+            }
+        }
+        Segment {
+            text: root.second;
+            checked: root.second-chosen;
+            clicked => {
+                root.chosen(true);
+            }
+        }
+    }
+}

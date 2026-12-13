@@ -1,0 +1,132 @@
+// Design exploration (branch design/ui-experiments): the top of an app's
+// panel in the alternative looks. One card answers "how is it and what can
+// I do": the app's figures large, what it is doing in its tone's color, its
+// Stop, Start and Restart as buttons with their words (they leave the title
+// bar, where they were unlabeled glyphs), and the last 15 minutes under
+// them. It replaces today's State and Last 15 minutes sections, from the
+// same `PanelModel`; `panel.slint` shows it while `Theme.variant` is not 0.
+import {
+    Theme, Section, SayLine, Say, ActionsRow, SmallButton, Chart, ChartLegend, Label, WrapLabel, Tone, GlyphName
+} from "../widgets.slint";
+import { ActionButton, QuietLink } from "../widgets/variants.slint";
+import { Nav, View } from "../nav.slint";
+import { PanelModel } from "panel-model.slint";
+
+export component PanelHero inherits Section {
+    label: "State";
+
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                // The figures ("644 MB · 12% CPU"), when the app runs.
+                for line in PanelModel.lines: VerticalLayout {
+                    // Long figures ("... · 1.2 GB in WSL") wrap; they are
+                    // never cut.
+                    if line.id == "figures": WrapLabel {
+                        text: line.text;
+                        font-size: 16px;
+                        font-weight: Theme.weight-heavy;
+                        line-height: 1.3;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: self.text;
+                    }
+                }
+                for line in PanelModel.lines: VerticalLayout {
+                    if line.id == "line": WrapLabel {
+                        text: line.text;
+                        font-size: Theme.text-link;
+                        color: line.tone == Tone.normal ? Theme.fg : Theme.tone-color(line.tone);
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: self.text;
+                    }
+                }
+            }
+            // Stop or Start, and Restart.
+            HorizontalLayout {
+                spacing: 6px;
+                horizontal-stretch: 0;
+                for action in PanelModel.actions: VerticalLayout {
+                    alignment: start;
+                    ActionButton {
+                        glyph: action.glyph;
+                        text: action.id == "stop" ? "Stop"
+                            : action.id == "start" ? "Start"
+                            : action.id == "restart" ? "Restart"
+                            : action.label;
+                        label: action.label;
+                        tooltip: action.tooltip;
+                        enabled: action.enabled;
+                        armed: action.armed;
+                        compact: false;
+                        clicked => {
+                            PanelModel.action(PanelModel.app-id, action.id, "");
+                        }
+                    }
+                }
+            }
+        }
+
+        // The last 15 minutes, and the way to the longer history.
+        if PanelModel.has-history: VerticalLayout {
+            Chart {
+                memory-line: PanelModel.memory-line;
+                memory-fill: PanelModel.memory-fill;
+                cpu-line: PanelModel.cpu-line;
+                label: PanelModel.chart-label;
+            }
+            ChartLegend {
+                memory: PanelModel.legend-memory;
+                cpu: PanelModel.legend-cpu;
+            }
+        }
+    }
+
+    // What else the app says (its detail, description and notes).
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        for line in PanelModel.lines: VerticalLayout {
+            if line.id != "figures" && line.id != "line": VerticalLayout {
+                padding-bottom: 5px;
+                SayLine {
+                    text: line.text;
+                    tone: line.tone;
+                }
+            }
+        }
+    }
+    if PanelModel.buttons.length > 0: ActionsRow {
+        for button in PanelModel.buttons: SmallButton {
+            text: button.text;
+            label: button.label;
+            tooltip: button.tooltip;
+            enabled: button.enabled;
+            armed: button.armed;
+            clicked => {
+                PanelModel.action(PanelModel.app-id, button.id, "");
+            }
+        }
+    }
+    if PanelModel.has-history: HorizontalLayout {
+        padding-left: 5px;
+        padding-bottom: 6px;
+        alignment: start;
+        QuietLink {
+            text: "History for 24 hours and 7 days";
+            hint: "Opens this app's resource history";
+            in-bar: false;
+            clicked => {
+                Nav.go(View.history, PanelModel.app-id);
+            }
+        }
+    }
+}

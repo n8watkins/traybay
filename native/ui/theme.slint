@@ -54,14 +54,28 @@ export global Theme {
     in-out property <bool> compact: false;
     // The font; the golden image tests set a font they bundle.
     in-out property <string> font-family: "Segoe UI Variable Text";
+    // Design exploration (branch design/ui-experiments): which look the
+    // window draws. 0 is today's, and the only one the shipped app sets;
+    // 1 "Refined", 2 "Pulse family", 3 "Triage". Only the web demo's page
+    // changes it (`set_variant`).
+    in-out property <int> variant: 0;
+    // The Pulse family's own palette (Pulse's `Theme`: bg, ink, mute, line,
+    // soft), so the two tray apps read as one family.
+    out property <bool> family: variant == 2 && !contrast;
 
     // Colours (style.css :root and its dark block).
-    out property <color> bg: contrast ? system.canvas : dark ? #202020 : #f9f9f9;
-    out property <color> card: contrast ? system.canvas : dark ? #2b2b2b : #ffffff;
-    out property <color> fg: contrast ? system.canvas-text : dark ? #f3f3f3 : #1b1b1b;
-    out property <color> muted: contrast ? system.canvas-text : dark ? #b4b8bf : #5f6368;
-    out property <color> faint: contrast ? system.canvas-text : dark ? #9a9fa8 : #6e737b;
-    out property <color> line: contrast ? system.canvas-text : dark ? #ffffff12 : #00000014;
+    out property <color> bg: contrast ? system.canvas : family ? (dark ? #0d0f0e : #ffffff) : dark ? #202020 : #f9f9f9;
+    out property <color> card: contrast ? system.canvas : family ? (dark ? #161a18 : #f2f4f3) : dark ? #2b2b2b : #ffffff;
+    out property <color> fg: contrast ? system.canvas-text : family ? (dark ? #f1f4f2 : #0d0f0e) : dark ? #f3f3f3 : #1b1b1b;
+    out property <color> muted: contrast ? system.canvas-text : family ? (dark ? #a3aca8 : #565d5a) : dark ? #b4b8bf : #5f6368;
+    out property <color> faint: contrast ? system.canvas-text : family ? (dark ? #98a19d : #5b625f) : dark ? #9a9fa8 : #6e737b;
+    out property <color> line: contrast ? system.canvas-text : family ? (dark ? #2a312e : #dfe3e1) : dark ? #ffffff12 : #00000014;
+    // A section's own edge: the Pulse family's cards are soft tiles with no
+    // line around them.
+    out property <color> card-line: family ? transparent : line;
+    // A switch that is on: Pulse's are green.
+    out property <color> switch-on: family ? (dark ? #34d399 : #15803d) : accent;
+    out property <color> on-switch: family ? (dark ? #06281b : #ffffff) : on-accent;
     out property <color> hover: contrast ? transparent : dark ? #ffffff0d : #0000000a;
     out property <color> press: contrast ? transparent : dark ? #ffffff14 : #00000012;
     out property <color> ok: contrast ? system.canvas-text : dark ? #6ccb8f : #0f7b45;
@@ -72,12 +86,19 @@ export global Theme {
     out property <color> problem-bg: contrast ? system.canvas : dark ? #ff99a424 : #fde7e9;
     out property <color> off: contrast ? system.canvas-text : dark ? #9aa0a8 : #61666e;
     out property <color> off-bg: contrast ? system.canvas : dark ? #ffffff12 : #eceef1;
-    out property <color> accent: contrast ? system.highlight : dark ? #60cdff : #005fb8;
-    out property <color> on-accent: contrast ? system.highlight-text : dark ? #003049 : #ffffff;
-    out property <color> spark: contrast ? system.canvas-text : dark ? #8fb3dc : #5f7fa6;
+    out property <color> accent: contrast ? system.highlight : family ? (dark ? #7dd3fc : #2563eb) : dark ? #60cdff : #005fb8;
+    out property <color> on-accent: contrast ? system.highlight-text : family ? (dark ? #082f49 : #ffffff) : dark ? #003049 : #ffffff;
+    // The Pulse family draws memory in Pulse's memory color.
+    out property <color> spark: contrast ? system.canvas-text : family ? (dark ? #a78bfa : #7c3aed) : dark ? #8fb3dc : #5f7fa6;
     // Under High Contrast the fills go (`.spark polygon { fill: none }`).
-    out property <color> spark-fill: contrast ? transparent : dark ? #60cdff1f : #005fb81a;
-    out property <color> cpu: contrast ? system.canvas-text : dark ? #f2b84b : #8f5400;
+    out property <color> spark-fill: contrast ? transparent : family ? (dark ? #a78bfa26 : #7c3aed1a) : dark ? #60cdff1f : #005fb81a;
+    // Today the CPU line is the warning's amber. The variants keep amber for
+    // warnings only: Pulse's processor blue in the family, a quiet gray in
+    // the others.
+    out property <color> cpu: contrast ? system.canvas-text
+        : family ? (dark ? #60a5fa : #2563eb)
+        : variant != 0 ? (dark ? #c3c7cd : #4f545a)
+        : dark ? #f2b84b : #8f5400;
     out property <color> track: contrast ? system.canvas : dark ? #ffffff1a : #e3e6ea;
     // High Contrast only: what CSS forces on buttons and disabled controls
     // (GrayText instead of the faded look), and the border a hovered control
@@ -191,8 +212,8 @@ export global Theme {
     out property <length> height-short: 400px;
     out property <length> height-medium: 500px;
     out property <length> height-tall: 600px;
-    out property <length> radius-button: 5px;
-    out property <length> radius-card: 6px;
+    out property <length> radius-button: variant == 2 ? 8px : variant != 0 ? 6px : 5px;
+    out property <length> radius-card: variant == 2 ? 10px : variant != 0 ? 8px : 6px;
     out property <length> radius-icon: 6px;
     out property <length> radius-tag: 4px;
     out property <length> focus-width: 2px;

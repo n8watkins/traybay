@@ -118,6 +118,19 @@ impl Shell {
         self.refresh();
     }
 
+    /// Design exploration: which look the window draws (`Theme.variant`:
+    /// 0 today's, 1 Refined, 2 Pulse family, 3 Triage).
+    pub fn set_variant(&mut self, variant: i32) {
+        self.hub.ui.global::<Theme>().set_variant(variant.clamp(0, 3));
+        self.hub.fill();
+    }
+
+    /// Compact rows on or off, as the Settings switch sets it.
+    pub fn set_compact(&mut self, on: bool) {
+        self.host.apply(traybay_core::host::Command::SetCompact(on));
+        self.refresh();
+    }
+
     pub fn set_look(&mut self, look: &str) {
         self.look = match look {
             "dark" => "dark",
@@ -229,6 +242,10 @@ impl Hub {
         // The view's preferred height is known once Slint has laid out what
         // the fill changed: size the window on the next turn.
         slint::Timer::single_shot(Duration::ZERO, || with(|s| s.hub.place()));
+        // The variants' hub makes or drops rows and cards as states change
+        // (Triage moves an app between groups), which Slint does at its next
+        // layout: size once more when that has happened.
+        slint::Timer::single_shot(Duration::from_millis(80), || with(|s| s.hub.place()));
     }
 
     fn refresh(&mut self, snapshot: HostSnapshot) {

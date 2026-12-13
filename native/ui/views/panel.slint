@@ -5,12 +5,14 @@
 import {
     Theme, TitleBar, ScrollArea, Section, SectionHeading, Say, SayLine, ActionsRow,
     SmallButton, ComponentRow, Chart, ChartLegend, HeadLink, Table, OpenLinks,
-    ToggleRow, Level, Product, Label
+    ToggleRow, Level, Product, Label, BarAction
 } from "../widgets.slint";
+import { PanelHero } from "panel-hero.slint";
 import { Nav, View } from "../nav.slint";
 import { PanelModel } from "panel-model.slint";
 
 export component PanelView inherits VerticalLayout {
+    property <[BarAction]> no-actions;
     TitleBar {
         title: PanelModel.name;
         back: true;
@@ -20,7 +22,9 @@ export component PanelView inherits VerticalLayout {
         show-pill: true;
         level: PanelModel.level;
         level-text: PanelModel.words;
-        actions: PanelModel.actions;
+        // The variants (design exploration) put the actions in the panel's
+        // first card, with their words (`PanelHero`).
+        actions: Theme.variant == 0 ? PanelModel.actions : root.no-actions;
         back-clicked => {
             Nav.back();
         }
@@ -41,7 +45,9 @@ export component PanelView inherits VerticalLayout {
             padding-bottom: Theme.section-gap;
             spacing: Theme.section-gap;
 
-            Section {
+            if Theme.variant != 0: PanelHero { }
+
+            if Theme.variant == 0: Section {
                 label: "State";
                 SectionHeading {
                     text: "State";
@@ -90,7 +96,7 @@ export component PanelView inherits VerticalLayout {
                 }
             }
 
-            if PanelModel.has-history: Section {
+            if PanelModel.has-history && Theme.variant == 0: Section {
                 label: "Last 15 minutes";
                 SectionHeading {
                     text: "Last 15 minutes";

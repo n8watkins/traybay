@@ -7,6 +7,7 @@
 import { Theme, Product, TooltipLayer, RowFocusExpiry } from "widgets.slint";
 import { Nav, View } from "nav.slint";
 import { HubView } from "views/hub.slint";
+import { HubVariantView } from "views/hub-variants.slint";
 import { AllAppsView } from "views/all-apps.slint";
 import { PanelView } from "views/panel.slint";
 import { DetailsView } from "views/details.slint";
@@ -52,7 +53,10 @@ export component FlyoutWindow inherits Window {
 
     frame := VerticalLayout {
         padding: Theme.contrast ? 1px : 0px;
-        if Nav.view == View.hub: HubView { }
+        if Nav.view == View.hub && Theme.variant == 0: HubView { }
+        // Design exploration: the hub in an alternative look (never in the
+        // shipped app, which leaves `Theme.variant` at 0).
+        if Nav.view == View.hub && Theme.variant != 0: HubVariantView { }
         if Nav.view == View.all-apps: AllAppsView { }
         if Nav.view == View.panel: PanelView { }
         if Nav.view == View.details: DetailsView { }
