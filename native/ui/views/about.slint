@@ -46,6 +46,8 @@ export component AboutView inherits VerticalLayout {
                         text: AboutModel.version-line;
                         font-size: Theme.text-title;
                         font-weight: Theme.weight-bold;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: self.text;
                     }
                     if AboutModel.release-text != "": HorizontalLayout {
                         alignment: start;
