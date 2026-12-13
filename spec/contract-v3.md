@@ -364,6 +364,16 @@ An app that ends on its own on purpose (its own Quit, its own stop switch, a req
 - An app the host asked to stop (3.4) need not write the document, and writing it changes nothing.
 - An older host ignores `exiting` and treats the exit as a crash, as before; an app that never writes it is treated as before.
 
+### 5.6 Error output (informative)
+
+Nothing here is required of an app; it says where an app's last words end up.
+
+- The host gives an app it starts no standard input and no standard output; its standard error goes to a file the host keeps for it, and that file is the place to write why it is failing, such as a panic or a startup error.
+  Writes go straight to the file, so they never wait on the host.
+- The host keeps only the end of that file once it grows past about 1 MB, and does not read it; it is for the user and the app's author.
+- When the host stops restarting an app after repeated exits, it names the last exit code, that file and the app's own log folder (`open.logs`, 3.9), so an app that keeps a log of its own does well to name its folder there.
+- Traybay keeps the file at `%LOCALAPPDATA%\Traybay\logs\apps\<id>.log`; another host may keep it elsewhere or not at all.
+
 ## 6. The status vocabulary
 
 One set of states for apps and components, so every hub row reads the same way.

@@ -1139,3 +1139,28 @@ Any exit Traybay had not asked for counted as a crash (D14), and the contract ha
   Like `--exit`, the commands run from any copy of the exe and write no log of their own; the host logs the request and its answer.
   These request files are Traybay's own, not part of the contract.
 - **Tests:** `crates/traybay-core/tests/fake_module.rs` reproduces the fault with the fake module's new `--quit-after-seconds` (a file app and an HTTP app that stop themselves stay stopped past the first restart time; it failed before the fix with "Exited; restarting in 5 s"), shows that an exit with code 0 and no word is still restarted after 5 s and then 30 s, and runs `--stop-app` and `--start-app` end to end; `status_io` unit tests pin which documents count, and `control` unit tests pin the request files.
+
+## D69. A crash names its exit code, and an app's error output is kept (2026-12-13)
+
+The 2026-12-13 audit found that when Traybay gave up on an app after four exits (D14), neither the row nor the log said why the app exited: no exit code, and the app's standard error went nowhere, so its last words (a panic, a missing file) were lost.
+
+- **Every unexpected exit names how it ended**, in the log line and on the app's row once Traybay gives up: "exit code 3".
+  On Windows a code with its top bit set is an NTSTATUS, shown in hex with its common name: access violation (0xC0000005), stack overflow (0xC00000FD), heap corruption (0xC0000374), Ctrl+C (0xC000013A), fast fail (0xC0000409) and a few more.
+  Exit code 1 on Windows also says it is the code of a process ended by force, since `TerminateProcess`, Task Manager's End task included, uses it; a plain 1 is not proof of either.
+  On other systems a signal is named ("killed by signal 9 (SIGKILL, killed)").
+  A copy Traybay adopted from its status (it did not start it) has no handle to read a code from, and says so.
+- **When Traybay gives up, the row and the log point where to look**: "Not restarted again: it exited 4 times in 10 minutes. It last exited with exit code 3. Its error output: <path>. Its own log: <open.logs>."
+  The row's summary is unchanged ("Stopped: it exited 4 times in 10 minutes"); the detail line carries the rest.
+- **An app's standard error goes to `logs\apps\<id>.log`, as a file, not a pipe.**
+  Traybay opens the file for appending and hands it to the process as its standard error, so the app writes to disk itself: it never blocks on Traybay, and Traybay has no pipe to drain and no reader thread, for a quiet app or a chatty one.
+  The cost to Traybay is one open handle while it starts the app and one file-size read per running app and tick.
+  Traybay adds a line when it starts the app and one when it exits unexpectedly, with its code, so a run's output reads in order.
+- **Capped and pruned.** Past 1 MB the file keeps its last 64 KB from the first whole line, checked each tick; the app keeps writing to the end of the same file.
+  On Windows the handle is shared for reading, writing and deleting by default, so the trim works while the app holds it.
+  The file of an app that has not written for 7 days (`LOG_KEEP_DAYS`, as for Traybay's own log) is removed when Traybay starts.
+- **Standard output is not kept.** It is where a console program chats (progress, requests), and keeping it would mix noise into the file that is meant for why an app failed, and cost disk writes for apps that print a lot; an app that wants a log keeps its own and names it in `open.logs`.
+  Standard input stays empty, as before.
+- **Contract:** no change; the spec's new informative section 5.6 tells app authors where their standard error goes and that naming `open.logs` helps.
+- **Tests:** `a_crash_loop_is_restarted_then_given_up_and_says_why` in `crates/traybay-core/tests/fake_module.rs` runs the fake module's new `--crash-after-seconds` with `--exit-code 3` through four exits with short delays (`Options::restart_delays`, D14's 5 s, 30 s and 2 min outside tests), and checks the planned delays, the restarts, the give-up row and log line with the code and both paths, the four runs' last words in the kept file, no fifth start, and Start running it again; before this change it failed with no exit code in the row.
+  Unit tests in `app_log` and `supervisor` pin the trim, the pruning and the wording of exit codes.
+- **Memory was not measured.** `native/scripts/measure.ps1` runs only on a Windows desktop and there is no memory job in CI; the change adds no thread and no buffer, only a file handle per started app.

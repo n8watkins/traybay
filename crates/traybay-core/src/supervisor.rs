@@ -43,7 +43,13 @@ use crate::verify::{Attribution, ProcessTable, Verdict};
 pub const STATUS_GRACE_SECONDS: i64 = 60;
 /// Restart delays after the first, second and third crash in 10 minutes;
 /// the fourth gives up.
-pub const BACKOFF_SECONDS: [i64; 3] = [5, 30, 120];
+pub const BACKOFF_SECONDS: [u64; 3] = [5, 30, 120];
+/// [`BACKOFF_SECONDS`] as durations, the host's default (`Options`).
+pub const RESTART_DELAYS: [std::time::Duration; 3] = [
+    std::time::Duration::from_secs(BACKOFF_SECONDS[0]),
+    std::time::Duration::from_secs(BACKOFF_SECONDS[1]),
+    std::time::Duration::from_secs(BACKOFF_SECONDS[2]),
+];
 pub const CRASH_WINDOW_MINUTES: i64 = 10;
 /// How long an action's outcome stays on the row.
 pub const OUTCOME_SECONDS: i64 = 10;
@@ -88,6 +94,64 @@ impl Exited {
     }
 }
 
+/// How a process ended, in the words of the log and the row: "exit code 3",
+/// on Windows a status code in hex with its common name ("exit code
+/// 0xC0000005, access violation"), elsewhere "killed by signal 9 (SIGKILL)";
+/// for a copy Traybay did not start, which it holds no handle of, "exit code
+/// unknown".
+pub fn exit_words(status: Option<&ExitStatus>) -> String {
+    let Some(status) = status else {
+        return format!("exit code unknown: {PRODUCT_NAME} did not start this copy");
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            let name = match signal {
+                2 => " (SIGINT, Ctrl+C)",
+                6 => " (SIGABRT, aborted)",
+                9 => " (SIGKILL, killed)",
+                11 => " (SIGSEGV, segmentation fault)",
+                15 => " (SIGTERM, asked to end)",
+                _ => "",
+            };
+            return format!("killed by signal {signal}{name}");
+        }
+    }
+    match status.code() {
+        Some(code) => code_words(code),
+        None => "exit code unknown".into(),
+    }
+}
+
+/// An exit code; on Windows a status code (its top bit set) in hex with its
+/// common name.
+fn code_words(code: i32) -> String {
+    let raw = code as u32;
+    if cfg!(windows) && raw >= 0x8000_0000 {
+        let name = match raw {
+            0xC000_0005 => ", access violation",
+            0xC000_00FD => ", stack overflow",
+            0xC000_0374 => ", heap corruption",
+            0xC000_013A => ", Ctrl+C",
+            0xC000_0409 => ", fast fail (a stack buffer overrun or an abort)",
+            0xC000_0017 => ", out of memory",
+            0xC000_001D => ", illegal instruction",
+            0xC000_0094 => ", integer division by zero",
+            0xC000_0135 => ", a DLL was not found",
+            0xC000_0142 => ", a DLL failed to start",
+            _ => "",
+        };
+        return format!("exit code 0x{raw:08X}{name}");
+    }
+    if cfg!(windows) && code == 1 {
+        // TerminateProcess, as Task Manager's End task and every force stop
+        // use, ends a process with 1 too.
+        return "exit code 1 (also the code of a process ended by force)".into();
+    }
+    format!("exit code {code}")
+}
+
 /// A stop in progress.
 #[derive(Debug, Clone)]
 pub struct Stopping {
@@ -109,6 +173,8 @@ pub struct AppRuntime {
     pub restart_at: Option<DateTime<Utc>>,
     /// Why the host stopped restarting it.
     pub gave_up: Option<String>,
+    /// How its last unexpected exit ended ([`exit_words`]).
+    pub last_exit: Option<String>,
     /// A long action in flight (shown on the row; blocks other actions).
     pub pending: Option<String>,
     pub last_outcome: Option<(OutcomeView, DateTime<Utc>)>,
@@ -182,6 +248,7 @@ impl AppRuntime {
             crashes: Vec::new(),
             restart_at: None,
             gave_up: None,
+            last_exit: None,
             pending: None,
             last_outcome: None,
             attribution: Attribution::default(),
@@ -384,21 +451,44 @@ impl AppRuntime {
         );
     }
 
-    /// Notes a crash and plans the restart, or gives up after the fourth
+    /// Notes a crash and plans the restart after `delays` (D14's
+    /// [`BACKOFF_SECONDS`] outside tests), or gives up after the fourth
     /// crash in 10 minutes.
-    pub fn crashed(&mut self, now: DateTime<Utc>) {
+    pub fn crashed(&mut self, now: DateTime<Utc>, delays: [std::time::Duration; 3]) {
         self.crashes
             .retain(|t| now - *t < Duration::minutes(CRASH_WINDOW_MINUTES));
         self.crashes.push(now);
         let n = self.crashes.len();
-        if n > BACKOFF_SECONDS.len() {
+        if n > delays.len() {
             self.restart_at = None;
             self.gave_up = Some(format!(
                 "it exited {n} times in {CRASH_WINDOW_MINUTES} minutes"
             ));
         } else {
-            self.restart_at = Some(now + Duration::seconds(BACKOFF_SECONDS[n - 1]));
+            let delay = Duration::from_std(delays[n - 1]).unwrap_or(Duration::seconds(5));
+            self.restart_at = Some(now + delay);
         }
+    }
+
+    /// Where to look after the host gave up on the app: its last exit, its
+    /// error output as Traybay kept it ([`crate::app_log`]), and its own log
+    /// folder when its manifest names one (`open.logs`). One sentence each,
+    /// for the row's detail and the log.
+    pub fn crash_detail(&self, folders: &Folders) -> String {
+        let mut words = Vec::new();
+        if let Some(exit) = &self.last_exit {
+            words.push(format!("It last exited with {exit}."));
+        }
+        let captured = crate::app_log::path(&folders.logs, self.id());
+        if captured.exists() {
+            words.push(format!("Its error output: {}.", captured.display()));
+        }
+        if let Some(target) = self.manifest().open.get(&OpenTarget::Logs) {
+            let dir = resolve::install_dir(self.manifest(), folders).ok();
+            let (logs, _) = open_target(dir.as_deref(), target);
+            words.push(format!("Its own log: {logs}."));
+        }
+        words.join(" ")
     }
 
     /// Whether to send `level` to the app now: it is not the level last
@@ -734,7 +824,15 @@ impl AppRuntime {
             );
         }
         if let Some(why) = &self.gave_up {
-            return (State::Failed, format!("Stopped: {why}"), Some(why.clone()));
+            let detail = format!(
+                "Not restarted again: {why}. {}",
+                self.crash_detail(ctx.folders)
+            );
+            return (
+                State::Failed,
+                format!("Stopped: {why}"),
+                Some(detail.trim_end().to_string()),
+            );
         }
         if let Some(error) = &self.start_error {
             return (
@@ -1028,13 +1126,13 @@ mod tests {
     fn crash_backoff_then_give_up() {
         let mut app = runtime();
         let now = Utc::now();
-        app.crashed(now);
+        app.crashed(now, RESTART_DELAYS);
         assert_eq!(app.restart_at, Some(now + Duration::seconds(5)));
-        app.crashed(now + Duration::seconds(10));
+        app.crashed(now + Duration::seconds(10), RESTART_DELAYS);
         assert_eq!(app.restart_at, Some(now + Duration::seconds(40)));
-        app.crashed(now + Duration::seconds(60));
+        app.crashed(now + Duration::seconds(60), RESTART_DELAYS);
         assert_eq!(app.restart_at, Some(now + Duration::seconds(180)));
-        app.crashed(now + Duration::seconds(300));
+        app.crashed(now + Duration::seconds(300), RESTART_DELAYS);
         assert_eq!(app.restart_at, None);
         assert!(app.gave_up.as_deref().unwrap().contains("4 times"));
     }
@@ -1105,11 +1203,55 @@ mod tests {
     }
 
     #[test]
+    fn an_exit_is_named_by_its_code() {
+        assert_eq!(code_words(3), "exit code 3");
+        assert_eq!(code_words(0), "exit code 0");
+        assert!(exit_words(None).starts_with("exit code unknown"));
+        if cfg!(windows) {
+            assert_eq!(
+                code_words(0xC000_0005_u32 as i32),
+                "exit code 0xC0000005, access violation"
+            );
+            assert_eq!(
+                code_words(0xC000_00FD_u32 as i32),
+                "exit code 0xC00000FD, stack overflow"
+            );
+            assert_eq!(
+                code_words(0xC000_0374_u32 as i32),
+                "exit code 0xC0000374, heap corruption"
+            );
+            assert_eq!(
+                code_words(0xC000_013A_u32 as i32),
+                "exit code 0xC000013A, Ctrl+C"
+            );
+            assert_eq!(code_words(0xC000_9999_u32 as i32), "exit code 0xC0009999");
+            assert!(code_words(1).contains("ended by force"));
+        } else {
+            assert_eq!(code_words(-1073741819), "exit code -1073741819");
+            assert_eq!(code_words(1), "exit code 1");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_signal_is_named() {
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(
+            exit_words(Some(&ExitStatus::from_raw(9))),
+            "killed by signal 9 (SIGKILL, killed)"
+        );
+        assert_eq!(
+            exit_words(Some(&ExitStatus::from_raw(3 << 8))),
+            "exit code 3"
+        );
+    }
+
+    #[test]
     fn old_crashes_are_forgotten() {
         let mut app = runtime();
         let now = Utc::now();
         for minutes in [0, 11, 22, 33] {
-            app.crashed(now + Duration::minutes(minutes));
+            app.crashed(now + Duration::minutes(minutes), RESTART_DELAYS);
         }
         assert!(app.gave_up.is_none());
         assert_eq!(
