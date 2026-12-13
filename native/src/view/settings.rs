@@ -176,7 +176,7 @@ pub fn check_updates_hint(snapshot: &HostSnapshot, name: &str) -> String {
 }
 
 /// What today's banner says of a settings file that did not read; the host's
-/// `error` already says what Traybay does about it (D64).
+/// `error` already says what Traybay does about it (D66).
 pub fn error_line(error: &str) -> String {
     format!("Settings file: {error}.")
 }

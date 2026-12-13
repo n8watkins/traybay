@@ -1740,7 +1740,7 @@ fn an_app_with_a_demand_rule_sleeps_until_its_process_runs() {
     let _ = child.wait();
 }
 
-// ---- a settings file that cannot be read (D64) -----------------------------
+// ---- a settings file that cannot be read (D66) -----------------------------
 
 /// What the user chose: start at sign-in on, and an app whose manifest says
 /// "start with Traybay" turned off for it.

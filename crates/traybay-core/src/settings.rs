@@ -273,7 +273,7 @@ impl Settings {
     }
 }
 
-/// The settings as loaded, with the reason they could not be read (D64).
+/// The settings as loaded, with the reason they could not be read (D66).
 ///
 /// A file that cannot be read changes nothing: Traybay runs on the last good
 /// copy (`settings.last-good.json`, the file as it last read or was saved),

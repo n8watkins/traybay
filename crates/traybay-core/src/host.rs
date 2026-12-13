@@ -838,7 +838,7 @@ impl Host {
     /// app the user wanted running before that change stays wanted.
     fn auto_start(&mut self, now: DateTime<Utc>) {
         // A settings file that cannot be read, with no last good copy: no
-        // app starts on its own until it reads (D64). Nothing is marked as
+        // app starts on its own until it reads (D66). Nothing is marked as
         // applied, so a reload that reads applies the user's choices.
         if self.settings.holds() {
             return;
@@ -1676,7 +1676,7 @@ impl Host {
         }
     }
 
-    /// Reads the settings file again and applies it (D64).
+    /// Reads the settings file again and applies it (D66).
     fn reload_settings(&mut self, how: &str) {
         self.settings = settings::load(&self.options.folders.settings_file);
         log_loaded(&self.settings, how);
@@ -1730,7 +1730,7 @@ impl Host {
 
     /// Makes the sign-in entry follow the setting (repaired at start). While
     /// the settings file cannot be read and there is no last good copy, the
-    /// entry is left as it is and only shown as it is (D64).
+    /// entry is left as it is and only shown as it is (D66).
     fn apply_sign_in(&mut self) {
         let Some(command) = self.options.autostart_command.clone() else {
             return;
@@ -1928,7 +1928,7 @@ impl Host {
         };
 
         // A settings file that cannot be read is a problem row of its own,
-        // first, with the file and the error's line (D64).
+        // first, with the file and the error's line (D66).
         let settings_file = self.settings.path.display().to_string();
         let settings_message = self.settings.message();
         let mut problems: Vec<ProblemView> = settings_message
@@ -2032,7 +2032,7 @@ impl Host {
 }
 
 /// Logs how the settings file read, and after a good read keeps its last
-/// good copy (D64).
+/// good copy (D66).
 fn log_loaded(loaded: &settings::Loaded, how: &str) {
     match loaded.message() {
         Some(message) => warn!(

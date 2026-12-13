@@ -18,6 +18,14 @@ pub struct Folders {
     /// `None` on Linux without `XDG_RUNTIME_DIR`: nothing can be hosted.
     pub run: Option<PathBuf>,
     pub apps: PathBuf,
+    /// The host's private tools (`%TRAYBAY_TOOLS%`, contract 3 section 2).
+    /// Traybay installs nothing here yet, but the contract names it, and a
+    /// process an app's status names whose program is under it passes the
+    /// location step of ownership (section 7.2, step 4; `host::location_ok`),
+    /// as one inside the app's own `installDir` does. It stays: dropping it
+    /// would refuse what contract 3 allows, and it is inside the user's own
+    /// data folder, as `modules` is, while `installDir` may be any folder,
+    /// so it trusts nothing a manifest could not already claim (D65).
     pub tools: PathBuf,
     pub history: PathBuf,
     pub logs: PathBuf,
