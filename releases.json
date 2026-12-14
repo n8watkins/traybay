@@ -4,6 +4,75 @@
   "repository": "n8watkins/n8tray",
   "releases": [
     {
+      "version": "0.10.0",
+      "tag": "v0.10.0",
+      "date": "2026-12-13",
+      "time": "2026-12-14T00:14:23Z",
+      "url": "https://github.com/n8watkins/traybay/releases/tag/v0.10.0",
+      "previous": "v0.9.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": null,
+          "text": "Apps that stop themselves on purpose stay stopped, and installers can stop or start an app",
+          "breaking": false,
+          "pr": 127,
+          "prUrl": "https://github.com/n8watkins/traybay/pull/127",
+          "commit": "f9eaa2c4353c19f521b2ea59cc440bf20eeb2d38",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/f9eaa2c4353c19f521b2ea59cc440bf20eeb2d38"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "native",
+          "text": "A new look in the Pulse family: rows with charts, details in place, one status layer",
+          "breaking": false,
+          "pr": 121,
+          "prUrl": "https://github.com/n8watkins/traybay/pull/121",
+          "commit": "e08619ce5d727060dc7ed19dec087284aca2947d",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/e08619ce5d727060dc7ed19dec087284aca2947d"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "native",
+          "text": "Measure.ps1 writes its report.json again",
+          "breaking": false,
+          "pr": 120,
+          "prUrl": "https://github.com/n8watkins/traybay/pull/120",
+          "commit": "16fb42dc115413eed7ac80c3c2a133b12ab69c1e",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/16fb42dc115413eed7ac80c3c2a133b12ab69c1e"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "core",
+          "text": "A broken settings file no longer turns off start at sign-in or starts apps",
+          "breaking": false,
+          "pr": 126,
+          "prUrl": "https://github.com/n8watkins/traybay/pull/126",
+          "commit": "909471e246eb92581e9494800a6d1376a60f2125",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/909471e246eb92581e9494800a6d1376a60f2125"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": null,
+          "text": "A crash loop names the exit code and keeps the app's error output in logs\\apps",
+          "breaking": false,
+          "pr": 128,
+          "prUrl": "https://github.com/n8watkins/traybay/pull/128",
+          "commit": "b062ddf4175b3db8a6e23150cf18d2ebe26696c0",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/b062ddf4175b3db8a6e23150cf18d2ebe26696c0"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.9.0",
       "tag": "v0.9.0",
       "date": "2026-12-08",

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.0 - 2026-12-13
+
+### New
+
+- Apps that stop themselves on purpose stay stopped, and installers can stop or start an app ([#127](https://github.com/n8watkins/traybay/pull/127))
+- A new look in the Pulse family: rows with charts, details in place, one status layer ([#121](https://github.com/n8watkins/traybay/pull/121))
+
+### Fixed
+
+- Measure.ps1 writes its report.json again ([#120](https://github.com/n8watkins/traybay/pull/120))
+- A broken settings file no longer turns off start at sign-in or starts apps ([#126](https://github.com/n8watkins/traybay/pull/126))
+- A crash loop names the exit code and keeps the app's error output in logs\apps ([#128](https://github.com/n8watkins/traybay/pull/128))
+
 ## 0.9.0 - 2026-12-08
 
 ### New
