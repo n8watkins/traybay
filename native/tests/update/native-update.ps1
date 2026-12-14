@@ -213,7 +213,8 @@ function Add-FakeApp($home8) {
   $runDir = Join-Path $home8 "run"
   $fakeDir = Split-Path -Parent $fakePath
   New-Item -ItemType Directory -Force (Join-Path $home8 "modules"), $runDir, $fakeDir | Out-Null
-  Copy-Item -LiteralPath $Fake $fakePath -Force
+  # A fake app started earlier holds the exe; the copy there is the same.
+  if (-not (Test-Path -LiteralPath $fakePath)) { Copy-Item -LiteralPath $Fake $fakePath }
   $manifest = [ordered]@{
     contract = 3; id = "fake"; name = "Close test app"; version = "1.0.0"; group = "Test"; installDir = $fakeDir
     status = [ordered]@{ type = "file"; intervalSeconds = 1 }
@@ -454,6 +455,10 @@ try {
   # ---- the setting "Updates" (D72) ------------------------------------------
   # The old version installed afresh, the update in the feed. The first
   # check is a minute after a start.
+  # The fake app of step 4 outlived its copy, as hosted apps do; step 10
+  # counts a fake app of its own.
+  foreach ($p in Fake-Processes) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+  Wait-Until { @(Fake-Processes).Count -eq 0 } 30 "the earlier fake app ended"
   Reinstall-Old
   Publish $UpdateVersion $Update $UpdateSig
   $v = [regex]::Escape($UpdateVersion)
