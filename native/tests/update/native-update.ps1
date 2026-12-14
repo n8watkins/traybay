@@ -24,7 +24,25 @@
 #      still installs;
 #   6. an update that cannot close the app (a test setup's switch keeps the
 #      copy running) fails with exit code 2, keeps the installed version, its
-#      exe and the running copy, and logs why.
+#      exe and the running copy, and logs why;
+#
+# then the setting "Updates" (D72), from the old version installed afresh:
+#
+#   7. Off, from an existing settings file's "check": false, makes no
+#      request to the feed at all, past the first check's minute;
+#   8. Ask me finds the update and downloads nothing, as before;
+#   9. Install automatically, from an existing file's "check": true, keeps
+#      the update ready in the home after the check, says so once in a
+#      toast, and installs nothing while Traybay runs;
+#  10. the next start (--autostart, as at sign-in) installs it before the
+#      old version starts its host or anything else, with the setup silent
+#      (/S /UPDATE /R /ARGS --autostart); the new version starts with the
+#      same arguments, says "Traybay updated to <v>." once, and the app the
+#      old copy hosted keeps running;
+#  11. an install at start that fails (the setup cannot close another copy)
+#      leaves the old version running, which says so and records it; the
+#      version is not made ready again after the next check and the next
+#      start does not try it again.
 #
 # The setups' own log ("%TEMP%\<product> setup.log") is printed at the end,
 # and a watcher prints the process count and free memory every 30 s.
@@ -68,6 +86,7 @@ $installDir = Join-Path $env:LOCALAPPDATA "Programs\$Product"
 $exe = Join-Path $installDir "traybay.exe"
 $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$Product"
 $feedUrl = "http://127.0.0.1:$Port/latest.json"
+$feedLog = Join-Path $Work "feed-requests.log"
 $fakePath = Join-Path $Work "fake-app\fakeapp.exe"
 $results = [ordered]@{}
 $server = $null
@@ -165,6 +184,58 @@ function Start-Copy($home8, [string[]]$Arguments, [hashtable]$Extra = @{}) {
   }
 }
 
+# Asks the copy of $home8 (process $p) to exit and waits for it, while
+# copies of other homes keep running.
+function Stop-One($home8, $p) {
+  $env:TRAYBAY_HOME = $home8
+  $x = Start-Process -FilePath $exe -ArgumentList "--exit" -PassThru
+  $x.WaitForExit(30000) | Out-Null
+  Wait-Until { $p.HasExited } 30 "the copy of $(Split-Path -Leaf $home8) exited"
+}
+
+# The copy of $home8 that runs now (another copy may have started it, so
+# no process object of the test's names it).
+function Copy-Of($home8) {
+  $l = Lease $home8
+  if (-not $l) { return $null }
+  Get-Process -Id $l.hostPid -ErrorAction SilentlyContinue
+}
+
+# Every request the feed server has answered, one line each.
+function Feed-Requests { @(Get-Content -LiteralPath $feedLog -ErrorAction SilentlyContinue | Where-Object { $_ -match "^GET /latest\.json" }).Count }
+
+# How often $pattern is in $home8's log.
+function Count-In($home8, $pattern) { [regex]::Matches((Log-Text $home8), $pattern).Count }
+
+# A fake app in $home8 that the copy starts with it; returns its manifest's
+# folder.
+function Add-FakeApp($home8) {
+  $runDir = Join-Path $home8 "run"
+  $fakeDir = Split-Path -Parent $fakePath
+  New-Item -ItemType Directory -Force (Join-Path $home8 "modules"), $runDir, $fakeDir | Out-Null
+  Copy-Item -LiteralPath $Fake $fakePath -Force
+  $manifest = [ordered]@{
+    contract = 3; id = "fake"; name = "Close test app"; version = "1.0.0"; group = "Test"; installDir = $fakeDir
+    status = [ordered]@{ type = "file"; intervalSeconds = 1 }
+    run = [ordered]@{ program = "fakeapp.exe"; args = @("--id", "fake", "--status", "file", "--interval-seconds", "1", "--run-dir", $runDir, "--exit-after-seconds", "900"); stop = [ordered]@{ type = "terminate"; graceSeconds = 5 } }
+    autoStartDefault = $true
+  }
+  Write-Utf8 (Join-Path $home8 "modules\fake.json") ($manifest | ConvertTo-Json -Depth 6)
+}
+
+# Uninstalls the test product and installs the old version again.
+function Reinstall-Old {
+  $uninstaller = Join-Path $installDir "uninstall.exe"
+  $u = Start-Setup $uninstaller @("/S")
+  $u.WaitForExit(120000) | Out-Null
+  # The uninstaller runs a copy of itself from %TEMP%: wait for its work.
+  Wait-Until { -not (Installed-Version) -and -not (Test-Path $exe) } 120 "the test product is uninstalled"
+  $p = Start-Setup $Old @("/S")
+  if (-not $p.WaitForExit(180000)) { Fail "the old installer did not finish in 180 s" }
+  if ($p.ExitCode -ne 0) { Fail "the old installer exited with $($p.ExitCode)" }
+  if ((Installed-Version) -ne $OldVersion) { Fail "installed version is '$(Installed-Version)', not $OldVersion" }
+}
+
 # Asks the copy of $home8 to exit, then waits until no copy runs.
 function Stop-Copies($home8) {
   $env:TRAYBAY_HOME = $home8
@@ -182,7 +253,7 @@ $holder = $null
 
 try {
   # ---- the feed server and the installed old version ------------------------
-  $server = Start-Process -FilePath python -ArgumentList "-m", "http.server", "$Port", "--bind", "127.0.0.1", "--directory", $feedDir -PassThru -WindowStyle Hidden
+  $server = Start-Process -FilePath python -ArgumentList "-I", (Join-Path $PSScriptRoot "feed-server.py"), "$Port", $feedDir, $feedLog -PassThru -WindowStyle Hidden
   Wait-Until { try { (Invoke-WebRequest "http://127.0.0.1:$Port/" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false } } 30 "the feed server answers"
 
   $p = Start-Setup $Old @("/S")
@@ -280,17 +351,7 @@ try {
   # at once; it once logged the end and kept its host running until the
   # Restart Manager gave up about 30 s later.
   $homeD = Join-Path $Work "home-close"
-  $runD = Join-Path $homeD "run"
-  $fakeDir = Split-Path -Parent $fakePath
-  New-Item -ItemType Directory -Force (Join-Path $homeD "modules"), $runD, $fakeDir | Out-Null
-  Copy-Item -LiteralPath $Fake $fakePath -Force
-  $manifest = [ordered]@{
-    contract = 3; id = "fake"; name = "Close test app"; version = "1.0.0"; group = "Test"; installDir = $fakeDir
-    status = [ordered]@{ type = "file"; intervalSeconds = 1 }
-    run = [ordered]@{ program = "fakeapp.exe"; args = @("--id", "fake", "--status", "file", "--interval-seconds", "1", "--run-dir", $runD, "--exit-after-seconds", "900"); stop = [ordered]@{ type = "terminate"; graceSeconds = 5 } }
-    autoStartDefault = $true
-  }
-  Write-Utf8 (Join-Path $homeD "modules\fake.json") ($manifest | ConvertTo-Json -Depth 6)
+  Add-FakeApp $homeD
   $d = Start-Copy $homeD @()
   $fakes = $null
   Wait-Until { $script:fakes = @(Fake-Processes); $script:fakes.Count -eq 1 } 60 "the copy starts the fake app"
@@ -390,12 +451,158 @@ try {
   $results.unclosable = "the update exited 2, kept $RescueVersion and its exe, left the copy (pid $($f.Id)) running, and logged why"
   Note "6. An update that cannot close the app: failed with exit code 2; $RescueVersion and its copy kept"
 
+  # ---- the setting "Updates" (D72) ------------------------------------------
+  # The old version installed afresh, the update in the feed. The first
+  # check is a minute after a start.
+  Reinstall-Old
+  Publish $UpdateVersion $Update $UpdateSig
+  $v = [regex]::Escape($UpdateVersion)
+  $oldV = [regex]::Escape($OldVersion)
+
+  # ---- 7. Off makes no request ----------------------------------------------
+  # A settings file from before D72 with "check": false: that is Off.
+  $homeOff = Join-Path $Work "home-off"
+  New-Item -ItemType Directory -Force $homeOff | Out-Null
+  Write-Utf8 (Join-Path $homeOff "settings.json") '{ "schemaVersion": 1, "updates": { "check": false } }'
+  $requests = Feed-Requests
+  $o = Start-Copy $homeOff @()
+  Wait-Until { (Log-Text $homeOff) -match "started \(native shell" } 60 "the copy with updates off starts"
+  Start-Sleep -Seconds 80
+  if ((Feed-Requests) -ne $requests) { Fail "Off asked the feed $((Feed-Requests) - $requests) time(s)" }
+  if ((Log-Text $homeOff) -match "Update available") { Fail "Off found an update" }
+  if ($o.HasExited) { Fail "the copy with updates off exited ($($o.ExitCode))" }
+  Stop-One $homeOff $o
+  Copy-Logs $homeOff "off"
+  $results.off = "no request to the feed in 80 s (an existing check: false read as Off)"
+  Note "7. Off: no request to the feed in 80 s"
+
+  # ---- 8 and 9. Ask me and Install automatically, at once -------------------
+  $homeAsk = Join-Path $Work "home-ask"
+  New-Item -ItemType Directory -Force $homeAsk | Out-Null
+  Write-Utf8 (Join-Path $homeAsk "settings.json") '{ "schemaVersion": 1, "updates": { "mode": "ask" } }'
+  # A settings file from before D72 with "check": true: that is Install
+  # automatically. The copy hosts the fake app, which must outlive the
+  # install at the next start.
+  $homeAuto = Join-Path $Work "home-auto"
+  Add-FakeApp $homeAuto
+  Write-Utf8 (Join-Path $homeAuto "settings.json") '{ "schemaVersion": 1, "updates": { "check": true } }'
+  $k = Start-Copy $homeAsk @()
+  $a = Start-Copy $homeAuto @()
+  $fakes = $null
+  Wait-Until { $script:fakes = @(Fake-Processes); $script:fakes.Count -eq 1 } 60 "the automatic copy starts the fake app"
+  $fakePid = $fakes[0].ProcessId
+  Wait-Until { (Log-Text $homeAuto) -match "Update $v is ready" } 180 "Install automatically keeps $UpdateVersion ready"
+  Wait-Until { (Log-Text $homeAsk) -match "Update available: $v" } 120 "Ask me finds $UpdateVersion"
+  # The toast, once (Windows may or may not show a test sender's toast; the
+  # line is logged either way).
+  Wait-Until { (Log-Text $homeAuto) -match "Traybay ${v} is ready\. It installs the next time Traybay starts\." } 30 "the toast says the update is ready"
+  Start-Sleep -Seconds 5
+  $staged = Join-Path $homeAuto "update\staged.json"
+  if (-not (Test-Path -LiteralPath $staged)) { Fail "no update kept ready in the home" }
+  if ((Get-Content -Raw -LiteralPath $staged) -notmatch "`"version`"\s*:\s*`"$v`"") { Fail "staged.json names another version: $(Get-Content -Raw -LiteralPath $staged)" }
+  if (-not (Test-Path -LiteralPath (Join-Path $homeAuto "update\Traybay_${UpdateVersion}_x64-setup.exe"))) { Fail "the setup kept ready is missing" }
+  if ((Count-In $homeAuto "It installs the next time Traybay starts\.") -ne 1) { Fail "the ready toast was not shown exactly once" }
+  if ((Installed-Version) -ne $OldVersion) { Fail "an update installed while Traybay ran: $(Installed-Version)" }
+  if ($a.HasExited) { Fail "the automatic copy exited while it ran ($($a.ExitCode))" }
+  if ((Log-Text $homeAuto) -match "Starting the setup") { Fail "a setup started while Traybay ran" }
+  # Ask me: today's behavior, nothing downloaded.
+  if ((Log-Text $homeAsk) -match "is ready|Downloading") { Fail "Ask me downloaded the update" }
+  if (Test-Path -LiteralPath (Join-Path $homeAsk "update\staged.json")) { Fail "Ask me kept an update ready" }
+  if ($k.HasExited) { Fail "the Ask me copy exited ($($k.ExitCode))" }
+  Stop-One $homeAsk $k
+  Copy-Logs $homeAsk "ask"
+  $results.ask = "found $UpdateVersion and downloaded nothing"
+  Note "8. Ask me: found $UpdateVersion, downloaded nothing"
+  Stop-One $homeAuto $a
+  $results.staged = "kept $UpdateVersion ready in the home after the check (an existing check: true read as Install automatically), toast once, nothing installed while running"
+  Note "9. Install automatically: $UpdateVersion kept ready, toast once, nothing installed while running"
+
+  # ---- 10. the next start installs it, silently, before anything else -------
+  $oldStarts = Count-In $homeAuto "Traybay $oldV started \(native shell"
+  Mark "10. the next start installs the update before anything else"
+  $s = Start-Copy $homeAuto @("--autostart")
+  $startPid = $s.Id
+  Wait-Until { $s.HasExited } 60 "the start hands over to the setup"
+  if ($s.ExitCode -ne 0) { Fail "the start exited with $($s.ExitCode)" }
+  Wait-Until { (Installed-Version) -eq $UpdateVersion } 120 "the setup installs $UpdateVersion"
+  Wait-Until { @(Running-Copies | Where-Object { $_.ProcessId -ne $startPid }).Count -eq 1 } 60 "the setup starts the new copy"
+  $new = Running-Copies | Select-Object -First 1
+  if ($new.CommandLine -notmatch "--autostart") { Fail "the new copy lost its arguments: $($new.CommandLine)" }
+  Wait-Until { (Log-Text $homeAuto) -match "Traybay $v started \(native shell" } 60 "the new copy runs $UpdateVersion"
+  $log = Log-Text $homeAuto
+  if ((Count-In $homeAuto "Traybay $oldV started \(native shell") -ne $oldStarts) { Fail "the old version started its host and window before installing" }
+  $installing = $log.IndexOf("Installing Traybay $UpdateVersion before starting")
+  $setupAt = $log.IndexOf("Starting the setup")
+  $exitAt = $log.IndexOf("exits for the update's setup (installed at start)")
+  $newAt = $log.IndexOf("Traybay $UpdateVersion started (native shell")
+  if ($installing -lt 0 -or $setupAt -lt 0 -or $exitAt -lt 0) { Fail "the log lacks the install at start" }
+  if (-not ($installing -lt $setupAt -and $setupAt -lt $exitAt -and $exitAt -lt $newAt)) { Fail "the install at start ran out of order ($installing, $setupAt, $exitAt, $newAt)" }
+  if ($log -notmatch "Starting the setup: `"[^`"]+`" /S /UPDATE /R /ARGS --autostart\r?\n") { Fail "the setup was not started silently with /S /UPDATE /R /ARGS --autostart" }
+  Wait-Until { (Log-Text $homeAuto) -match "Traybay updated to $v\." } 30 "the new version says it was updated"
+  Start-Sleep -Seconds 3
+  if ((Count-In $homeAuto "Traybay updated to $v\.") -ne 1) { Fail "'updated to' was said more than once" }
+  if (Test-Path -LiteralPath (Join-Path $homeAuto "update\staged.json")) { Fail "the update kept ready is still there after it installed" }
+  if (Test-Path -LiteralPath (Join-Path $homeAuto "update\installing")) { Fail "the install's record is still there" }
+  $fakesAfter = @(Fake-Processes)
+  if ($fakesAfter.Count -ne 1 -or $fakesAfter[0].ProcessId -ne $fakePid) { Fail "the hosted fake app (pid $fakePid) did not keep running through the install" }
+  $n = Copy-Of $homeAuto
+  Stop-One $homeAuto $n
+  # Started again: no second "updated to".
+  $again = Start-Copy $homeAuto @()
+  Wait-Until { (Count-In $homeAuto "Traybay $v started \(native shell") -eq 2 } 60 "the new version starts again"
+  Start-Sleep -Seconds 3
+  if ((Count-In $homeAuto "Traybay updated to $v\.") -ne 1) { Fail "'updated to' was said again on a later start" }
+  Stop-One $homeAuto $again
+  Copy-Logs $homeAuto "auto"
+  $results.installAtStart = "the next start installed $UpdateVersion silently (/S) before starting anything, the new copy kept --autostart, said 'updated to' once, and fake app pid $fakePid kept running"
+  Note "10. Install at start: $OldVersion to $UpdateVersion, silent, before anything else"
+
+  # ---- 11. an install at start that fails is not tried again ----------------
+  Publish $RescueVersion $Rescue $RescueSig
+  $r = [regex]::Escape($RescueVersion)
+  $homeFail = Join-Path $Work "home-fail"
+  New-Item -ItemType Directory -Force $homeFail | Out-Null
+  $f1 = Start-Copy $homeFail @()
+  Wait-Until { (Log-Text $homeFail) -match "Update $r is ready" } 180 "$RescueVersion is kept ready"
+  Stop-One $homeFail $f1
+  # Another copy runs from the install folder, and the setup is told (a
+  # test setup's switch, which it inherits) to leave it running: it cannot
+  # replace the exe and fails with exit code 2; /R starts this version again.
+  $homeBlock = Join-Path $Work "home-block"
+  New-Item -ItemType Directory -Force $homeBlock | Out-Null
+  Write-Utf8 (Join-Path $homeBlock "settings.json") '{ "schemaVersion": 1, "updates": { "mode": "off" } }'
+  $blocker = Start-Copy $homeBlock @()
+  Wait-Until { (Log-Text $homeBlock) -match "started \(native shell" } 60 "the other copy starts"
+  $f2 = Start-Copy $homeFail @("--autostart") @{ TRAYBAY_TEST_SETUP_KEEPS_APP = "1" }
+  Wait-Until { $f2.HasExited } 60 "the start hands over to the setup"
+  if ($f2.ExitCode -ne 0) { Fail "the start exited with $($f2.ExitCode)" }
+  Wait-Until { (Log-Text $homeFail) -match "The update to $r did not install" } 180 "the old version starts again and says the update did not install"
+  if ((Installed-Version) -ne $UpdateVersion) { Fail "the failed install changed the installed version to $(Installed-Version)" }
+  if ((Get-Content (Join-Path $homeFail "update\failed")).Trim() -ne $RescueVersion) { Fail "the failed version is not recorded" }
+  Wait-Until { (Count-In $homeFail "Traybay $v started \(native shell") -eq 2 } 60 "the old version runs again"
+  # The next check finds the version again and does not make it ready.
+  Wait-Until { (Count-In $homeFail "Update available: $r") -ge 2 } 150 "the next check finds $RescueVersion again"
+  Start-Sleep -Seconds 10
+  if ((Count-In $homeFail "Update $r is ready") -ne 1) { Fail "the failed version was made ready again" }
+  if ((Log-Text $homeFail) -notmatch "$r did not install at start; it is not made ready again") { Fail "the log does not say why it was not made ready again" }
+  Stop-One $homeFail (Copy-Of $homeFail)
+  # Nor does the next start try it.
+  $f3 = Start-Copy $homeFail @()
+  Wait-Until { (Count-In $homeFail "Traybay $v started \(native shell") -eq 3 } 60 "the old version starts once more"
+  if ((Count-In $homeFail "Installing Traybay $r before starting") -ne 1) { Fail "a later start tried the failed version again" }
+  if ((Installed-Version) -ne $UpdateVersion) { Fail "the installed version changed to $(Installed-Version)" }
+  Stop-One $homeFail $f3
+  Stop-One $homeBlock $blocker
+  Copy-Logs $homeFail "auto-failed"
+  $results.autoFailed = "the setup failed (exit 2), $UpdateVersion started again and said so, recorded $RescueVersion, and neither the next check nor the next start tried it again"
+  Note "11. A failed install at start: $UpdateVersion kept, $RescueVersion not tried again"
+
   $results.passed = $true
 } catch {
   $results.passed = $false
   $results.error = "$_"
   Note "$_"
-  foreach ($h in "home-bad", "home-update", "home-safe", "home-close", "home-holder", "home-unclosable") { if (Test-Path (Join-Path $Work $h)) { Copy-Logs (Join-Path $Work $h) "$h-at-failure" } }
+  foreach ($h in "home-bad", "home-update", "home-safe", "home-close", "home-holder", "home-unclosable", "home-off", "home-ask", "home-auto", "home-fail", "home-block") { if (Test-Path (Join-Path $Work $h)) { Copy-Logs (Join-Path $Work $h) "$h-at-failure" } }
 } finally {
   foreach ($p in Running-Copies) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
   foreach ($p in Fake-Processes) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
