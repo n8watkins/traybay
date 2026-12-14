@@ -1287,3 +1287,31 @@ The switch (D47) made the native app what users get, and the Tauri app had been 
   The feed's shape (`latest.json`, `traybay-windows.json`) is likewise the one Tauri's updater reads.
   `native/scripts/check-release.mjs` still refuses `tauri build`, a Tauri or WebView crate in the native tree, and any other signer.
 - **Also kept:** `tray-icon` and `muda` in the native app (they come from the Tauri project's repositories but are plain crates, not Tauri), and the attribution in `native/installer/traybay.nsi` for the macros it took from Tauri's NSIS template (Apache-2.0 or MIT).
+
+## D72. Updates install by themselves, only when Traybay starts (2026-12-13)
+
+The owner asked for updates that install without a click, with a way to keep today's behavior or turn updates off.
+He plays full-screen games, so nothing Traybay does may take the focus while it runs.
+
+- **One setting, Updates, with three choices.**
+  Install automatically (the default) downloads and checks an update in the background after a check finds it, keeps it ready in `<home>/update/`, and installs it the next time Traybay starts (at sign-in or by hand).
+  Ask me is the behavior before D72: the window and the tray menu show the update, and nothing installs without a click.
+  Off makes no check at all.
+- **An update installs only at start, never while Traybay runs.**
+  At start, before safe mode, the host or the window, the kept setup is checked again against the key built in and started with `/S /UPDATE /R /ARGS <the launch's arguments>`: no window at all, and `/R` starts Traybay again as it was started.
+  The setup closes the old Traybay as a click's install does; the apps it hosted keep running.
+  A setup kept ready runs only from Traybay's own folder, only under its own name, only while held open so no other program can change it, and only after it passes the signature check again; a setup that fails is removed and never run.
+- **A version that did not install is never tried again by itself.**
+  The start records the version it handed to the setup; when the next start is still the old version, that version is recorded as failed.
+  The window says so with Try again, later checks do not keep it ready again, and only a click installs it; a newer version is kept ready as usual.
+- **Install now works in every choice** whenever an update is known, kept ready or not.
+- **Update notifications** is its own switch, on by default, apart from the notifications about problems: it says "Traybay {v} is ready. It installs the next time Traybay starts." once per version, and "Traybay updated to {v}." once on the first start of a new version.
+- **Nothing runs while idle.**
+  The download runs on a worker thread that ends when the update is kept ready; the schedule stays the host's (a minute after start, then daily), and Check now stays.
+- **What does not change.**
+  Safe mode (D44) installs a newer version after two failed starts in every choice, Off included.
+  Beta versions works with all three choices; changing the channel or leaving Install automatically drops what was kept ready.
+  A settings file that cannot be read installs nothing at start and keeps the update ready (D66).
+- **The old switch carries over.**
+  `updates.check: false` reads as Off and `true` as Install automatically; the file keeps `check` beside the new `mode` so an older Traybay reads the choice too, and unknown keys are kept (D66).
+- The logic lives in Traybay (`native/src/auto_update.rs`), not in `n8-update`: it uses only that crate's public download, verify and quoting functions, so the pinned native-kit tag does not change.

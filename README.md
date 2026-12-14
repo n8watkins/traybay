@@ -20,6 +20,25 @@ A copy from before 0.8.0 updates to 0.9.0 first, which moves its settings and it
 Traybay is a Windows app.
 There are no macOS or Linux versions, and none are planned.
 
+## Updates
+
+Traybay looks for a newer version a minute after it starts and then once a day; "Check now" in Settings looks at once.
+Every update is checked against Traybay's signing key before it runs, and an update that fails the check is never run.
+
+Settings has one choice, **Updates**:
+
+- **Install automatically** (the default): an update is downloaded and checked in the background and kept ready, then installed the next time Traybay starts, at sign-in or when you start it yourself.
+  It installs silently, before Traybay opens anything, and never while Traybay runs, so nothing takes the focus from a full-screen game.
+  The apps Traybay shows keep running.
+- **Ask me**: Traybay shows the update in its window and tray menu, and nothing installs until you click Install.
+- **Off**: Traybay never looks for updates.
+
+Whenever an update is known, "Install now" installs it at once, whatever the choice.
+If an update kept ready does not install, the version you had starts as usual, the window says so with "Try again", and that version is not tried again by itself.
+"Beta versions" works with all three choices, and safe mode still installs a newer version after two failed starts, even with Updates off.
+
+**Update notifications** (on by default, separate from the notifications about problems) says once when an update is ready and once when it has installed.
+
 ## Status
 
 This repository is being built in phases.
