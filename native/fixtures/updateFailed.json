@@ -910,7 +910,8 @@
     "signInForeign": false,
     "notifications": true,
     "updateChannel": "stable",
-    "checkUpdates": true,
+    "updateMode": "auto",
+    "updateNotifications": true,
     "compact": false,
     "windowHeight": "short",
     "windowHeightPx": 400,
@@ -925,6 +926,8 @@
     "error": null,
     "install": "failed",
     "progress": null,
-    "installError": "the signature does not match Traybay's key"
+    "installError": "the signature does not match Traybay's key",
+    "staged": null,
+    "autoFailed": null
   }
 }

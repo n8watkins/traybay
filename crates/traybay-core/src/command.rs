@@ -41,7 +41,10 @@ pub enum Command {
     SetLaunchAtSignIn(bool),
     SetNotifications(bool),
     SetUpdateChannel(Channel),
-    SetCheckUpdates(bool),
+    /// The Updates choice: Install automatically, Ask me or Off (D72).
+    SetUpdateMode(settings::UpdateMode),
+    /// "Update notifications" (D72), apart from the problem notifications.
+    SetUpdateNotifications(bool),
     /// One line per app instead of two, in the native window (D35).
     SetCompact(bool),
     /// The height the native window stops growing at (D35).
@@ -50,6 +53,12 @@ pub enum Command {
     CheckUpdates,
     /// How installing an update goes (the app installs it).
     UpdateInstall(update::Install),
+    /// The version the app has downloaded, verified and keeps ready for the
+    /// next start, or `None` when it keeps none (D72).
+    UpdateStaged(Option<String>),
+    /// An install at start did not install this version; this one started
+    /// instead (D72). `None` once that is settled.
+    UpdateAutoFailed(Option<String>),
     /// The window opened or closed: sampling is faster while it is open.
     WindowOpen(bool),
     Shutdown,

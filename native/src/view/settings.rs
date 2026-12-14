@@ -63,6 +63,20 @@ pub const SHOTS: &[super::router::Shot] = &[
         stage: Some(stage_updates_off),
         ..whole("updates-off", "busy")
     },
+    // The Updates choice (D72): Ask me, an update kept ready for the next
+    // start, and one that did not install at start.
+    super::router::Shot {
+        stage: Some(stage_updates_ask),
+        ..whole("updates-ask", "busy")
+    },
+    super::router::Shot {
+        stage: Some(stage_update_ready),
+        ..whole("update-ready", "busy")
+    },
+    super::router::Shot {
+        stage: Some(stage_update_auto_failed),
+        ..whole("update-auto-failed", "busy")
+    },
     super::router::Shot {
         stage: Some(stage_beta),
         ..whole("beta", "busy")
@@ -119,7 +133,26 @@ fn stage_check_failed(stage: &mut super::router::Stage) {
 
 #[cfg(debug_assertions)]
 fn stage_updates_off(stage: &mut super::router::Stage) {
-    stage.snapshot.settings.check_updates = false;
+    stage.snapshot.settings.update_mode = "off".into();
+}
+
+#[cfg(debug_assertions)]
+fn stage_updates_ask(stage: &mut super::router::Stage) {
+    stage.snapshot.settings.update_mode = "ask".into();
+}
+
+#[cfg(debug_assertions)]
+fn stage_update_ready(stage: &mut super::router::Stage) {
+    let u = &mut stage.snapshot.update;
+    u.available = Some("0.3.0".into());
+    u.url = Some("https://github.com/n8watkins/traybay/releases/tag/v0.3.0".into());
+    u.staged = Some("0.3.0".into());
+    u.checked_at = Some("2026-11-26T16:01:00Z".into());
+}
+
+#[cfg(debug_assertions)]
+fn stage_update_auto_failed(stage: &mut super::router::Stage) {
+    stage.snapshot.update.auto_failed = Some("0.3.0".into());
 }
 
 #[cfg(debug_assertions)]
@@ -161,17 +194,33 @@ pub fn sign_in_locked(settings: &SettingsView) -> bool {
     settings.sign_in_foreign
 }
 
-/// The words under "Check for updates", from the update's state.
-pub fn check_updates_hint(snapshot: &HostSnapshot, name: &str) -> String {
+/// The words under "Updates": what the choice does, and how the last check
+/// went (D72). Ask me says what "Check for updates" said before it.
+pub fn updates_hint(snapshot: &HostSnapshot, name: &str) -> String {
     let u = &snapshot.update;
+    let auto = match snapshot.settings.update_mode.as_str() {
+        "off" => return format!("{name} never looks for updates"),
+        "auto" => true,
+        _ => false,
+    };
+    if let Some(error) = &u.error {
+        return format!("Last check: {error}");
+    }
+    if auto && let Some(staged) = &u.staged {
+        return format!("{name} {staged} is ready; it installs the next time {name} starts");
+    }
     if let Some(available) = &u.available {
-        format!("{name} {available} is available")
-    } else if let Some(error) = &u.error {
-        format!("Last check: {error}")
-    } else if u.checked_at.is_some() {
-        "Up to date. Checked at start and once a day; nothing installs without a click".into()
+        return format!("{name} {available} is available");
+    }
+    let installs = if auto {
+        format!("an update installs the next time {name} starts, never while it runs")
     } else {
-        "At start and once a day; nothing installs without a click".into()
+        "nothing installs without a click".into()
+    };
+    if u.checked_at.is_some() {
+        format!("Up to date. Checked at start and once a day; {installs}")
+    } else {
+        format!("At start and once a day; {installs}")
     }
 }
 
@@ -282,13 +331,17 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     );
     m.set_notifications(settings.notifications);
     m.set_notifications_enabled(!broken);
-    m.set_check_updates(settings.check_updates);
-    m.set_check_updates_enabled(!broken);
-    m.set_check_updates_hint(check_updates_hint(s, name).into());
+    // Off makes no check, so what needs one follows it (D72).
+    let checks = settings.update_mode != "off";
+    m.set_update_mode(settings.update_mode.as_str().into());
+    m.set_update_mode_enabled(!broken);
+    m.set_updates_hint(updates_hint(s, name).into());
+    m.set_update_notifications(settings.update_notifications);
+    m.set_update_notifications_enabled(!broken && checks);
     m.set_beta(settings.update_channel == "beta");
-    m.set_beta_enabled(!broken && settings.check_updates);
-    m.set_check_now_shown(s.update.available.is_none());
-    m.set_check_now_enabled(!broken && settings.check_updates);
+    m.set_beta_enabled(!broken && checks);
+    m.set_check_now_shown(s.update.available.is_none() && s.update.staged.is_none());
+    m.set_check_now_enabled(!broken && checks);
 
     match format::update_line(&s.update) {
         Some(line) => {
@@ -356,6 +409,7 @@ pub fn wire(ui: &dyn Models) {
         })
     });
     m.on_window_height(|id| intent::send(Intent::WindowHeight(id.to_string())));
+    m.on_update_mode_chosen(|id| intent::send(Intent::UpdateMode(id.to_string())));
     m.on_check_now(|| intent::send(Intent::HostCommand("checkUpdates".into())));
     m.on_open(|key| {
         if let Some(intent) = open_intent(&key) {
@@ -393,21 +447,45 @@ mod tests {
 
     #[test]
     fn the_hints_say_todays_words() {
+        // Ask me: what "Check for updates" said before D72.
         let mut s = fixture("busy");
+        s.settings.update_mode = "ask".into();
         let name = "Traybay";
         assert_eq!(
-            check_updates_hint(&s, name),
+            updates_hint(&s, name),
             "At start and once a day; nothing installs without a click"
         );
         s.update.checked_at = Some("x".into());
         assert_eq!(
-            check_updates_hint(&s, name),
+            updates_hint(&s, name),
             "Up to date. Checked at start and once a day; nothing installs without a click"
         );
-        s.update.error = Some("offline".into());
-        assert_eq!(check_updates_hint(&s, name), "Last check: offline");
         s.update.available = Some("0.3.0".into());
-        assert_eq!(check_updates_hint(&s, name), "Traybay 0.3.0 is available");
+        assert_eq!(updates_hint(&s, name), "Traybay 0.3.0 is available");
+        s.update.error = Some("offline".into());
+        assert_eq!(updates_hint(&s, name), "Last check: offline");
+        // Install automatically, the default.
+        let mut s = fixture("busy");
+        assert_eq!(s.settings.update_mode, "auto");
+        assert_eq!(
+            updates_hint(&s, name),
+            "At start and once a day; an update installs the next time Traybay starts, never while it runs"
+        );
+        s.update.checked_at = Some("x".into());
+        assert_eq!(
+            updates_hint(&s, name),
+            "Up to date. Checked at start and once a day; an update installs the next time Traybay starts, never while it runs"
+        );
+        s.update.available = Some("0.3.0".into());
+        assert_eq!(updates_hint(&s, name), "Traybay 0.3.0 is available");
+        s.update.staged = Some("0.3.0".into());
+        assert_eq!(
+            updates_hint(&s, name),
+            "Traybay 0.3.0 is ready; it installs the next time Traybay starts"
+        );
+        // Off.
+        s.settings.update_mode = "off".into();
+        assert_eq!(updates_hint(&s, name), "Traybay never looks for updates");
         assert_eq!(
             sign_in_hint(name),
             "Another program made this sign-in entry; Traybay leaves it alone"
@@ -482,7 +560,8 @@ mod tests {
         let m = w.ui.settings();
         assert!(m.get_error().starts_with("Settings file: expected a value"));
         assert!(!m.get_notifications_enabled());
-        assert!(!m.get_check_updates_enabled());
+        assert!(!m.get_update_mode_enabled());
+        assert!(!m.get_update_notifications_enabled());
         assert!(!m.get_beta_enabled());
         assert!(!m.get_window_enabled());
         assert!(!m.get_apps_enabled(), "Shown in Traybay follows the file");
@@ -490,11 +569,19 @@ mod tests {
         let w = window("not-shown");
         assert!(w.ui.settings().get_apps_enabled());
         w.ui.hide().unwrap();
-        // Updates off: Beta and Check now follow.
+        // Updates off: Beta, Check now and Update notifications follow.
         let w = window("updates-off");
         let m = w.ui.settings();
         assert!(!m.get_beta_enabled() && !m.get_check_now_enabled());
-        assert!(m.get_check_updates_enabled());
+        assert!(!m.get_update_notifications_enabled());
+        assert!(m.get_update_mode_enabled());
+        assert_eq!(m.get_update_mode(), "off");
+        w.ui.hide().unwrap();
+        let w = window("updates-ask");
+        let m = w.ui.settings();
+        assert!(m.get_beta_enabled() && m.get_check_now_enabled());
+        assert!(m.get_update_notifications_enabled());
+        assert_eq!(m.get_update_mode(), "ask");
         w.ui.hide().unwrap();
     }
 
@@ -536,7 +623,12 @@ mod tests {
         );
         assert_eq!(open_intent("log"), Some(Intent::OpenHost(HostTarget::Log)));
         // Every key a switch of this view sends is one the shell takes.
-        for key in ["notifications", "checkUpdates", "betaUpdates", "compact"] {
+        for key in [
+            "notifications",
+            "updateNotifications",
+            "betaUpdates",
+            "compact",
+        ] {
             assert!(
                 crate::commands::set_setting(key, true, None).is_ok(),
                 "{key}"
@@ -564,6 +656,62 @@ mod tests {
         assert!(m.get_update_problem());
         assert_eq!(m.get_update_primary(), "Try again");
         assert_eq!(m.get_update_secondary(), "Release page");
+        w.ui.hide().unwrap();
+        // Kept ready for the next start, with Install now (D72).
+        let w = window("update-ready");
+        let m = w.ui.settings();
+        assert!(m.get_update_shown() && !m.get_update_problem());
+        assert_eq!(m.get_update_text(), "Traybay 0.3.0 is ready");
+        assert_eq!(
+            m.get_update_detail(),
+            "It installs the next time Traybay starts"
+        );
+        assert_eq!(m.get_update_primary(), "Install now");
+        assert!(!m.get_check_now_shown());
+        w.ui.hide().unwrap();
+        // Not installed at start: said, with Try again, before any check.
+        let w = window("update-auto-failed");
+        let m = w.ui.settings();
+        assert!(m.get_update_shown() && m.get_update_problem());
+        assert_eq!(m.get_update_text(), "Traybay 0.3.0 did not install");
+        assert_eq!(m.get_update_primary(), "Try again");
+        w.ui.hide().unwrap();
+    }
+
+    /// The Updates choice is one group and one Tab stop, as the window
+    /// height is: Tab lands on the chosen one, the arrows move between the
+    /// three without choosing, and Space chooses.
+    #[test]
+    fn the_arrow_keys_move_between_the_update_choices() {
+        use slint::platform::Key;
+        let stops = list_stops("whole");
+        let w = window("whole");
+        assert_eq!(w.ui.settings().get_update_mode(), "auto");
+        for _ in 0..stops[UPDATES_STOP].0 {
+            tab(&w);
+        }
+        let asked = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let log = asked.clone();
+        w.ui.settings()
+            .on_update_mode_chosen(move |id| log.borrow_mut().push(id.to_string()));
+        let auto = press(&w, Key::Home.into());
+        assert_eq!(auto, stops[UPDATES_STOP].1, "Tab landed on the chosen one");
+        let ask = press(&w, Key::RightArrow.into());
+        let off = press(&w, Key::End.into());
+        assert!(
+            auto.1 == ask.1 && ask.1 == off.1 && auto.0 < ask.0 && ask.0 < off.0,
+            "{auto:?} {ask:?} {off:?}"
+        );
+        assert_eq!(press(&w, Key::LeftArrow.into()), ask);
+        assert!(asked.borrow().is_empty(), "moving chose nothing");
+        press(&w, " ".into());
+        assert_eq!(*asked.borrow(), ["ask"]);
+        // Choosing the chosen one asks for nothing.
+        press(&w, Key::Home.into());
+        press(&w, " ".into());
+        assert_eq!(*asked.borrow(), ["ask"]);
+        // Tab leaves the group for Update notifications.
+        assert_eq!(tab(&w), stops[UPDATES_STOP + 1].1);
         w.ui.hide().unwrap();
     }
 
@@ -610,18 +758,24 @@ mod tests {
         out
     }
 
-    /// The list's stop of the window height's group: after Start at sign-in,
-    /// Notifications, Check for updates, Beta, Check now and Compact.
-    const HEIGHTS_STOP: usize = 6;
+    /// The list's stop of the Updates choice: after Start at sign-in and
+    /// Notifications.
+    const UPDATES_STOP: usize = 2;
 
-    /// The list's stops: Start at sign-in (D47), Notifications, Check for
-    /// updates, Beta, Check now, Compact, the window height (one stop), the
-    /// apps' switches, the four files links and the version line.
+    /// The list's stop of the window height's group: after Start at sign-in,
+    /// Notifications, Updates, Update notifications, Beta, Check now and
+    /// View.
+    const HEIGHTS_STOP: usize = 7;
+
+    /// The list's stops: Start at sign-in (D47), Notifications, Updates (one
+    /// stop), Update notifications, Beta, Check now, View (one stop), the
+    /// window height (one stop), the apps' switches, the four files links
+    /// and the version line.
     #[test]
     fn the_list_takes_the_focus_in_todays_order() {
         let stops = list_stops("whole");
         let apps = fixture("busy").apps.len();
-        assert_eq!(stops.len(), 1 + 4 + 1 + 1 + apps + 4 + 1, "{stops:?}");
+        assert_eq!(stops.len(), 1 + 5 + 1 + 1 + apps + 4 + 1, "{stops:?}");
         let tops: Vec<f32> = stops.iter().map(|s| s.1.1).collect();
         assert!(tops.windows(2).all(|t| t[0] <= t[1]), "{tops:?}");
     }
@@ -923,8 +1077,9 @@ mod tests {
         assert!(!probe.get_focused_in_bar());
         // Tab goes on to the second app's switch, lower by the new hint.
         let next = tab(&w);
-        assert_eq!(next.0, stops[7].1.0);
-        assert!(next.2 && next.1 > stops[7].1.1, "{next:?} {:?}", stops[7]);
+        let second = stops[HEIGHTS_STOP + 2];
+        assert_eq!(next.0, second.1.0);
+        assert!(next.2 && next.1 > second.1.1, "{next:?} {second:?}");
         w.ui.hide().unwrap();
     }
 

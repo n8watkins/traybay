@@ -652,12 +652,24 @@ pub struct UpdateLine {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateAction {
     Install,
+    /// An update kept ready for the next start, installed now (D72).
+    InstallNow,
     Retry,
 }
 
 pub fn update_line(u: &UpdateView) -> Option<UpdateLine> {
-    let v = u.available.as_deref()?;
     let name = super::PRODUCT;
+    // An install at start that did not install (D72), unless a newer
+    // version has been found or kept ready since.
+    let failed_at_start = u
+        .auto_failed
+        .as_deref()
+        .filter(|f| u.staged.is_none() && u.available.as_deref().is_none_or(|a| a == *f));
+    let v = u
+        .available
+        .as_deref()
+        .or(u.staged.as_deref())
+        .or(failed_at_start)?;
     Some(match u.install.as_str() {
         "downloading" => UpdateLine {
             text: match u.progress {
@@ -683,12 +695,30 @@ pub fn update_line(u: &UpdateView) -> Option<UpdateLine> {
             progress: None,
             problem: true,
         },
-        _ => UpdateLine {
-            text: format!("{name} {v} is available"),
-            detail: None,
-            action: Some(UpdateAction::Install),
-            progress: None,
-            problem: false,
+        _ => match (failed_at_start, u.staged.as_deref()) {
+            (Some(f), _) => UpdateLine {
+                text: format!("{name} {f} did not install"),
+                detail: Some(format!(
+                    "This version kept running; {f} is not tried again by itself"
+                )),
+                action: Some(UpdateAction::Retry),
+                progress: None,
+                problem: true,
+            },
+            (None, Some(staged)) => UpdateLine {
+                text: format!("{name} {staged} is ready"),
+                detail: Some(format!("It installs the next time {name} starts")),
+                action: Some(UpdateAction::InstallNow),
+                progress: None,
+                problem: false,
+            },
+            (None, None) => UpdateLine {
+                text: format!("{name} {v} is available"),
+                detail: None,
+                action: Some(UpdateAction::Install),
+                progress: None,
+                problem: false,
+            },
         },
     })
 }
@@ -707,6 +737,7 @@ pub fn update_buttons(u: &UpdateView, line: &UpdateLine) -> (&'static str, &'sta
         None => "",
         Some(UpdateAction::Retry) => "Try again",
         Some(UpdateAction::Install) => "Install",
+        Some(UpdateAction::InstallNow) => "Install now",
     };
     (secondary, primary)
 }
@@ -1005,6 +1036,60 @@ mod tests {
         assert!(failed.problem);
         assert_eq!(failed.text, "Update to 0.3.0 failed");
         assert!(failed.detail.unwrap().contains("signature"));
+    }
+
+    /// Install automatically (D72): an update kept ready offers Install
+    /// now; one that did not install at start says so, with Try again, even
+    /// before a check names it again; a newer one found or kept ready after
+    /// it leaves that behind.
+    #[test]
+    fn updates_kept_ready_or_failed_at_start() {
+        let mut ready = fixture("trouble").update;
+        ready.staged = Some("0.3.0".into());
+        let line = update_line(&ready).unwrap();
+        assert_eq!(
+            line,
+            UpdateLine {
+                text: "Traybay 0.3.0 is ready".into(),
+                detail: Some("It installs the next time Traybay starts".into()),
+                action: Some(UpdateAction::InstallNow),
+                progress: None,
+                problem: false
+            }
+        );
+        ready.url = None;
+        assert_eq!(update_buttons(&ready, &line), ("", "Install now"));
+        // A click on Install now shows the download as any install does.
+        ready.install = "downloading".into();
+        ready.progress = Some(10);
+        assert_eq!(
+            update_line(&ready).unwrap().text,
+            "Downloading Traybay 0.3.0: 10%"
+        );
+
+        let mut failed = fixture("busy").update;
+        assert_eq!(failed.available, None);
+        failed.auto_failed = Some("0.3.0".into());
+        let line = update_line(&failed).unwrap();
+        assert_eq!(line.text, "Traybay 0.3.0 did not install");
+        assert_eq!(
+            line.detail.as_deref(),
+            Some("This version kept running; 0.3.0 is not tried again by itself")
+        );
+        assert_eq!(line.action, Some(UpdateAction::Retry));
+        assert!(line.problem);
+        assert_eq!(update_buttons(&failed, &line), ("", "Try again"));
+        // The check names the same version again: still the failure.
+        failed.available = Some("0.3.0".into());
+        assert!(update_line(&failed).unwrap().problem);
+        // A newer one: offered as usual, then kept ready.
+        failed.available = Some("0.3.1".into());
+        assert_eq!(
+            update_line(&failed).unwrap().text,
+            "Traybay 0.3.1 is available"
+        );
+        failed.staged = Some("0.3.1".into());
+        assert_eq!(update_line(&failed).unwrap().text, "Traybay 0.3.1 is ready");
     }
 
     // Beyond today's tests: the places where Rust and JavaScript differ.

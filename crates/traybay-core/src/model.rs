@@ -292,7 +292,10 @@ pub struct SettingsView {
     pub sign_in_foreign: bool,
     pub notifications: bool,
     pub update_channel: String,
-    pub check_updates: bool,
+    /// The Updates choice (D72): `auto`, `ask` or `off`.
+    pub update_mode: String,
+    /// Toasts when an update is ready and after it installed (D72).
+    pub update_notifications: bool,
     /// Compact rows (one line per app) in the window (D35).
     pub compact: bool,
     /// The window's height limit: `short`, `medium` or `tall`.
@@ -322,6 +325,12 @@ pub struct UpdateView {
     pub progress: Option<u8>,
     /// Why the last install failed.
     pub install_error: Option<String>,
+    /// The version downloaded, verified and kept ready, which installs the
+    /// next time Traybay starts (Install automatically, D72).
+    pub staged: Option<String>,
+    /// The version an install at start did not install: this version
+    /// started instead, and never tries that one again by itself (D72).
+    pub auto_failed: Option<String>,
 }
 
 /// A warning or error from the tray log, for the status details.
@@ -368,6 +377,8 @@ mod tests {
             install: "failed".into(),
             progress: Some(42),
             install_error: Some("bad signature".into()),
+            staged: Some("1.2.3".into()),
+            auto_failed: Some("1.2.2".into()),
         };
         let warning = WarningView {
             at: "10:00".into(),

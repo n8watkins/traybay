@@ -49,6 +49,46 @@ component HeightChoice inherits SmallButton {
     }
 }
 
+// One of the Updates choices (D72), as a window height's: a toggle
+// `SmallButton` that tells the group which arrow key it was given (-1 back,
+// 1 on, -2 the first, 2 the last). The three are one Tab stop: the chosen
+// one (the first when none is), and the arrows move within the group.
+component UpdateChoice inherits SmallButton {
+    in property <string> id;
+    in property <bool> chosen;
+    // No choice of the group is chosen (the host sent none that matches).
+    in property <bool> none-chosen;
+    in property <bool> first;
+    tab-stop: root.chosen || (root.first && root.none-chosen);
+    callback step(by: int);
+    checkable: true;
+    checked: root.chosen;
+    clicked => {
+        if !root.chosen {
+            SettingsModel.update-mode-chosen(root.id);
+        }
+    }
+    navigate(event) => {
+        if event.text == Key.LeftArrow || event.text == Key.UpArrow {
+            root.step(-1);
+            return accept;
+        }
+        if event.text == Key.RightArrow || event.text == Key.DownArrow {
+            root.step(1);
+            return accept;
+        }
+        if event.text == Key.Home {
+            root.step(-2);
+            return accept;
+        }
+        if event.text == Key.End {
+            root.step(2);
+            return accept;
+        }
+        reject
+    }
+}
+
 // One of View's two choices (Normal, Compact): a button of the group, which
 // the tests count by this name.
 component ViewChoice inherits SmallButton {
@@ -150,13 +190,88 @@ export component SettingsView inherits VerticalLayout {
                         SettingsModel.setting("notifications", !SettingsModel.notifications);
                     }
                 }
+                // Updates (D72): Install automatically, Ask me or Off, a
+                // row like View's with its choices under the words. One
+                // group for a screen reader, named by its words; the arrow
+                // keys, Home and End move between the choices.
+                Rectangle {
+                    height: 1px;
+                    background: Theme.line;
+                }
+                VerticalLayout {
+                    accessible-role: groupbox;
+                    accessible-label: "Updates";
+                    accessible-description: SettingsModel.updates-hint;
+
+                    VerticalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-top: 7px;
+                        Label {
+                            text: "Updates";
+                        }
+                        WrapLabel {
+                            text: SettingsModel.updates-hint;
+                            font-size: Theme.text-small;
+                            color: Theme.muted;
+                        }
+                    }
+                    ActionsRow {
+                        u0 := UpdateChoice {
+                            id: "auto";
+                            text: "Install automatically";
+                            tooltip: "Downloads an update and installs it the next time " + Product.name + " starts";
+                            chosen: SettingsModel.update-mode == "auto";
+                            first: true;
+                            none-chosen: SettingsModel.update-mode != "auto" && SettingsModel.update-mode != "ask" && SettingsModel.update-mode != "off";
+                            enabled: SettingsModel.update-mode-enabled;
+                            step(by) => {
+                                if by > 1 {
+                                    u2.focus-me();
+                                } else if by > 0 {
+                                    u1.focus-me();
+                                }
+                            }
+                        }
+                        u1 := UpdateChoice {
+                            id: "ask";
+                            text: "Ask me";
+                            tooltip: "Shows an update and installs it when you click Install";
+                            chosen: SettingsModel.update-mode == "ask";
+                            first: false;
+                            enabled: SettingsModel.update-mode-enabled;
+                            step(by) => {
+                                if by < 0 {
+                                    u0.focus-me();
+                                } else {
+                                    u2.focus-me();
+                                }
+                            }
+                        }
+                        u2 := UpdateChoice {
+                            id: "off";
+                            text: "Off";
+                            tooltip: "Never looks for updates";
+                            chosen: SettingsModel.update-mode == "off";
+                            first: false;
+                            enabled: SettingsModel.update-mode-enabled;
+                            step(by) => {
+                                if by < -1 {
+                                    u0.focus-me();
+                                } else if by < 0 {
+                                    u1.focus-me();
+                                }
+                            }
+                        }
+                    }
+                }
                 ToggleRow {
-                    text: "Check for updates";
-                    hint: SettingsModel.check-updates-hint;
-                    checked: SettingsModel.check-updates;
-                    enabled: SettingsModel.check-updates-enabled;
+                    text: "Update notifications";
+                    hint: "When an update is ready, and once it has installed";
+                    checked: SettingsModel.update-notifications;
+                    enabled: SettingsModel.update-notifications-enabled;
                     toggled => {
-                        SettingsModel.setting("checkUpdates", !SettingsModel.check-updates);
+                        SettingsModel.setting("updateNotifications", !SettingsModel.update-notifications);
                     }
                 }
                 ToggleRow {

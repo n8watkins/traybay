@@ -181,8 +181,18 @@ pub fn model(snapshot: &HostSnapshot) -> Vec<Line> {
         ));
     }
     lines.push(Line::Separator);
-    if let Some(version) = &snapshot.update.available {
-        let u = &snapshot.update;
+    // An update found, kept ready, or one that did not install at start
+    // (D72): the window's banner decides which, and the line follows it.
+    let u = &snapshot.update;
+    if let Some(line) = crate::view::format::update_line(u) {
+        use crate::view::format::UpdateAction;
+        let version = u
+            .available
+            .as_ref()
+            .or(u.staged.as_ref())
+            .or(u.auto_failed.as_ref())
+            .cloned()
+            .unwrap_or_default();
         let (text, enabled) = match u.install.as_str() {
             "downloading" => (
                 match u.progress {
@@ -193,7 +203,14 @@ pub fn model(snapshot: &HostSnapshot) -> Vec<Line> {
             ),
             "installing" => (format!("Installing {PRODUCT_NAME} {version}"), false),
             "failed" => (format!("Update to {version} failed: try again"), true),
-            _ => (format!("Install update {version}"), true),
+            _ => match line.action {
+                Some(UpdateAction::InstallNow) => (
+                    format!("Install update {} now", u.staged.as_deref().unwrap_or("")),
+                    true,
+                ),
+                Some(UpdateAction::Retry) => (format!("{}: try again", line.text), true),
+                _ => (format!("Install update {version}"), true),
+            },
         };
         lines.push(Line::item("update", text, enabled));
     }
@@ -727,6 +744,24 @@ mod tests {
         );
         s.update.available = None;
         assert_eq!(line(&s), None);
+        // Kept ready for the next start, and one that did not install at
+        // start (D72).
+        s.update.install = "idle".into();
+        s.update.staged = Some("0.6.0".into());
+        assert_eq!(
+            line(&s),
+            Some(Line::item("update", "Install update 0.6.0 now", true))
+        );
+        s.update.staged = None;
+        s.update.auto_failed = Some("0.6.0".into());
+        assert_eq!(
+            line(&s),
+            Some(Line::item(
+                "update",
+                format!("{PRODUCT_NAME} 0.6.0 did not install: try again"),
+                true
+            ))
+        );
     }
 
     /// Since the switch the native shell owns the sign-in entry, as the

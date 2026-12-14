@@ -39,13 +39,18 @@ export global SettingsModel {
     in-out property <string> sign-in-hint;
     in-out property <bool> notifications;
     in-out property <bool> notifications-enabled: true;
-    in-out property <bool> check-updates;
-    in-out property <bool> check-updates-enabled: true;
-    // Under "Check for updates": the state of the last check.
-    in-out property <string> check-updates-hint;
+    // The Updates choice (D72): `auto` (Install automatically), `ask` (Ask
+    // me) or `off`; `updates-hint` says what it does and how the last
+    // check went.
+    in-out property <string> update-mode;
+    in-out property <bool> update-mode-enabled: true;
+    in-out property <string> updates-hint;
+    // Update notifications, apart from the problem notifications (D72).
+    in-out property <bool> update-notifications;
+    in-out property <bool> update-notifications-enabled: true;
     in-out property <bool> beta;
     in-out property <bool> beta-enabled: true;
-    // "Check now" shows while no update is available.
+    // "Check now" shows while no update is available or kept ready.
     in-out property <bool> check-now-shown: true;
     in-out property <bool> check-now-enabled: true;
     // The update banner (`format::update_line`), as the hub's.
@@ -71,11 +76,13 @@ export global SettingsModel {
     // "Traybay 0.2.0", the end of today's view.
     in-out property <string> version-line;
 
-    // An Traybay setting's key (`notifications`, `checkUpdates`,
+    // A Traybay setting's key (`notifications`, `updateNotifications`,
     // `betaUpdates`, `compact`, `launchAtSignIn`) and the state it asks for.
     callback setting(key: string, on: bool);
     callback app-hosted(id: string, on: bool);
     callback window-height(id: string);
+    // `auto`, `ask` or `off`.
+    callback update-mode-chosen(id: string);
     callback check-now();
     // `settings`, `reload`, `folder` or `log`.
     callback open(key: string);

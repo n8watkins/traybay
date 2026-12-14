@@ -31,7 +31,7 @@ use crate::commands::{self, Opened};
 #[derive(Debug, Clone, PartialEq)]
 pub enum Intent {
     /// An on-off setting: Traybay's (`launchAtSignIn`, `notifications`,
-    /// `checkUpdates`, `betaUpdates`, `compact`) with no app, or an app's
+    /// `updateNotifications`, `betaUpdates`, `compact`) with no app, or an app's
     /// (`enabled`, `autoStart`, `hosted`, `pinned`) with its id
     /// (`commands::set_setting`).
     Setting {
@@ -41,6 +41,8 @@ pub enum Intent {
     },
     /// The window's height limit by preset name: `short`, `medium` or `tall`.
     WindowHeight(String),
+    /// The Updates choice by name: `auto`, `ask` or `off` (D72).
+    UpdateMode(String),
     /// An app's memory warning in MiB, or `None` to turn it off (D38):
     /// refused for an app the snapshot does not have and for a value outside
     /// `settings::MEMORY_WARNING_MB` (`commands::set_memory_warning`).
@@ -125,6 +127,7 @@ pub fn resolve(
     match intent {
         Intent::Setting { key, on, app } => commands::set_setting(&key, on, app).map(Effect::Send),
         Intent::WindowHeight(name) => commands::set_window_height(&name).map(Effect::Send),
+        Intent::UpdateMode(name) => commands::set_update_mode(&name).map(Effect::Send),
         Intent::MemoryWarning { app, mb } => {
             let snapshot = snapshot.ok_or("not ready")?;
             if !snapshot.apps.iter().any(|a| a.id == app) {
@@ -156,9 +159,17 @@ pub fn resolve(
         Intent::OpenHost(HostTarget::ReleasePage) => {
             commands::open_update(snapshot).map(Effect::Open)
         }
-        // Only while the snapshot names a newer version, as the button shows.
+        // Only while the snapshot names a newer version, as the button shows:
+        // one a check found, one kept ready, or one that failed at start
+        // (Install now and Try again, D72).
         Intent::InstallUpdate => snapshot
-            .and_then(|s| s.update.available.as_ref())
+            .and_then(|s| {
+                let u = &s.update;
+                u.available
+                    .as_ref()
+                    .or(u.staged.as_ref())
+                    .or(u.auto_failed.as_ref())
+            })
             .map(|_| Effect::InstallUpdate)
             .ok_or_else(|| "no update".into()),
         Intent::OpenHost(target) => {
@@ -312,7 +323,7 @@ pub fn copy(text: String, done: impl FnOnce(&dyn Models, bool) + Send + 'static)
 mod tests {
     use std::path::Path;
 
-    use traybay_core::settings::{Channel, WindowHeight};
+    use traybay_core::settings::{Channel, UpdateMode, WindowHeight};
 
     use super::*;
     use crate::tests::fixture;
@@ -437,6 +448,15 @@ mod tests {
         );
         assert!(send(Intent::HostCommand("shutdown".into())).is_err());
         assert!(send(Intent::WindowHeight("500".into())).is_err());
+        assert_eq!(
+            send(Intent::UpdateMode("ask".into())),
+            Ok(Effect::Send(Command::SetUpdateMode(UpdateMode::Ask)))
+        );
+        assert!(send(Intent::UpdateMode("sometimes".into())).is_err());
+        assert_eq!(
+            send(setting("updateNotifications", false, None)),
+            Ok(Effect::Send(Command::SetUpdateNotifications(false)))
+        );
         assert!(send(setting("anything", true, None)).is_err());
     }
 
@@ -517,6 +537,17 @@ mod tests {
             resolved(Intent::InstallUpdate, &none),
             Err("no update".into())
         );
+        // Install now for an update kept ready, and Try again after one
+        // failed at start, before a check has named it again (D72).
+        for (staged, failed) in [(Some("0.3.0"), None), (None, Some("0.3.0"))] {
+            let mut known = none.clone();
+            known.update.staged = staged.map(Into::into);
+            known.update.auto_failed = failed.map(Into::into);
+            assert_eq!(
+                resolved(Intent::InstallUpdate, &known),
+                Ok(Effect::InstallUpdate)
+            );
+        }
         assert!(release.is_some());
         for name in ["log", "folder", "settings", "release"] {
             assert!(HostTarget::from_name(name).is_some(), "{name}");

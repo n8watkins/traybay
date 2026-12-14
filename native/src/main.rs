@@ -20,6 +20,7 @@ compile_error!(
 );
 
 mod args;
+mod auto_update;
 mod badge;
 mod commands;
 mod life;
@@ -180,6 +181,15 @@ fn main() {
     if !traybay_platform::session::watch_end(on_session_end) {
         warn!("The end of the Windows session cannot be watched");
     }
+    // Install automatically (D72): an update kept ready by an earlier run
+    // installs now, silently, before the host or the window does anything,
+    // so nothing ever takes the focus while Traybay runs. The setup starts
+    // Traybay again with this launch's arguments.
+    let (report, update_toasts) = if update::installs_enabled(&folders) {
+        auto_update::at_start(&folders)
+    } else {
+        (auto_update::Report::default(), false)
+    };
     // Safe mode, before anything else that could fail: after two failed
     // starts, a newer signed version is installed even with checks off.
     let rescue = if counted {
@@ -213,6 +223,7 @@ fn main() {
             exit_now(1);
         }
     }
+    shell::with(|s| s.after_start_report(report, update_toasts));
     // The tray icon needs the event loop; it is created on its first turn.
     shell::defer(|s| s.create_tray());
     if args.show {

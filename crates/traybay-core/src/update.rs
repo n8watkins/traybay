@@ -2,8 +2,10 @@
 //! stable or beta channel, when to look, and whether the feed names a newer
 //! version. Installing is the native app's job (its updater checks the
 //! update's signature against Traybay's public key); the host keeps the install's progress for the
-//! snapshot. Nothing is downloaded without a click, except by safe mode
-//! (D44).
+//! snapshot. The setting "Updates" (D72) decides what a check leads to:
+//! Install automatically has the app download and verify the update in the
+//! background and install it at the next start; Ask me waits for a click;
+//! Off makes no check at all. Safe mode (D44) works in every mode.
 
 use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;

@@ -154,13 +154,65 @@ pub enum Channel {
     Beta,
 }
 
+/// What Traybay does about updates (D72): the setting "Updates".
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateMode {
+    /// "Install automatically": a newer signed version is downloaded and
+    /// verified in the background, kept ready, and installed silently the
+    /// next time Traybay starts, before its window or host does anything.
+    /// Never while it runs, so nothing takes the focus.
+    #[default]
+    Auto,
+    /// "Ask me": the banner and the tray menu offer it; nothing installs
+    /// without a click (the behavior before D72).
+    Ask,
+    /// "Off": no checks at all. Safe mode (D44) still works.
+    Off,
+}
+
+impl UpdateMode {
+    /// The name in the settings file and the window: `auto`, `ask`, `off`.
+    pub fn name(self) -> &'static str {
+        match self {
+            UpdateMode::Auto => "auto",
+            UpdateMode::Ask => "ask",
+            UpdateMode::Off => "off",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<UpdateMode> {
+        [UpdateMode::Auto, UpdateMode::Ask, UpdateMode::Off]
+            .into_iter()
+            .find(|m| m.name() == name)
+    }
+
+    /// Whether Traybay looks for updates at all.
+    pub fn checks(self) -> bool {
+        self != UpdateMode::Off
+    }
+}
+
+/// The `updates` section. In the file it is `channel`, `mode`, `check` and
+/// `notifications` (D72):
+///
+/// - `mode` is the Updates choice. A file without it (written before D72)
+///   reads `check`: `false` is Off, anything else Install automatically.
+/// - `check` is still written, `false` only for Off, for an older version
+///   that reads only it. When it says otherwise than `mode` about being off,
+///   an older version changed it after this one wrote the file, so it wins:
+///   `false` is Off, and `true` with `mode: off` is Install automatically.
+/// - `notifications` is "Update notifications", apart from the problem
+///   notifications: on unless the file says otherwise.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(from = "UpdatesInFile", into = "UpdatesInFile")]
 pub struct UpdateSettings {
     pub channel: Channel,
-    /// Look for updates at start and every 24 h. Nothing installs without a click.
-    pub check: bool,
-    #[serde(flatten)]
+    pub mode: UpdateMode,
+    /// A toast when an update is ready and on the first start of the new
+    /// version, once each.
+    pub notifications: bool,
+    /// Keys this version does not know, kept on save (D66).
     pub other: Map<String, Value>,
 }
 
@@ -168,8 +220,57 @@ impl Default for UpdateSettings {
     fn default() -> Self {
         UpdateSettings {
             channel: Channel::Stable,
-            check: true,
+            mode: UpdateMode::Auto,
+            notifications: true,
             other: Map::new(),
+        }
+    }
+}
+
+/// [`UpdateSettings`] as the file has it.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdatesInFile {
+    #[serde(default)]
+    channel: Channel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode: Option<UpdateMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    check: Option<bool>,
+    #[serde(default = "on")]
+    notifications: bool,
+    #[serde(flatten)]
+    other: Map<String, Value>,
+}
+
+fn on() -> bool {
+    true
+}
+
+impl From<UpdatesInFile> for UpdateSettings {
+    fn from(file: UpdatesInFile) -> Self {
+        let mode = match (file.mode, file.check) {
+            (_, Some(false)) => UpdateMode::Off,
+            (Some(UpdateMode::Off), Some(true)) | (None, _) => UpdateMode::Auto,
+            (Some(mode), _) => mode,
+        };
+        UpdateSettings {
+            channel: file.channel,
+            mode,
+            notifications: file.notifications,
+            other: file.other,
+        }
+    }
+}
+
+impl From<UpdateSettings> for UpdatesInFile {
+    fn from(s: UpdateSettings) -> Self {
+        UpdatesInFile {
+            channel: s.channel,
+            mode: Some(s.mode),
+            check: Some(s.mode.checks()),
+            notifications: s.notifications,
+            other: s.other,
         }
     }
 }
@@ -457,7 +558,7 @@ mod tests {
 
         // Saved by this version (any change saves the whole file).
         let mut settings = loaded.settings;
-        settings.updates.check = false;
+        settings.updates.mode = UpdateMode::Off;
         save(&path, &settings).unwrap();
         let again = load(&path);
         assert_eq!(again.error, None);
@@ -849,6 +950,90 @@ mod tests {
         assert!(!again.changed_on_disk());
         std::fs::remove_file(&path).unwrap();
         assert!(again.changed_on_disk(), "deleted by hand");
+    }
+
+    /// The Updates choice (D72) and the old `check` switch: an existing
+    /// file's `check: false` is Off and `true` Install automatically; a save
+    /// writes the choice and, for an older version, `check` to match.
+    #[test]
+    fn the_old_check_switch_becomes_the_updates_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let read = |updates: &str| {
+            std::fs::write(
+                &path,
+                format!(r#"{{ "schemaVersion": 1, "updates": {updates} }}"#),
+            )
+            .unwrap();
+            let loaded = load(&path);
+            assert_eq!(loaded.error, None, "{updates}");
+            loaded.settings.updates
+        };
+        assert_eq!(read(r#"{ "check": false }"#).mode, UpdateMode::Off);
+        assert_eq!(read(r#"{ "check": true }"#).mode, UpdateMode::Auto);
+        assert_eq!(read("{}").mode, UpdateMode::Auto);
+        assert_eq!(Settings::default().updates.mode, UpdateMode::Auto);
+        assert_eq!(read(r#"{ "mode": "ask" }"#).mode, UpdateMode::Ask);
+        assert_eq!(
+            read(r#"{ "mode": "ask", "check": true }"#).mode,
+            UpdateMode::Ask
+        );
+        // An older version turned the checks off, or on again, after this
+        // one wrote the choice: its switch wins.
+        assert_eq!(
+            read(r#"{ "mode": "auto", "check": false }"#).mode,
+            UpdateMode::Off
+        );
+        assert_eq!(
+            read(r#"{ "mode": "off", "check": true }"#).mode,
+            UpdateMode::Auto
+        );
+        // Update notifications are on unless the file says otherwise.
+        assert!(read("{}").notifications);
+        assert!(Settings::default().updates.notifications);
+        assert!(!read(r#"{ "notifications": false }"#).notifications);
+
+        // A save writes the choice, the old switch to match and what this
+        // version does not know.
+        for (mode, check) in [
+            (UpdateMode::Auto, true),
+            (UpdateMode::Ask, true),
+            (UpdateMode::Off, false),
+        ] {
+            std::fs::write(
+                &path,
+                r#"{ "schemaVersion": 1, "updates": { "check": true, "later": 5 } }"#,
+            )
+            .unwrap();
+            let mut loaded = load(&path);
+            loaded.settings.updates.mode = mode;
+            loaded.settings.updates.notifications = false;
+            loaded.save().unwrap();
+            let written: Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(written["updates"]["mode"], mode.name(), "{mode:?}");
+            assert_eq!(written["updates"]["check"], check, "{mode:?}");
+            assert_eq!(written["updates"]["notifications"], false);
+            assert_eq!(written["updates"]["later"], 5);
+            assert_eq!(written["updates"]["channel"], "stable");
+            assert_eq!(load(&path).settings, loaded.settings);
+        }
+
+        // A choice this version does not know is an error that names its
+        // line, as any wrong value (D66).
+        std::fs::write(
+            &path,
+            "{ \"schemaVersion\": 1,\n  \"updates\": { \"mode\": \"sometimes\" } }",
+        )
+        .unwrap();
+        let loaded = load(&path);
+        let error = loaded.error.unwrap();
+        assert!(
+            error.contains("sometimes") && error.contains("line 2"),
+            "{error}"
+        );
+        assert_eq!(UpdateMode::from_name("ask"), Some(UpdateMode::Ask));
+        assert_eq!(UpdateMode::from_name("never"), None);
     }
 
     /// Keys this version does not know are kept in every section, so a

@@ -92,7 +92,8 @@ A reply comes back on the UI thread to a closure that gets the window's models (
 
 | Kind | Call | Example |
 |---|---|---|
-| A setting, Traybay's or an app's | `send(Intent::Setting { key, on, app })` | `Intent::Setting { key: "pinned".into(), on: false, app: Some(id) }`; keys: `notifications`, `checkUpdates`, `betaUpdates`, `compact` (no app), and `launchAtSignIn` (the host writes the sign-in entry from it, D47); `enabled`, `autoStart`, `hosted`, `pinned` (an app) |
+| A setting, Traybay's or an app's | `send(Intent::Setting { key, on, app })` | `Intent::Setting { key: "pinned".into(), on: false, app: Some(id) }`; keys: `notifications`, `updateNotifications`, `betaUpdates`, `compact` (no app), and `launchAtSignIn` (the host writes the sign-in entry from it, D47); `enabled`, `autoStart`, `hosted`, `pinned` (an app) |
+| The Updates choice | `send(Intent::UpdateMode(name))` | `Intent::UpdateMode("ask".into())`; `auto` (Install automatically), `ask` or `off` (D72) |
 | The window height | `send(Intent::WindowHeight(name))` | `Intent::WindowHeight("medium".into())`; `short`, `medium` or `tall` |
 | An app's memory warning | `send(Intent::MemoryWarning { app, mb })` | `Intent::MemoryWarning { app: id, mb: Some(1024) }`, in MiB, or `mb: None` to turn it off (D38); refused for an app the snapshot does not have and outside 16 MB to 1 TB (`settings::MEMORY_WARNING_MB`) |
 | A host command | `send(Intent::HostCommand(name))` | `Intent::HostCommand("checkUpdates".into())`; or `reloadSettings` |
@@ -172,7 +173,7 @@ Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as t
 
 ### Settings and About (copies `Settings.tsx`)
 
-- Settings: "Settings", the gear drawn pressed in, Close, and Done at the foot; the Traybay group (`ToggleRow`s for `notifications`, `checkUpdates`, `betaUpdates`, and Check now with `Intent::HostCommand("checkUpdates")`), "Shown in Traybay" (`hosted` per app), and the files links (settings file, Reload, folder, log).
+- Settings: "Settings", the gear drawn pressed in, Close, and Done at the foot; the Traybay group (`ToggleRow`s for `launchAtSignIn` and `notifications`, the Updates choice as three `UpdateChoice` buttons sending `Intent::UpdateMode`, `ToggleRow`s for `updateNotifications` and `betaUpdates`, and Check now with `Intent::HostCommand("checkUpdates")`), "Shown in Traybay" (`hosted` per app), and the files links (settings file, Reload, folder, log).
   Start at sign-in shows its state from `settings.launchAtSignIn` and is disabled, with today's hint for a locked entry, only when another program made the entry (`signInForeign`); since the switch the native shell owns the entry (D47).
 - New, approved (D35): View, a choice of Normal (the default) or Compact (`Intent::Setting { key: "compact", .. }`; two `ViewChoice` buttons that are one Tab stop, the arrow keys move between them), and Window height, a three-way choice Short (400, the default), Medium (500) and Tall (600) (`Intent::WindowHeight`).
   The shell applies both from the snapshot on every fill and reveal (`Theme.compact`, `Theme.height-limit`) and sizes the window; the view only draws them from `settings.compact` and `settings.windowHeight`.

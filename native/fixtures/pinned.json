@@ -1188,7 +1188,8 @@
     "signInForeign": false,
     "notifications": true,
     "updateChannel": "stable",
-    "checkUpdates": true,
+    "updateMode": "auto",
+    "updateNotifications": true,
     "compact": false,
     "windowHeight": "short",
     "windowHeightPx": 400,
@@ -1203,6 +1204,8 @@
     "error": null,
     "install": "idle",
     "progress": null,
-    "installError": null
+    "installError": null,
+    "staged": null,
+    "autoFailed": null
   }
 }
