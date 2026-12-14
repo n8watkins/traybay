@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1 - 2026-12-13
+
+### Fixed
+
+- Draw at the screen's pixel ratio on phones and scaled displays ([#133](https://github.com/n8watkins/traybay/pull/133))
+
 ## 0.10.0 - 2026-12-13
 
 ### New
