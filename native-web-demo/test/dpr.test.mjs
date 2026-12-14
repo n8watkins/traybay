@@ -38,14 +38,20 @@ const HOSTS = {
   "/bare.html": bare(""),
   // The website reported this one: the markup's own size, no CSS.
   "/bare-attrs.html": bare(' width="380" height="400"'),
+  // The website's own harness: size in the markup and inline, and the CSS
+  // overrides index.html has.
+  "/harness.html": bare(' width="380" height="400" style="width:380px;height:400px"').replace(
+    "<body",
+    "<style>#canvas{min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important}</style><body",
+  ),
 };
 
 /** Opens `path` at pixel ratio `ratio` in headless, muted Chromium; resolves
  * to what the visitor sees of the canvas. */
-async function visit(server, path, ratio, name) {
+async function visit(server, path, ratio, name, forced = true) {
   const browser = await chromium.launch({
     headless: true,
-    args: ["--mute-audio", `--force-device-scale-factor=${ratio}`],
+    args: forced ? ["--mute-audio", `--force-device-scale-factor=${ratio}`] : ["--mute-audio"],
   });
   try {
     const context = await browser.newContext({
@@ -70,7 +76,7 @@ async function visit(server, path, ratio, name) {
     const png = await canvas.screenshot();
     if (PICTURES) {
       mkdirSync(PICTURES, { recursive: true });
-      await canvas.screenshot({ path: `${PICTURES}/${name}-dpr${ratio}.png` });
+      await canvas.screenshot({ path: `${PICTURES}/${name}${forced ? "" : "-emulated"}-dpr${ratio}.png` });
     }
     // A click lands where it looks: the hub's row opens its card.
     await page.mouse.click(
@@ -116,7 +122,7 @@ async function gray(png, w, h) {
 }
 
 describe("the demo at other pixel ratios", () => {
-  const pages = { "index": "/", "bare": "/bare.html", "bare-attrs": "/bare-attrs.html" };
+  const pages = { "index": "/", "bare": "/bare.html", "bare-attrs": "/bare-attrs.html", "harness": "/harness.html" };
   const baseline = {};
 
   for (const [name, path] of Object.entries(pages)) {
@@ -136,12 +142,16 @@ describe("the demo at other pixel ratios", () => {
         server.close();
       });
 
-      for (const ratio of RATIOS.filter((r) => r !== 1)) {
-        test(`draws the whole window at ${ratio}x, sharp, and clicks land`, async () => {
+      // On a real screen (Chromium told the scale), and as DevTools' device
+      // mode and Playwright's `deviceScaleFactor` alone give it: the page's
+      // pixel ratio changes but the browser's observers keep reporting 1x.
+      const runs = RATIOS.filter((r) => r !== 1).flatMap((r) => [[r, true], [r, false]]);
+      for (const [ratio, forced] of runs) {
+        test(`draws the whole window at ${ratio}x${forced ? "" : " (emulated)"}, sharp, and clicks land`, async () => {
           const s = await serve(`${DEMO}www`, 0, HOSTS);
           try {
             const base = baseline[name];
-            const got = await visit(s, path, ratio, name);
+            const got = await visit(s, path, ratio, name, forced);
             const { metrics: m } = got;
             assert.deepEqual(got.errors, []);
             assert.equal(m.dpr, ratio);
