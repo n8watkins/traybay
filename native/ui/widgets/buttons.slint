@@ -23,6 +23,8 @@ export component IconButton {
     in property <bool> armed;
     // In the title bar or the bottom bar: focusing it never scrolls the list.
     in property <bool> in-bar;
+    // Drawn pressed in: what it opened is what shows (the gear in Settings).
+    in property <bool> active;
     in property <bool> compact: Theme.compact;
     in property <bool> demo-hover;
     in property <bool> demo-pressed;
@@ -72,8 +74,9 @@ export component IconButton {
             background: root.armed ? Theme.problem-bg
                 : p.pressed ? Theme.press
                 : p.hovered ? Theme.hover
+                : root.active ? Theme.press
                 : transparent;
-            border-width: Theme.contrast ? 1px : 0px;
+            border-width: Theme.contrast ? (root.active ? 2px : 1px) : 0px;
             border-color: Theme.contrast-border(root.enabled, p.hovered);
             opacity: Theme.faded(root.enabled, 0.4);
 
@@ -83,15 +86,232 @@ export component IconButton {
                 colorize: !root.enabled && Theme.contrast ? Theme.disabled-text
                     : root.armed ? Theme.problem
                     : Theme.contrast ? Theme.button-text
-                    : p.hovered ? Theme.fg
+                    : p.hovered || root.active ? Theme.fg
                     : Theme.muted;
             }
         }
     }
 }
 
+// An app's or a component's action as a button that looks like one at rest:
+// a line around a glyph, and its word beside it when `text` is set ("Stop",
+// "Start", "Restart"), so the action can be read without hovering. Without
+// a word (Compact rows, All apps) it is the outlined glyph alone, with its
+// tooltip and its name for a screen reader. Armed (waiting for the second
+// click) it says "Confirm" in the problem color, as `SmallButton` does.
+export component ActionButton {
+    in property <GlyphName> glyph;
+    in property <string> text;
+    in property <string> label;
+    in property <string> tooltip;
+    in property <bool> enabled: true;
+    in property <bool> armed;
+    in property <bool> in-bar;
+    in property <bool> compact: Theme.compact;
+    // The room every row's button takes, so "Start" and "Stop" are one
+    // width and the figures beside them line up.
+    in property <length> column: 0px;
+    in property <bool> demo-hover;
+    in property <bool> demo-pressed;
+    in property <bool> demo-focus;
+    callback clicked();
+    callback navigate(event: KeyEvent) -> EventResult;
+    callback focus-changed(has-focus: bool);
+
+    property <bool> worded: root.text != "";
+    property <length> side: root.compact ? Theme.icon-button-compact - 2px : 26px;
+
+    forward-focus: p;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.tooltip;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+    horizontal-stretch: 0;
+    height: root.side;
+    width: root.worded ? max(root.column, l.preferred-width) : root.side;
+
+    public function focus-me() {
+        p.focus-me();
+    }
+
+    p := Pressable {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        // With its word showing ("Stop", in the app's own row or card) a
+        // tooltip that only says the button's name again is left out; the
+        // glyph alone keeps it.
+        tooltip: root.worded && (root.tooltip == root.label || root.tooltip == root.text) ? "" : root.tooltip;
+        in-bar: root.in-bar;
+        ring-radius: root.side / 2;
+        demo-hover: root.demo-hover;
+        demo-pressed: root.demo-pressed;
+        demo-focus: root.demo-focus;
+        clicked => {
+            root.clicked();
+        }
+        navigate(event) => {
+            root.navigate(event)
+        }
+        focus-changed(has) => {
+            root.focus-changed(has);
+        }
+
+        Rectangle {
+            border-radius: root.side / 2;
+            border-width: 1px;
+            border-color: Theme.contrast ? Theme.contrast-border(root.enabled, p.hovered)
+                : root.armed ? Theme.problem
+                : Theme.line;
+            background: root.armed ? Theme.problem-bg
+                : p.pressed ? Theme.press
+                : p.hovered ? Theme.hover
+                : transparent;
+            opacity: Theme.faded(root.enabled, 0.45);
+
+            l := HorizontalLayout {
+                padding-left: root.worded ? 9px : 0px;
+                padding-right: root.worded ? 10px : 0px;
+                spacing: 5px;
+                alignment: center;
+
+                if !(root.armed && root.worded): VerticalLayout {
+                    alignment: center;
+                    Glyph {
+                        name: root.glyph;
+                        size: root.glyph == GlyphName.stop ? 11px : 12px;
+                        colorize: !root.enabled && Theme.contrast ? Theme.disabled-text
+                            : root.armed ? Theme.problem
+                            : Theme.contrast ? Theme.button-text
+                            : p.hovered ? Theme.fg
+                            : Theme.muted;
+                    }
+                }
+                if root.worded: VerticalLayout {
+                    alignment: center;
+                    Label {
+                        text: root.armed ? "Confirm" : root.text;
+                        font-size: Theme.text-small;
+                        color: !root.enabled && Theme.contrast ? Theme.disabled-text
+                            : root.armed ? Theme.problem
+                            : Theme.button-text;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Quiet words that open something (a tile's or a card's way further in):
+// muted, the text color under the mouse, a chevron after them.
+export component QuietLink {
+    in property <string> text;
+    in property <string> label: root.text;
+    in property <string> hint;
+    in property <string> tooltip;
+    in property <bool> in-bar;
+    in property <length> font-size: Theme.text-small;
+    in property <bool> demo-hover;
+    in property <bool> demo-focus;
+    callback clicked();
+    callback navigate(event: KeyEvent) -> EventResult;
+
+    forward-focus: p;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.hint;
+    accessible-action-default => {
+        root.clicked();
+    }
+    horizontal-stretch: 0;
+    height: 24px;
+    min-width: l.preferred-width;
+    preferred-width: l.preferred-width;
+
+    public function focus-me() {
+        p.focus-me();
+    }
+
+    p := Pressable {
+        width: 100%;
+        height: 100%;
+        tooltip: root.tooltip;
+        in-bar: root.in-bar;
+        demo-hover: root.demo-hover;
+        demo-focus: root.demo-focus;
+        clicked => {
+            root.clicked();
+        }
+        navigate(event) => {
+            root.navigate(event)
+        }
+
+        Rectangle {
+            border-radius: Theme.radius-button;
+            background: p.pressed ? Theme.press : p.hovered ? Theme.hover : transparent;
+            border-width: Theme.contrast ? 1px : 0px;
+            border-color: Theme.contrast-border(true, p.hovered);
+
+            l := HorizontalLayout {
+                padding-left: 7px;
+                padding-right: 5px;
+                spacing: 3px;
+
+                VerticalLayout {
+                    alignment: center;
+                    Label {
+                        text: root.text;
+                        font-size: root.font-size;
+                        color: Theme.contrast ? Theme.button-text : p.hovered ? Theme.fg : Theme.muted;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Glyph {
+                        name: GlyphName.chevron;
+                        size: 9px;
+                        colorize: Theme.contrast ? Theme.button-text : p.hovered ? Theme.fg : Theme.muted;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The track of a segmented control (Pulse's `Seg`): put the choices in it
+// as toggle `SmallButton`s with `segment: true`; the chosen one is filled
+// with the accent on the track. The buttons keep their own keyboard behavior and their state
+// for a screen reader; give the group its `label`.
+export component SegmentTrack {
+    in property <string> label;
+    accessible-role: groupbox;
+    accessible-label: root.label;
+    horizontal-stretch: 0;
+    min-width: l.preferred-width;
+    min-height: l.preferred-height;
+    preferred-width: l.preferred-width;
+    preferred-height: l.preferred-height;
+
+    Rectangle {
+        border-radius: Theme.radius-button;
+        background: Theme.contrast ? transparent : Theme.track;
+    }
+
+    l := HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        @children
+    }
+}
+
 // A small text button (`.small-btn`): plain, primary, or a toggle whose
-// chosen state looks primary (the History range buttons, `aria-pressed`).
+// chosen state looks primary (a memory warning's values, `aria-pressed`, and
+// a segment of a `SegmentTrack`): the one accent of every chosen thing.
 // Armed, it reads "Confirm" in the problem colour.
 export component SmallButton {
     in property <string> text;
@@ -100,11 +320,17 @@ export component SmallButton {
     in property <string> label: root.text;
     in property <string> tooltip;
     in property <bool> primary;
+    // In a bar (the foot's Done), outside the list that scrolls.
+    in property <bool> in-bar;
     in property <bool> enabled: true;
     in property <bool> armed;
     // A toggle (`aria-pressed`): `checked` draws it as primary.
     in property <bool> checkable;
     in property <bool> checked;
+    // One choice on a `SegmentTrack`: muted words and no line of its own;
+    // chosen, it is filled with the accent (the same weight, so choosing
+    // never changes a segment's width).
+    in property <bool> segment;
     // The longest text this button shows in any state or row ("Unpin" for
     // Pin and Unpin): it is at least as wide as that, so buttons in a column
     // keep one width and what is beside them does not move.
@@ -117,7 +343,11 @@ export component SmallButton {
     in property <bool> demo-hover;
     in property <bool> demo-pressed;
     in property <bool> demo-focus;
+    // A chosen toggle, a segment too, is filled with the accent (Highlight
+    // under High Contrast), as Done is: one color for what is chosen.
     property <bool> filled: root.primary || (root.checkable && root.checked);
+    // A tooltip that only says the button's words again is left out.
+    property <string> tip: root.tooltip == root.text ? "" : root.tooltip;
     callback clicked();
     callback navigate(event: KeyEvent) -> EventResult;
     callback focus-changed(has-focus: bool);
@@ -129,7 +359,7 @@ export component SmallButton {
     forward-focus: p;
     accessible-role: button;
     accessible-label: root.label;
-    accessible-description: root.tooltip;
+    accessible-description: root.tip;
     accessible-enabled: root.enabled;
     accessible-checkable: root.checkable;
     accessible-checked: root.checked;
@@ -160,7 +390,8 @@ export component SmallButton {
         enabled: root.enabled;
         mouse: root.mouse;
         tab-stop: root.tab-stop;
-        tooltip: root.tooltip;
+        in-bar: root.in-bar;
+        tooltip: root.tip;
         demo-hover: root.demo-hover;
         demo-pressed: root.demo-pressed;
         demo-focus: root.demo-focus;
@@ -175,17 +406,22 @@ export component SmallButton {
         }
 
         Rectangle {
-            border-radius: Theme.radius-button;
+            border-radius: root.segment ? Theme.radius-button - 2px : Theme.radius-button;
             border-width: 1px;
             border-color: Theme.contrast ? Theme.contrast-border(root.enabled, p.hovered)
                 : root.armed ? Theme.problem
                 : root.filled ? transparent
+                : root.segment && !root.checked ? transparent
                 : Theme.line;
             // Under High Contrast a disabled button is never filled: its
             // words and border in GrayText on the window's colour.
             background: root.filled && (root.enabled || !Theme.contrast) ? Theme.accent
                 : p.hovered ? Theme.hover
+                : root.segment ? transparent
                 : Theme.bg;
+            // A choice that changes (View, Window height, a range) fades
+            // from one button to the other, so the eye follows it.
+            animate background { duration: root.checkable ? Theme.motion : 0ms; }
             opacity: Theme.faded(root.enabled, 0.45);
 
             // 3px 10px inside a 1px border.
@@ -203,6 +439,7 @@ export component SmallButton {
                     color: !root.enabled && Theme.contrast ? Theme.disabled-text
                         : root.armed ? Theme.problem
                         : root.filled ? Theme.on-accent
+                        : root.segment && !root.checked && !Theme.contrast ? Theme.muted
                         : Theme.button-text;
                 }
             }
@@ -283,46 +520,6 @@ export component LinkButton {
     }
 }
 
-// The bottom bar's "Start at sign-in": a link that is a switch, its glyph a
-// box, ticked or empty (approved 2026-11-26).
-export component LinkSwitch {
-    in property <string> text;
-    in property <string> tooltip;
-    in property <bool> checked;
-    in property <bool> enabled: true;
-    in property <bool> in-bar;
-    in property <bool> demo-hover;
-    in property <bool> demo-focus;
-    callback toggled();
-
-    forward-focus: link;
-    accessible-role: switch;
-    accessible-label: root.text;
-    accessible-description: root.tooltip;
-    accessible-checkable: true;
-    accessible-checked: root.checked;
-    accessible-enabled: root.enabled;
-    accessible-action-default => {
-        if root.enabled {
-            root.toggled();
-        }
-    }
-
-    link := LinkButton {
-        glyph: root.checked ? GlyphName.box-check : GlyphName.box;
-        text: root.text;
-        tooltip: root.tooltip;
-        enabled: root.enabled;
-        in-bar: root.in-bar;
-        demo-hover: root.demo-hover;
-        demo-focus: root.demo-focus;
-        accessible-role: none;
-        clicked => {
-            root.toggled();
-        }
-    }
-}
-
 // A link standing on its own (the watch note's "Learn more"): accent and
 // underlined, as `.inline-link`, with the focus ring on the link only.
 export component TextLink {
@@ -383,6 +580,8 @@ export component HeadLink {
     in property <string> label: root.text;
     in property <bool> pressed;
     in property <bool> toggle;
+    // In a layer over the list, not in the list that scrolls.
+    in property <bool> in-bar;
     in property <bool> demo-hover;
     in property <bool> demo-focus;
     callback clicked();
@@ -402,6 +601,7 @@ export component HeadLink {
     preferred-height: l.preferred-height;
 
     p := Pressable {
+        in-bar: root.in-bar;
         width: 100%;
         height: 100%;
         ring-radius: 4px;

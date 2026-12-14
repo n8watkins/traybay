@@ -1,7 +1,9 @@
-// Traybay's look as tokens: every colour, size, radius and gap of today's
-// window (app/ui/src/style.css), light and dark, and the system's own colours
-// under High Contrast. Rust sets `dark`, `contrast` and `system` when a
-// window is created (src/view/theme.rs); every widget reads the tokens here,
+// Traybay's look as tokens: every colour, size, radius and gap of the
+// window, light and dark, and the system's own colours under High Contrast.
+// The sizes and gaps began as the Tauri app's web view window's (its
+// style.css, gone with it, D71); the colors and radii are the family look it
+// shares with Pulse (D63). Rust
+// sets `dark`, `contrast` and `system` when a window is created (src/view/theme.rs); every widget reads the tokens here,
 // never a colour of its own.
 
 // The product's name as the window shows it, from Rust's `view::PRODUCT`
@@ -54,18 +56,48 @@ export global Theme {
     in-out property <bool> compact: false;
     // The font; the golden image tests set a font they bundle.
     in-out property <string> font-family: "Segoe UI Variable Text";
-    // No motion: the switch's knob and the scroll bar change at once. The
-    // web demo sets it from the browser's reduced-motion preference; the
-    // app on Windows leaves it off.
+    // No motion: the switch's knob and the scroll bar change at once, and
+    // cards, the problems layer and pages show and go without a transition.
+    // The web demo sets it from the browser's reduced-motion preference;
+    // the tests and the golden pictures set it (`view::theme::apply`).
     in-out property <bool> reduce-motion: false;
+    // How long a card, the problems layer or a page takes to come or go.
+    out property <duration> motion: root.reduce-motion ? 0ms : 180ms;
 
-    // Colours (style.css :root and its dark block).
-    out property <color> bg: contrast ? system.canvas : dark ? #202020 : #f9f9f9;
-    out property <color> card: contrast ? system.canvas : dark ? #2b2b2b : #ffffff;
-    out property <color> fg: contrast ? system.canvas-text : dark ? #f3f3f3 : #1b1b1b;
-    out property <color> muted: contrast ? system.canvas-text : dark ? #b4b8bf : #5f6368;
-    out property <color> faint: contrast ? system.canvas-text : dark ? #9a9fa8 : #6e737b;
-    out property <color> line: contrast ? system.canvas-text : dark ? #ffffff12 : #00000014;
+    // Colors. The neutrals and memory's violet are Pulse's (its `Theme` in
+    // apps/native/ui/panel.slint), so the two tray apps read as one family
+    // (docs/DECISIONS.md, D63): a plain window, soft tiles on it with no line
+    // around them. One blue, `accent`, is every interactive thing: a switch
+    // that is on, Done and Install, links, the chosen segment and choice, the
+    // focus ring (the owner, round 5: no bright green switches beside a
+    // light blue). Green is only a level (a running app's dot, "Healthy").
+    // Charts have memory in violet and the processor in the muted gray. The
+    // level colors are Traybay's own.
+    out property <color> bg: contrast ? system.canvas : dark ? #0d0f0e : #ffffff;
+    out property <color> card: contrast ? system.canvas : dark ? #161a18 : #f2f4f3;
+    out property <color> fg: contrast ? system.canvas-text : dark ? #f1f4f2 : #0d0f0e;
+    out property <color> muted: contrast ? system.canvas-text : dark ? #a3aca8 : #565d5a;
+    out property <color> faint: contrast ? system.canvas-text : dark ? #98a19d : #5b625f;
+    out property <color> line: contrast ? system.canvas-text : dark ? #2a312e : #dfe3e1;
+    // A section's own edge: none (a soft tile), the text color under High
+    // Contrast, where a tile has no fill to stand out by.
+    out property <color> card-line: contrast ? system.canvas-text : transparent;
+    // The one blue (see above): blue 600 in light, and in dark the lighter
+    // blue 500 of the same hue, so links and the focus ring read on the dark
+    // window. Contrast (WCAG): light 5.17:1 on the window and 4.68:1 on a
+    // card, white words on it 5.17:1; dark 5.23:1 on the window and 4.78:1
+    // on a card, dark words on it 5.23:1 (white would be 3.68:1).
+    out property <color> accent: contrast ? system.highlight : dark ? #3b82f6 : #2563eb;
+    out property <color> on-accent: contrast ? system.highlight-text : dark ? #0d0f0e : #ffffff;
+    // A switch that is on: the accent, with a white knob (3.68:1 and 5.17:1
+    // against it, over the 3:1 a control's parts need).
+    out property <color> switch-on: accent;
+    out property <color> on-switch: contrast ? system.highlight-text : #ffffff;
+    // What dims the list behind the hub's layer. Under High Contrast it is
+    // the system's window color, partly see-through: the list fades back
+    // behind the layer in the system's own colors, as it does in light and
+    // dark, and the layer's border still sets it apart.
+    out property <color> scrim: contrast ? system.canvas.with-alpha(0.8) : dark ? #0d0f0ec7 : #ffffffc7;
     out property <color> hover: contrast ? transparent : dark ? #ffffff0d : #0000000a;
     out property <color> press: contrast ? transparent : dark ? #ffffff14 : #00000012;
     out property <color> ok: contrast ? system.canvas-text : dark ? #6ccb8f : #0f7b45;
@@ -76,12 +108,15 @@ export global Theme {
     out property <color> problem-bg: contrast ? system.canvas : dark ? #ff99a424 : #fde7e9;
     out property <color> off: contrast ? system.canvas-text : dark ? #9aa0a8 : #61666e;
     out property <color> off-bg: contrast ? system.canvas : dark ? #ffffff12 : #eceef1;
-    out property <color> accent: contrast ? system.highlight : dark ? #60cdff : #005fb8;
-    out property <color> on-accent: contrast ? system.highlight-text : dark ? #003049 : #ffffff;
-    out property <color> spark: contrast ? system.canvas-text : dark ? #8fb3dc : #5f7fa6;
+    // Memory, in every sparkline and chart.
+    out property <color> spark: contrast ? system.canvas-text : dark ? #a78bfa : #7c3aed;
     // Under High Contrast the fills go (`.spark polygon { fill: none }`).
-    out property <color> spark-fill: contrast ? transparent : dark ? #60cdff1f : #005fb81a;
-    out property <color> cpu: contrast ? system.canvas-text : dark ? #f2b84b : #8f5400;
+    out property <color> spark-fill: contrast ? transparent : dark ? #a78bfa26 : #7c3aed1a;
+    // The processor's line (dashed) and its "CPU, max" words: the muted
+    // gray, so the window has one blue (the accent, which means "press
+    // here") and one chart violet. Never the warning's amber: amber means a
+    // warning.
+    out property <color> cpu: muted;
     out property <color> track: contrast ? system.canvas : dark ? #ffffff1a : #e3e6ea;
     // High Contrast only: what CSS forces on buttons and disabled controls
     // (GrayText instead of the faded look), and the border a hovered control
@@ -195,12 +230,12 @@ export global Theme {
     out property <length> height-short: 400px;
     out property <length> height-medium: 500px;
     out property <length> height-tall: 600px;
-    out property <length> radius-button: 5px;
-    out property <length> radius-card: 6px;
+    out property <length> radius-button: 8px;
+    out property <length> radius-card: 10px;
     out property <length> radius-icon: 6px;
     out property <length> radius-tag: 4px;
     out property <length> focus-width: 2px;
-    out property <length> focus-radius: 5px;
+    out property <length> focus-radius: 8px;
     out property <length> icon-button: 28px;
     out property <length> icon-button-compact: 24px;
     out property <length> app-icon: 28px;

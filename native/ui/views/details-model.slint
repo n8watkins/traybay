@@ -1,31 +1,17 @@
-// What Rust fills for the status details (lane: details, which owns this
-// file with `details.slint`): the global and every struct or enum it uses.
+// What Rust fills for the status layer (`view::details`; the layer itself
+// is the hub's, `hub.slint`): the global and every struct or enum it uses.
 // No component in a model file (README, "Your types reach Rust").
 
 // The kit's export chain: keep this line as it is.
 export * from "settings-model.slint";
 
-import { KeyValue, WarningItem, TableRow, OpenItem } from "../widgets.slint";
+import { WarningItem } from "../widgets.slint";
 
 export global DetailsModel {
-    // "Overall": status, apps, pressure, memory and this app's cost.
-    in-out property <[KeyValue]> overall;
-    // "Copy status" or, for 2.5 s after a try, "Copied" or "Could not
-    // copy". The view clears it when its timer fires; Rust clears it when
-    // the view arrives.
+    // "Copied" or "Could not copy" for 2.5 s after Copy status, else "".
     in-out property <string> copied;
-    // "Apps": one row per app (App, State, Memory, CPU, Since).
-    in-out property <[TableRow]> apps;
-    // "* reported by the app, inside WSL", when a row's memory is that.
-    in-out property <bool> has-reported;
-    // "Problems": a manifest that could not be read, by id or file.
-    in-out property <[WarningItem]> problems;
-    // "Recent warnings", newest first; none says so.
+    // The warnings since Traybay started, the newest first.
     in-out property <[WarningItem]> warnings;
-    // "Open tray log" and "Open tray folder".
-    in-out property <[OpenItem]> opens;
 
     callback copy-status();
-    // `log` or `folder`.
-    callback open(key: string);
 }

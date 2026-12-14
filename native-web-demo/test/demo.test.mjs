@@ -3,8 +3,9 @@
 // need Traybay on Windows saying so, the looks, and no console error. Also
 // checks that the demo is built on the app's own Slint stack.
 //
-// Run after ./build-web-demo.sh: `npm test` (DEMO_PORT picks the port,
-// 3770 by default; DEMO_PICTURES names a folder for a picture of each step).
+// Run after ./build-web-demo.sh: `npm test` (DEMO_PORT picks the port, any
+// free one by default; DEMO_PICTURES names a folder for a picture of each
+// step).
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -13,7 +14,10 @@ import { chromium } from "playwright";
 import { serve } from "./serve.mjs";
 
 const DEMO = fileURLToPath(new URL("..", import.meta.url));
-const PORT = Number(process.env.DEMO_PORT ?? 3770);
+// A fixed default port collided with other servers on the same machine.
+const PORT = Number(process.env.DEMO_PORT ?? 0);
+/** The address `server` listens on. */
+const address = (server) => `http://127.0.0.1:${server.address().port}/`;
 const PICTURES = process.env.DEMO_PICTURES;
 
 /** Every `name` in a Cargo.lock, with its versions. */
@@ -82,7 +86,7 @@ describe("the demo in a browser", () => {
       if (m.type() === "error") errors.push(m.text());
     });
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.goto(address(server));
     await page.waitForSelector("#canvas[data-ready=true]", { timeout: 60_000 });
     if (PICTURES) mkdirSync(PICTURES, { recursive: true });
   });
@@ -103,7 +107,8 @@ describe("the demo in a browser", () => {
           return Object.entries(w).every(([k, v]) => d[k] === v);
         },
         want,
-        { timeout: 5_000 },
+        // Generous: on a busy machine a page took over 5 s to arrive.
+        { timeout: 15_000 },
       );
     } catch {
       assert.fail(`${what}: wanted ${JSON.stringify(want)}, have ${JSON.stringify(await state())}`);
@@ -134,8 +139,9 @@ describe("the demo in a browser", () => {
     await page.evaluate(async (s) => (await import("./pkg/traybay_web_demo.js")).set_scene(s), id);
     await settled();
   };
-  /** Until the canvas keeps its height: the demo fits it to the view after
-   * a frame, and a click measured from the bottom needs the new height. */
+  /** Until the canvas keeps its height: the demo sets it after a frame
+   * (Compact rows change it), and a click measured from the bottom needs
+   * the new height. */
   const settled = async () => {
     let last = -1;
     for (let i = 0; i < 40; i++) {
@@ -150,10 +156,9 @@ describe("the demo in a browser", () => {
     await until({ tip: `On Windows, this ${words}.` }, what);
   };
 
-  // Every scene in scenes.json, with the view it shows.
-  const SCENES = Object.fromEntries(
-    JSON.parse(readFileSync(`${DEMO}scenes.json`, "utf8")).scenes.map((s) => [s.id, s.view]),
-  );
+  // Every scene in scenes.json, with the view it shows and whether its rows
+  // are compact.
+  const SCENES = JSON.parse(readFileSync(`${DEMO}scenes.json`, "utf8")).scenes;
 
   test("starts on the hub, in the browser's look", async () => {
     assert.deepEqual(
@@ -164,12 +169,14 @@ describe("the demo in a browser", () => {
   });
 
   test("set_scene shows every scene", async () => {
-    for (const [id, view] of Object.entries(SCENES)) {
+    for (const { id, view, compact } of SCENES) {
       await scene(id);
       await until({ scene: id, view }, `scene ${id}`);
       await page.waitForTimeout(200);
+      // One height whatever shows: the Window height setting (400), 85% of
+      // it with Compact rows.
       const { height } = await state();
-      assert.ok(height >= 80 && height <= 400, `scene ${id} is ${height} px tall`);
+      assert.equal(height, compact ? 340 : 400, `scene ${id} is ${height} px tall`);
       await picture(`scene-${id}`);
     }
     await scene("nonsense");
@@ -188,65 +195,93 @@ describe("the demo in a browser", () => {
     await until({ scene: "hub", view: "hub" }, "reset");
   });
 
-  test("real clicks reach every view", async () => {
+  test("real clicks reach every view, and the window keeps its height", async () => {
     await scene("hub");
     await until({ view: "hub" }, "hub");
-    // VoiceDock's row, then Back.
-    await click(160, 205);
-    await until({ view: "panel" }, "a row opens the app's panel");
-    await picture("click-panel");
-    await click(21, 26);
-    await until({ view: "hub" }, "Back");
+    const tall = async (what) => assert.equal((await state()).height, 400, `${what}: the window's height`);
+    // VoiceDock's row opens its card under it; the row closes it again.
+    await click(160, 215);
+    await until({ view: "panel" }, "a row opens the app's card");
+    await tall("a card");
+    await picture("click-card");
+    await click(160, 215);
+    await until({ view: "hub" }, "the row closes its card");
     // Lead Scraper's row: over its memory warning.
-    await click(160, 110);
+    await click(160, 117);
     await until({ view: "panel" }, "Lead Scraper's row");
     await picture("click-warning");
     await page.keyboard.press("Escape");
-    await until({ view: "hub" }, "Escape goes back");
-    // The memory total opens Status details.
-    await click(233, 26);
-    await until({ view: "details" }, "the memory total");
-    await picture("click-details");
-    await click(21, 26);
-    await until({ view: "hub" }, "Back from details");
-    // History, at the bottom.
-    await click(275, -20);
-    await until({ view: "history" }, "History");
-    await click(115, 62);
+    await until({ view: "hub" }, "Escape closes the card");
+    // The summary line and Traybay's own figures under it open nothing.
+    await click(100, 57);
+    await click(100, 75);
     await page.waitForTimeout(300);
+    assert.equal((await state()).view, "hub", "the summary and Traybay's own figures are not buttons");
+    // The pill opens the status layer, and closes it.
+    await click(175, 26);
+    await until({ view: "details" }, "the pill");
+    await tall("the status layer");
+    await picture("click-details");
+    await click(175, 26);
+    await until({ view: "hub" }, "the pill closes the status layer");
+    // History, at the bottom, opens the Resource history page; 7 days; Done
+    // leaves it, and so does Escape.
+    await click(45, -20);
+    await until({ view: "history" }, "History");
+    await click(327, 68);
+    await page.waitForTimeout(300);
+    await tall("Resource history");
     await picture("click-history-week");
-    await click(21, 26);
-    await until({ view: "hub" }, "Back from history");
-    // Settings, Compact on and off, then About from its version line.
-    await click(321, 26);
+    await click(190, -21);
+    await until({ view: "hub" }, "Done leaves the history");
+    await click(45, -20);
+    await until({ view: "history" }, "History again");
+    await page.keyboard.press("Escape");
+    await until({ view: "hub" }, "Escape leaves the history");
+    // The hub is drawn on the next frame: a click sent before it would
+    // land on the page that just left, which has no gear.
+    await page.waitForTimeout(250);
+    // Settings is a page: View's Compact and Normal, then About from its
+    // version line.
+    await click(318, 26);
     await until({ view: "settings" }, "the gear");
+    await tall("Settings");
     await wheel(300);
-    await click(340, 83);
+    await click(130, 135);
     await page.waitForTimeout(300);
     await picture("click-compact-on");
-    await click(21, 26);
-    await until({ view: "hub" }, "Back to a compact hub");
+    await click(190, -21);
+    await until({ view: "hub" }, "Done, to a compact hub");
+    await settled();
+    assert.equal((await state()).height, 340, "the compact window's height");
     await picture("click-compact-hub");
-    await click(321, 26);
+    await click(318, 26);
     await until({ view: "settings" }, "the gear again");
     await wheel(300);
-    await click(340, 83);
+    await click(55, 129);
     await wheel(2000);
-    await click(48, -14);
+    await click(48, -55);
     await until({ view: "about" }, "the version line");
+    await tall("About");
     await picture("click-about");
+    // Done leaves About for Settings; the gear, pressed in there, leaves
+    // Settings.
+    await click(190, -21);
+    await until({ view: "settings" }, "Done leaves About");
+    await click(318, 26);
+    await until({ view: "hub" }, "the pressed gear leaves Settings");
   });
 
   test("Start and Stop go through Starting and Stopping", async () => {
     await scene("hub");
     await until({ view: "hub" }, "hub");
     // N8 Commentary is stopped: Start.
-    await click(356, 257);
+    await click(336, 264);
     await picture("click-starting");
     await page.waitForTimeout(2000);
     await picture("click-started");
     // Lead Scraper runs: Stop.
-    await click(356, 110);
+    await click(335, 117);
     await picture("click-stopping");
     await page.waitForTimeout(1500);
     await picture("click-stopped");
@@ -255,54 +290,94 @@ describe("the demo in a browser", () => {
   test("what needs Traybay on Windows says so", async () => {
     await scene("hub");
     await until({ view: "hub" }, "hub");
-    await click(345, -20);
+    await click(116, -20);
     await saysWindows("Log", "opens Traybay's log");
     await picture("tip-log");
-    await click(60, -20);
-    await saysWindows("Start at sign-in", "stops Traybay starting when you sign in");
     await click(356, 26);
     await saysWindows("Close", "hides the window until you click Traybay in the tray");
 
     await scene("settings");
     await until({ view: "settings" }, "settings");
-    await click(66, 299);
+    await click(66, 300);
     await saysWindows("Check now", "looks for a newer Traybay now");
     await picture("tip-check-now");
-    await click(340, 100);
-    await saysWindows("Start at sign-in in Settings", "stops Traybay starting when you sign in");
+    await click(340, 102);
+    await saysWindows("Start at sign-in", "stops Traybay starting when you sign in");
     await wheel(2000);
-    await click(78, 320);
+    await click(78, 279);
     await saysWindows("Settings file", "opens Traybay's folder, where its settings file is");
-    await click(265, 320);
+    await click(265, 279);
     await saysWindows("Reload settings", "reads Traybay's settings file again");
-    await click(75, 352);
+    await click(75, 311);
     await saysWindows("Tray folder", "opens Traybay's folder, where its settings file is");
-    await click(243, 352);
+    await click(243, 311);
     await saysWindows("Tray log", "opens Traybay's log");
 
+    // An app's card: More unfolds its components, with their actions, and
+    // its links.
     await scene("panel");
     await until({ view: "panel" }, "panel");
-    await click(68, 248);
-    await saysWindows("an app's own action", 'asks VoiceDock to run "Start Kokoro"');
-    await wheel(600);
-    await click(60, 164);
+    await wheel(2000);
+    await click(190, 275);
+    await wheel(250);
+    await click(64, 298);
+    await saysWindows("an app's own action", 'asks VoiceDock to run "Start Piper"');
+    await wheel(300);
+    await click(60, 305);
     await saysWindows("an app's Settings link", "opens http://127.0.0.1:7477/settings in your browser");
-    await click(229, 164);
+    await click(229, 305);
     await saysWindows("an app's Log link", "opens C:\\apps\\voicedock\\logs");
     await picture("tip-app-log");
 
     await scene("update");
     await until({ view: "hub" }, "update");
-    await click(330, 129);
+    await click(330, 135);
     const { tip } = await state();
     assert.match(tip, /^On Windows, this downloads Traybay \d+\.\d+\.0 and installs it\.$/);
     await picture("tip-install");
   });
 
+  test("Compact and Normal land the canvas on its new height in one step", async () => {
+    await scene("settings");
+    await until({ view: "settings" }, "settings");
+    await wheel(300);
+    /** The canvas's heights every frame for `ms`, from a click at (x, y):
+     * the page starts counting before the click is sent. */
+    const heights = async (x, y, ms) => {
+      const box = await canvas().boundingBox();
+      const seen = page.evaluate(
+        (ms) =>
+          new Promise((done) => {
+            const seen = [];
+            const end = performance.now() + ms;
+            const frame = () => {
+              seen.push(document.getElementById("canvas").clientHeight);
+              if (performance.now() < end) requestAnimationFrame(frame);
+              else done(seen);
+            };
+            requestAnimationFrame(frame);
+          }),
+        ms,
+      );
+      await page.mouse.click(box.x + x, box.y + y);
+      return seen;
+    };
+    // A canvas resized each frame is blank each frame (Slint resets it and
+    // draws on the next one), so the demo has one resize, not a glide.
+    const between = (seen, a, b) => seen.filter((h) => h > Math.min(a, b) && h < Math.max(a, b));
+    const down = await heights(130, 135, 600);
+    assert.deepEqual(between(down, 400, 340), [], `Compact steps: ${down.join(" ")}`);
+    assert.equal(down.at(-1), 340, `Compact ends at 340: ${down.join(" ")}`);
+    await picture("land-compact");
+    const up = await heights(55, 135, 600);
+    assert.deepEqual(between(up, 340, 400), [], `Normal steps: ${up.join(" ")}`);
+    assert.equal(up.at(-1), 400, `Normal ends at 400: ${up.join(" ")}`);
+  });
+
   test("Copy status works in the browser", async () => {
     await scene("details");
     await until({ view: "details" }, "details");
-    await click(318, 74);
+    await click(293, 66);
     await page.waitForTimeout(300);
     await picture("copy-status");
   });
@@ -314,7 +389,7 @@ describe("the demo in a browser", () => {
 
 describe("less motion", () => {
   test("the demo stands still when the browser asks for less motion", async () => {
-    const server = await serve(`${DEMO}www`, PORT + 1);
+    const server = await serve(`${DEMO}www`, PORT && PORT + 1);
     const browser = await chromium.launch({ headless: true, args: ["--mute-audio", "--force-device-scale-factor=2"] });
     try {
       const context = await browser.newContext({
@@ -323,7 +398,7 @@ describe("less motion", () => {
         reducedMotion: "reduce",
       });
       const page = await context.newPage();
-      await page.goto(`http://127.0.0.1:${PORT + 1}/`);
+      await page.goto(address(server));
       await page.waitForSelector("#canvas[data-ready=true]", { timeout: 60_000 });
       await page.waitForTimeout(500);
       const first = await page.locator("#canvas").screenshot();

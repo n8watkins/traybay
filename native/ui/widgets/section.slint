@@ -10,12 +10,18 @@ import { AppIcon, AppMark } from "status.slint";
 // collapse between two sections).
 export component Section inherits Rectangle {
     in property <string> label;
+    // Inside a card that opens in place (`CardFrame`), which is the tile
+    // already: no fill and no line of its own, so High Contrast draws one
+    // line around the card and none around each part of it.
+    in property <bool> flat;
     // A labelled region, as today's `<section aria-labelledby>`.
     accessible-role: AccessibleRole.region;
     accessible-label: root.label;
-    background: Theme.card;
-    border-width: 1px;
-    border-color: Theme.line;
+    // A soft tile on the window, with no line around it; under High
+    // Contrast, where it has no fill of its own, a line in the text color.
+    background: root.flat ? transparent : Theme.card;
+    border-width: root.flat ? 0px : 1px;
+    border-color: Theme.card-line;
     border-radius: Theme.radius-card;
     min-height: l.preferred-height;
 
@@ -26,8 +32,8 @@ export component Section inherits Rectangle {
     }
 }
 
-// A section's title (`.section h2`): small capitals in the faint colour,
-// with links at the right (put `HeadLink`s as children and set
+// A section's title (`.section h2`): its words as written (sentence case),
+// 12 px and bold in the text color, with links at the right (put `HeadLink`s as children and set
 // `has-links`, which lines their words up with the title's, as
 // `align-items: baseline`). The History view's variant (`plain`) shows the
 // app's small icon and its name at 12 px in the text colour.
@@ -45,7 +51,7 @@ export component SectionHeading {
     // link's words 1 px down in its padded box) meet on the lower of the
     // two; whichever is higher moves down to it.
     property <bool> aligned: root.has-links && !root.plain;
-    property <length> title-baseline: Theme.css-baseline(Theme.text-group, Theme.text-group * Theme.line-height);
+    property <length> title-baseline: Theme.css-baseline(Theme.text-small, Theme.text-small * Theme.line-height);
     property <length> link-baseline: 1px + Theme.css-baseline(Theme.text-pill, Theme.text-pill * Theme.line-height);
     property <length> baseline: max(root.title-baseline, root.link-baseline);
 
@@ -73,18 +79,18 @@ export component SectionHeading {
             padding-top: root.aligned ? root.baseline - root.title-baseline : 0px;
             horizontal-stretch: 1;
             Label {
-                text: root.plain ? root.text : root.text.to-uppercase();
-                font-size: root.plain ? Theme.text-small : Theme.text-group;
+                text: root.text;
+                font-size: Theme.text-small;
                 font-weight: Theme.weight-bold;
-                letter-spacing: root.plain ? 0px : Theme.group-spacing;
-                color: root.plain ? Theme.fg : Theme.faint;
+                color: Theme.fg;
             }
         }
         @children
     }
 }
 
-// The hub's group heading (`.group`): "IN THE MAIN VIEW".
+// A group's heading over its rows (`.group`): "In the main view", small
+// and muted.
 export component GroupHeading {
     in property <string> text;
     accessible-role: AccessibleRole.text;
@@ -99,11 +105,10 @@ export component GroupHeading {
         padding-bottom: root.compact ? 2px : 4px;
 
         Label {
-            text: root.text.to-uppercase();
-            font-size: Theme.text-group;
+            text: root.text;
+            font-size: Theme.text-pill;
             font-weight: Theme.weight-bold;
-            letter-spacing: Theme.group-spacing;
-            color: Theme.faint;
+            color: Theme.muted;
         }
     }
 }
@@ -168,11 +173,11 @@ export component Switch {
             border-radius: 9px;
             border-width: 1px;
             border-color: self.gray ? Theme.disabled-text
-                : root.checked ? Theme.accent
+                : root.checked ? Theme.switch-on
                 : Theme.contrast ? Theme.button-text
                 : Theme.muted;
             background: self.gray ? (root.checked ? Theme.disabled-text : transparent)
-                : root.checked ? Theme.accent : transparent;
+                : root.checked ? Theme.switch-on : transparent;
 
             knob := Rectangle {
                 x: root.checked ? 20px : 4px;
@@ -181,7 +186,7 @@ export component Switch {
                 height: 10px;
                 border-radius: 5px;
                 background: parent.gray ? (root.checked ? Theme.system.canvas : Theme.disabled-text)
-                    : root.checked ? Theme.on-accent
+                    : root.checked ? Theme.on-switch
                     : Theme.contrast ? Theme.button-text
                     : Theme.muted;
                 animate x { duration: Theme.reduce-motion ? 0ms : 120ms; }

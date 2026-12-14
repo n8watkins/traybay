@@ -11,7 +11,8 @@ const TYPES = {
   ".json": "application/json",
 };
 
-/** Serves `root` on `port`; resolves to the server once it listens. */
+/** Serves `root` on `port` (0: any free one, `server.address().port`);
+ * resolves to the server once it listens. */
 export function serve(root, port) {
   const server = createServer(async (req, res) => {
     const path = new URL(req.url, "http://x").pathname;

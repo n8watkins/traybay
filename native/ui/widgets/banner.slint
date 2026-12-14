@@ -221,6 +221,8 @@ export component Banner {
 // Announced politely when the words change, which is when the reason does.
 export component AlertLine {
     in property <string> text;
+    // How bad it is: the line is red for a problem, else amber.
+    in property <Level> level: Level.attention;
 
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
@@ -229,7 +231,7 @@ export component AlertLine {
 
     Rectangle {
         border-radius: Theme.radius-card;
-        background: Theme.attention-bg;
+        background: root.level == Level.problem ? Theme.problem-bg : Theme.attention-bg;
         border-width: Theme.contrast ? 1px : 0px;
         border-color: Theme.frame;
     }

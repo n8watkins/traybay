@@ -7,7 +7,8 @@
 // its own (`view-<name>`), filled by its own Rust module from a fixture.
 import {
     Theme, Level, Tone, Glyph, GlyphName, Label, IconButton, SmallButton,
-    LinkButton, LinkSwitch, TextLink, HeadLink, Pill, Tag, AppIcon,
+    LinkButton, TextLink, HeadLink, ActionButton, QuietLink, SegmentTrack, Pill, PillButton, Tag, AppIcon,
+    CardFrame, MoreRow,
     ProgressBar, AppRow, RowAction, RowData, RowList, ProblemRow, MoreLine,
     Banner, BannerKind, AlertLine, Section, SectionHeading, GroupHeading,
     Divider, Switch, ToggleRow, Say, SayLine, ActionsRow, ComponentRow,
@@ -18,11 +19,8 @@ import {
 } from "widgets.slint";
 import { HubView } from "views/hub.slint";
 import { AllAppsView } from "views/all-apps.slint";
-import { PanelView } from "views/panel.slint";
-import { DetailsView } from "views/details.slint";
 import { SettingsView } from "views/settings.slint";
 import { AboutView } from "views/about.slint";
-import { HistoryView } from "views/history.slint";
 
 // A card: a caption, then the window's width of widgets on its background.
 component Card inherits VerticalLayout {
@@ -132,33 +130,24 @@ component GalleryPage inherits VerticalLayout {
 
             if root.all || root.only == "title": Card {
                 caption: "Title bar";
-                State { text: "Hub: logo, level pill, summary"; }
+                State { text: "Hub: logo, name, the level pill as a button"; }
                 TitleBar {
                     compact: false;
                     show-pill: true;
+                    pill-opens: true;
                     level: Level.ok;
                     level-text: "Healthy";
-                    summary: "1.9 GB";
                     show-settings: true;
                 }
-                State { text: "Nothing pinned"; }
+                State { text: "Something wrong: pill hovered; the line when no row says it"; }
                 TitleBar {
                     compact: false;
                     show-pill: true;
-                    level: Level.ok;
-                    level-text: "Healthy";
-                    summary: "1.9 GB";
-                    show-settings: true;
-                }
-                State { text: "Something wrong: the amber line; summary hovered"; }
-                TitleBar {
-                    compact: false;
-                    show-pill: true;
+                    pill-opens: true;
                     level: Level.attention;
                     level-text: "Needs attention";
-                    summary: "1.9 GB";
                     show-settings: true;
-                    demo-summary-hover: true;
+                    demo-pill-hover: true;
                 }
                 HorizontalLayout {
                     padding-left: 10px;
@@ -168,7 +157,17 @@ component GalleryPage inherits VerticalLayout {
                         text: "N8 Hotkeys is not responding";
                     }
                 }
-                State { text: "Panel: Back, icon, name, pill, actions (Stop armed); Close hovered"; }
+                State { text: "A problem: the line is red"; }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-bottom: 6px;
+                    AlertLine {
+                        text: "VoiceDock: start failed";
+                        level: Level.problem;
+                    }
+                }
+                State { text: "Back, icon, name, pill as words; Close hovered"; }
                 TitleBar {
                     compact: false;
                     title: "VoiceDock";
@@ -180,12 +179,8 @@ component GalleryPage inherits VerticalLayout {
                     level: Level.ok;
                     level-text: "Running";
                     demo-close-hover: true;
-                    actions: [
-                        { id: "stop", glyph: GlyphName.stop, glyph-size: 13px, label: "Confirm: Stop VoiceDock", tooltip: "Click again to confirm", enabled: true, armed: true },
-                        { id: "restart", glyph: GlyphName.restart, glyph-size: 14px, label: "Restart VoiceDock", tooltip: "Restart", enabled: true, armed: false },
-                    ];
                 }
-                State { text: "Panel with a long name"; }
+                State { text: "A long name"; }
                 TitleBar {
                     compact: false;
                     title: "A very long app name that does not fit";
@@ -196,19 +191,27 @@ component GalleryPage inherits VerticalLayout {
                     level: Level.problem;
                     level-text: "Stopped: crashed";
                 }
-                State { text: "Other views"; }
+                State { text: "Other views: a page left by going back; Settings"; }
                 TitleBar {
                     compact: false;
                     title: "All apps";
                     back: true;
+                    back-arrow: true;
+                }
+                TitleBar {
+                    compact: false;
+                    title: "Settings";
+                    back: true;
+                    show-settings: true;
+                    settings-active: true;
                 }
                 State { text: "Compact"; }
                 TitleBar {
                     compact: true;
                     show-pill: true;
+                    pill-opens: true;
                     level: Level.problem;
                     level-text: "Problem";
-                    summary: "806 MB";
                     show-settings: true;
                 }
             }
@@ -216,31 +219,29 @@ component GalleryPage inherits VerticalLayout {
             if root.all || root.only == "rows": Card {
                 caption: "Rows, Normal";
                 List {
-                    State { text: "Running, sparkline, Stop"; }
+                    State { text: "Running, Stop with its word"; }
                     AppRow {
                         compact: false;
+                        worded: true;
                         name: "VoiceDock";
                         line: "Kokoro ready · Piper idle";
                         memory: "643 MB";
                         sub: "12% CPU";
-                        spark-line: root.spark-lines[0];
-                        spark-fill: root.spark-fills[0];
                         level: Level.ok;
                         icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
                         action: RowAction.stop;
                         action-label: "Stop VoiceDock";
                         action-tooltip: "Stop";
                     }
-                    State { text: "Attention, most of it in WSL; hovered"; }
+                    State { text: "Attention; hovered"; }
                     AppRow {
                         compact: false;
+                        worded: true;
                         name: "Lead Scraper";
                         line: "Over its 1 GB warning";
                         tone: Tone.attention;
                         memory: "1.2 GB";
-                        sub: "in WSL";
-                        spark-line: root.spark-lines[1];
-                        spark-fill: root.spark-fills[1];
+                        sub: "4% CPU";
                         level: Level.attention;
                         icon: { image: @image-url("../../spec/examples/icons/leadscraper.svg") };
                         action: RowAction.stop;
@@ -250,12 +251,11 @@ component GalleryPage inherits VerticalLayout {
                     State { text: "Pending: its action disabled, with a tooltip"; }
                     AppRow {
                         compact: false;
+                        worded: true;
                         name: "N8 Hotkeys";
                         line: "Restarting";
                         memory: "24 MB";
                         sub: "0% CPU";
-                        spark-line: root.spark-lines[2];
-                        spark-fill: root.spark-fills[2];
                         level: Level.ok;
                         icon: { image: @image-url("../../spec/examples/icons/n8hotkeys.svg") };
                         action: RowAction.stop;
@@ -266,6 +266,7 @@ component GalleryPage inherits VerticalLayout {
                     State { text: "A failed start, up to two lines; keyboard focus"; }
                     AppRow {
                         compact: false;
+                        worded: true;
                         name: "VoiceDock";
                         line: "Start failed: bin/voicedock-hub.exe is missing from the app's folder";
                         tooltip: "Start failed: bin/voicedock-hub.exe is missing from the app's folder";
@@ -279,6 +280,7 @@ component GalleryPage inherits VerticalLayout {
                     State { text: "Stopped; Stop armed (Confirm), action focused"; }
                     AppRow {
                         compact: false;
+                        worded: true;
                         name: "N8 Commentary";
                         line: "Installed but not running";
                         level: Level.off;
@@ -288,24 +290,56 @@ component GalleryPage inherits VerticalLayout {
                         armed: true;
                         demo-action-focus: true;
                     }
+                    State { text: "Open: joined to its card; the card has the actions"; }
+                    AppRow {
+                        compact: false;
+                        worded: true;
+                        expandable: true;
+                        open: true;
+                        name: "VoiceDock";
+                        line: "Kokoro ready · Piper idle";
+                        memory: "643 MB";
+                        sub: "12% CPU";
+                        level: Level.ok;
+                        icon: { image: @image-url("../../spec/examples/icons/voicedock.svg") };
+                    }
+                    CardFrame {
+                        label: "VoiceDock";
+                        VerticalLayout {
+                            padding-left: 12px;
+                            padding-right: 10px;
+                            padding-top: 8px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                ActionButton { glyph: GlyphName.stop; text: "Stop"; label: "Stop VoiceDock"; compact: false; }
+                                ActionButton { glyph: GlyphName.restart; text: "Restart"; label: "Restart VoiceDock"; compact: false; demo-hover: true; }
+                                ActionButton { glyph: GlyphName.stop; text: "Stop"; label: "Confirm: Stop VoiceDock"; armed: true; compact: false; }
+                                ActionButton { glyph: GlyphName.play; text: "Start"; label: "Start VoiceDock"; enabled: false; compact: false; }
+                            }
+                        }
+                        MoreRow { }
+                        MoreRow { open: true; demo-hover: true; }
+                    }
+                    State { text: "A glyph action beside Pin (All apps)"; }
+                    AppRow {
+                        compact: false;
+                        name: "N8 Hotkeys";
+                        line: "6 hotkeys registered";
+                        memory: "24 MB";
+                        sub: "0% CPU";
+                        level: Level.ok;
+                        icon: { image: @image-url("../../spec/examples/icons/n8hotkeys.svg") };
+                        action: RowAction.stop;
+                        action-label: "Stop N8 Hotkeys";
+                        extra: "Unpin";
+                        extra-widest: "Unpin";
+                    }
                     State { text: "A manifest problem: a note, not a control"; }
                     ProblemRow {
                         compact: false;
                         name: "broken";
                         message: "Manifest invalid: /status: \"type\" is required";
-                    }
-                    Divider { compact: false; }
-                    State { text: "Traybay itself"; }
-                    AppRow {
-                        compact: false;
-                        name: "Traybay";
-                        line: "This app";
-                        memory: "13 MB";
-                        sub: "window 88 MB";
-                        spark-line: root.spark-lines[3];
-                        spark-fill: root.spark-fills[3];
-                        level: Level.ok;
-                        icon: { image: @image-url("../icons/128x128.png") };
                     }
                 }
             }
@@ -393,15 +427,6 @@ component GalleryPage inherits VerticalLayout {
                         message: "Manifest invalid: /status: \"type\" is required";
                     }
                     MoreLine { compact: true; text: "2 more · 1 running, 38 MB"; }
-                    Divider { compact: true; }
-                    AppRow {
-                        compact: true;
-                        name: "Traybay";
-                        line: "This app";
-                        memory: "13 MB";
-                        level: Level.ok;
-                        icon: { image: @image-url("../icons/128x128.png") };
-                    }
                 }
             }
 
@@ -416,6 +441,14 @@ component GalleryPage inherits VerticalLayout {
                         Pill { level: Level.attention; text: "Needs attention"; }
                         Pill { level: Level.problem; text: "Problem"; }
                         Pill { level: Level.off; text: "Idle"; }
+                    }
+                    State { text: "The hub's pill, a button: at rest, hovered, keyboard focus"; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        PillButton { level: Level.ok; text: "Healthy"; }
+                        PillButton { level: Level.attention; text: "Needs attention"; demo-hover: true; }
+                        PillButton { level: Level.problem; text: "Problem"; demo-focus: true; }
                     }
                     State { text: "App icons: each level, generic, small, compact"; }
                     HorizontalLayout {
@@ -478,7 +511,33 @@ component GalleryPage inherits VerticalLayout {
                         SmallButton { text: "Stop Kokoro"; armed: true; }
                         SmallButton { text: "Restart"; demo-focus: true; }
                     }
-                    State { text: "Links: rest, hover, disabled, focus; the sign-in box"; }
+                    State { text: "A segmented switch: chosen, not chosen; hover; focus"; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        SegmentTrack {
+                            label: "Range";
+                            SmallButton { text: "24 hours"; checkable: true; segment: true; checked: true; }
+                            SmallButton { text: "7 days"; checkable: true; segment: true; }
+                        }
+                        SegmentTrack {
+                            label: "Range";
+                            SmallButton { text: "24 hours"; checkable: true; segment: true; demo-hover: true; }
+                            SmallButton { text: "7 days"; checkable: true; segment: true; checked: true; demo-focus: true; }
+                        }
+                    }
+                    State { text: "Action buttons: glyph only (Compact rows, All apps): rest, hover, disabled, armed, focus, compact"; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        ActionButton { glyph: GlyphName.stop; label: "Stop"; compact: false; }
+                        ActionButton { glyph: GlyphName.play; label: "Start"; compact: false; demo-hover: true; }
+                        ActionButton { glyph: GlyphName.play; label: "Start"; compact: false; enabled: false; }
+                        ActionButton { glyph: GlyphName.stop; label: "Confirm: Stop"; compact: false; armed: true; }
+                        ActionButton { glyph: GlyphName.restart; label: "Restart"; compact: false; demo-focus: true; }
+                        ActionButton { glyph: GlyphName.stop; label: "Stop"; compact: true; }
+                    }
+                    State { text: "Links: rest, hover, disabled, focus"; }
                     HorizontalLayout {
                         spacing: 2px;
                         alignment: start;
@@ -486,12 +545,6 @@ component GalleryPage inherits VerticalLayout {
                         LinkButton { glyph: GlyphName.file; text: "Log"; demo-hover: true; }
                         LinkButton { glyph: GlyphName.folder; text: "Folder"; enabled: false; }
                         LinkButton { glyph: GlyphName.web; text: "Site"; demo-focus: true; }
-                    }
-                    HorizontalLayout {
-                        spacing: 2px;
-                        alignment: start;
-                        LinkSwitch { text: "Start at sign-in"; checked: true; }
-                        LinkSwitch { text: "Start at sign-in"; checked: false; demo-hover: true; }
                     }
                     State { text: "Heading links: rest, chosen, focus; a text link, focused"; }
                     HorizontalLayout {
@@ -507,9 +560,9 @@ component GalleryPage inherits VerticalLayout {
                         spacing: 8px;
                         alignment: start;
                         for g in [GlyphName.play, GlyphName.stop, GlyphName.restart, GlyphName.back, GlyphName.close,
-                            GlyphName.gear, GlyphName.check, GlyphName.box, GlyphName.box-check, GlyphName.history,
+                            GlyphName.gear, GlyphName.check, GlyphName.history,
                             GlyphName.file, GlyphName.folder, GlyphName.web, GlyphName.copy, GlyphName.info,
-                            GlyphName.update, GlyphName.chevron]: Glyph {
+                            GlyphName.update, GlyphName.chevron, GlyphName.chevron-down]: Glyph {
                             name: g;
                             colorize: Theme.fg;
                         }
@@ -547,8 +600,8 @@ component GalleryPage inherits VerticalLayout {
                     }
                 }
                 BottomBar {
-                    switch-text: "Start at sign-in";
                     links: [
+                        { key: "history", glyph: GlyphName.history, text: "History", tooltip: "", enabled: true },
                         { key: "log", glyph: GlyphName.file, text: "Log", tooltip: "", enabled: true },
                     ];
                 }
@@ -634,7 +687,7 @@ component GalleryPage inherits VerticalLayout {
                     }
                     Banner {
                         kind: BannerKind.problem;
-                        text: "Settings file: expected value at line 3 column 1. Defaults are in use and nothing is saved until it is fixed.";
+                        text: "Settings file: expected a value at line 3 column 1; running on the last good copy of it, and nothing is saved until it is fixed and reloaded.";
                     }
                     Banner {
                         kind: BannerKind.attention;
@@ -828,8 +881,6 @@ component GalleryPage inherits VerticalLayout {
                     }
                 }
                 BottomBar {
-                    switch-text: "Start at sign-in";
-                    switch-checked: true;
                     links: [
                         { key: "history", glyph: GlyphName.history, text: "History", tooltip: "", enabled: true },
                         { key: "log", glyph: GlyphName.file, text: "Log", tooltip: "", enabled: true },
@@ -864,11 +915,12 @@ component GalleryPage inherits VerticalLayout {
             alignment: start;
             if root.all || root.only == "view-hub": Card { caption: "View: hub"; HubView { } }
             if root.all || root.only == "view-all-apps": Card { caption: "View: all apps"; AllAppsView { } }
-            if root.all || root.only == "view-panel": Card { caption: "View: panel"; PanelView { } }
-            if root.all || root.only == "view-details": Card { caption: "View: details"; DetailsView { } }
+            // The cards open in the hub (`Nav.view` says which).
+            if root.only == "view-panel": Card { caption: "View: an app's card in the hub"; HubView { } }
+            if root.only == "view-details": Card { caption: "View: the status details in the hub"; HubView { } }
             if root.all || root.only == "view-settings": Card { caption: "View: settings"; SettingsView { } }
             if root.all || root.only == "view-about": Card { caption: "View: about"; AboutView { } }
-            if root.all || root.only == "view-history": Card { caption: "View: history"; HistoryView { } }
+            if root.only == "view-history": Card { caption: "View: the resource history in the hub"; HubView { } }
         }
     }
 }

@@ -223,6 +223,16 @@ function Scroll-To-Button($win, [string]$pattern) {
   }
   throw "no button named /$pattern/ after scrolling"
 }
+# The same for anything named /pattern/, a button or not.
+function Scroll-To($win, [string]$pattern) {
+  for ($i = 0; $i -lt 12; $i++) {
+    $e = Find-Els $win $pattern | Select-Object -First 1
+    if ($e) { return $e }
+    [W]::Wheel((Window-Handle), 190, 200, 3)
+    Start-Sleep -Milliseconds 300
+  }
+  throw "nothing named /$pattern/ after scrolling"
+}
 function Press($e) {
   $p = $null; $label = try { $e.Current.Name } catch { "?" }
   if ($e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) {
@@ -233,6 +243,16 @@ function Press($e) {
     return
   }
   if ($e.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $p.Toggle(); return }
+  # A row, a tile or the status pill: a button that opens a card in place
+  # says whether it is open, and UI Automation then offers it as something
+  # to expand or collapse, not to invoke. Only opening works this way:
+  # Slint 1.19 has an expand action and no collapse action, and UI
+  # Automation refuses Expand on what is open.
+  if ($e.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) {
+    if ($p.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Expanded) { throw "'$label' is open: UI Automation cannot close it (close its card another way)" }
+    try { $p.Expand() } catch { Log "note: pressing '$label' reported: $($_.Exception.Message)" }
+    return
+  }
   throw "'$label' cannot be pressed"
 }
 # The tree as text, for the artifact. Best effort: a failure here never hides
@@ -267,8 +287,7 @@ function Blank($bmp) {
 }
 function Shot($h, $name) {
   # What is on the screen where the window is (it is topmost), the first
-  # frame after a change may not be drawn yet: look again, and at the
-  # window's size again, which follows its content.
+  # frame after a change may not be drawn yet: look again.
   for ($try = 0; $try -lt 10; $try++) {
     $r = Bounds $h; $w = $r.R - $r.L; $hh = $r.B - $r.T
     $bmp = New-Object Drawing.Bitmap $w, $hh
@@ -330,20 +349,54 @@ function Close-Window {
 }
 
 # ---- the views -----------------------------------------------------------
-# The titles are the only place the words are written: a view is told apart
+# The titles are the only place the words are written: a page is told apart
 # by its title (a text, not a button: the hub has a Settings button) and by
-# something only it has. The hub has no Back button and has the Settings one;
-# no other view has the Settings button.
+# something only it has. Every page but the hub has a Done button at its
+# foot, which leaves it; the hub has the Settings button and no Done.
 $Titles = @{
-  hub = "Traybay"; panel = "Test app one"; settings = "Settings"
-  about = "About Traybay"; details = "Status details"; history = "Resource history"; allApps = "All apps"
+  hub = "Traybay"; settings = "Settings"; about = "About Traybay"; allApps = "All apps"; history = "Resource history"
 }
 $Unique = @{
-  hub = "^Test app one, "; panel = "^State$"; settings = "^Notifications$"
-  about = "^Traybay \d"; details = "^Copy status$"; history = "^Range$"; allApps = "^In the main view$"
+  hub = "^Test app one, "; settings = "^Notifications$"
+  about = "^Traybay \d"; allApps = "^In the main view$"; history = "^Range$"
 }
+# The pages left by going back: a Back arrow at the top left and no Hide
+# button (an X at the top right reads as closing the window). The hub and
+# Settings keep Hide; Settings leaves by its gear, drawn pressed in.
+$BackArrow = @("about", "allApps", "history")
+# An app's details and the status layer open in place on the hub: a group
+# with a name, and something only it has. The hub stays the page.
+$Group = [Windows.Automation.ControlType]::Group
+$Cards = @{
+  panel = @{ group = "Test app one"; unique = "^More$" }
+  details = @{ group = "Status"; unique = "^Copy status$" }
+}
+function Card-Group($win, $key) {
+  Find-Els $win "^$([regex]::Escape($Cards[$key].group))$" -NotButtons | Where-Object { try { $_.Current.ControlType -eq $Group } catch { $false } } | Select-Object -First 1
+}
+# The window keeps one height while pages and cards open inside it: the
+# height the hub had when the window opened.
+$script:windowHeight = $null
+function Check-Height($what) {
+  $r = Bounds (Window-Handle); $hh = $r.B - $r.T
+  if ($null -eq $script:windowHeight) { $script:windowHeight = $hh; return }
+  if ([Math]::Abs($hh - $script:windowHeight) -gt 1) { throw "the window is $hh px tall with $what, it was $($script:windowHeight) px on the hub" }
+}
+function Expect-Card($win, $key, $name) {
+  Wait-Until "the $key card" { try { (Card-Group $win $key) -and (Is-Hub $win) } catch { $null } } 10 | Out-Null
+  Scroll-To $win $Cards[$key].unique | Out-Null
+  Check-Height "the $key card"
+  Dump-Tree $win $name
+  Shot (Window-Handle) $name
+}
+function Expect-No-Card($win, $key) {
+  Wait-Until "the $key card to close" { try { -not (Card-Group $win $key) -and (Is-Hub $win) } catch { $null } } 10 | Out-Null
+  Check-Height "the $key card closed"
+}
+# The hub: its gear, no Done, and its title (a row may be scrolled out of
+# view under a card, and the tree holds what is in view only).
 function Is-Hub($win) {
-  (Find-Button $win "^Settings$") -and -not (Find-Button $win "^Back$") -and (Find-Button $win "^Test app one, ") -and (Find-Els $win "^Traybay$" -NotButtons)
+  (Find-Button $win "^Settings$") -and -not (Find-Button $win "^Done$") -and (Find-Els $win "^Traybay$" -NotButtons)
 }
 function Wait-Hub($win) { Wait-Until "the hub" { try { Is-Hub $win } catch { $null } } 10 | Out-Null }
 function Expect-View($win, $key, $name) {
@@ -351,14 +404,17 @@ function Expect-View($win, $key, $name) {
   Wait-Until "the $key view" {
     try {
       $isHub = $key -eq "hub"
+      $arrow = $BackArrow -contains $key
       (Find-Els $win "^$([regex]::Escape($title))$" -NotButtons) -and (Find-Els $win $Unique[$key]) -and
-        ($isHub -eq [bool](Find-Button $win "^Settings$")) -and ($isHub -ne [bool](Find-Button $win "^Back$"))
+        ($isHub -eq [bool](Find-Button $win "^Settings$")) -and ($isHub -ne [bool](Find-Button $win "^Done$")) -and
+        ($arrow -eq [bool](Find-Button $win "^Back$")) -and ($arrow -ne [bool](Find-Button $win "^Hide Traybay"))
     } catch { $null }
   } 10 | Out-Null
+  Check-Height "the $key page"
   Dump-Tree $win $name
   Shot (Window-Handle) $name
 }
-function Back-To-Hub($win) { Press (Wait-Button $win "^Back$"); Wait-Hub $win }
+function Back-To-Hub($win, $by = "^Done$") { Press (Wait-Button $win $by); Wait-Hub $win }
 
 # ---- the run ---------------------------------------------------------------
 $tray = Join-Path $Work "bin\traybay.exe"
@@ -415,11 +471,40 @@ try {
     $report.startStop = "fakeone started and stopped from its row, status.json agreed"
   }
 
-  Step "an app's panel opens and goes back" {
+  # UI Automation can open a card (Expand) but not close one: Slint 1.19 has
+  # no collapse action, and Expand on an open card is refused. So the app's
+  # card closes here by the status layer taking its place, and the layer by
+  # its own Close button. A press on the open row or the pill, and Escape,
+  # are tested in `native/src/view` and by real clicks in the web demo's
+  # test.
+  Step "an app's card opens under its row and unfolds" {
     $win = Win-El (Window-Handle)
     Press (Wait-Button $win "^Test app one, ")
-    Expect-View $win "panel" "panel"
-    Back-To-Hub $win
+    Expect-Card $win "panel" "panel"
+    # More unfolds the rest of the card, with the app's switches.
+    Press (Scroll-To-Button $win "^More$")
+    Scroll-To $win "^In Traybay$" | Out-Null
+    Check-Height "the card unfolded"
+    Shot (Window-Handle) "panel-more"
+  }
+
+  Step "the pill opens the status layer, and History the history page" {
+    $win = Win-El (Window-Handle)
+    # The pill (it says the level) opens the status layer in the place of
+    # the app's card: one thing open at a time.
+    Press (Wait-Button $win "^(Idle|Healthy|Needs attention|Problem)")
+    Expect-Card $win "details" "details"
+    if (Card-Group $win "panel") { throw "the app's card still shows under the status layer" }
+    Press (Wait-Button $win "^Close the status$")
+    Expect-No-Card $win "details"
+    # History, in the bottom bar, opens the Resource history page.
+    Press (Wait-Button $win "^History$")
+    Expect-View $win "history" "history"
+    Press (Wait-Button $win "^7 days$")
+    Wait-Until "the 7 days range to be on" { (Toggle-State $win "7 days") -eq [Windows.Automation.ToggleState]::On } 10 | Out-Null
+    Shot (Window-Handle) "history-week"
+    # The Back arrow beside the title leaves it, as Done does.
+    Back-To-Hub $win "^Back$"
   }
 
   Step "Settings opens, a setting toggles and it goes back" {
@@ -441,26 +526,26 @@ try {
     Wait-Until "the switch to change back" { (Toggle-State $win "Notifications") -eq $before } 10 | Out-Null
     Wait-Until "settings.json to say notifications is $wasOn again" { $s = Settings; $s -and ($s.notifications -is [bool]) -and ($s.notifications -eq $wasOn) } 10 | Out-Null
     $report.settings += "; and back to $wasOn"
+    # View: Compact, and the window glides to 85% of its height (it is the
+    # one change of height the window makes); Normal, and it glides back.
+    $full = $script:windowHeight
+    Press (Scroll-To-Button $win "^Compact$")
+    Wait-Until "settings.json to say compact" { $s = Settings; $s -and ($s.compact -eq $true) } 10 | Out-Null
+    Wait-Until "the window at its Compact height" { $r = Bounds (Window-Handle); [Math]::Abs(($r.B - $r.T) - [Math]::Round($full * 0.85)) -le 1 } 10 | Out-Null
+    Shot (Window-Handle) "settings-compact"
+    Press (Scroll-To-Button $win "^Normal$")
+    Wait-Until "settings.json to say Normal" { $s = Settings; $s -and ($s.compact -ne $true) } 10 | Out-Null
+    Wait-Until "the window at its full height again" { $r = Bounds (Window-Handle); [Math]::Abs(($r.B - $r.T) - $full) -le 1 } 10 | Out-Null
+    $report.settings += "; Compact took the window to 85% of its height and Normal back"
     # About, from the line at the bottom of Settings.
     Press (Scroll-To-Button $win "^Traybay( \d|$)")
     Expect-View $win "about" "about"
+    # About's Back arrow returns to Settings, where it was opened.
     Press (Wait-Button $win "^Back$")
     Expect-View $win "settings" "settings-again"
-    Back-To-Hub $win
-  }
-
-  Step "Details and History open and go back" {
-    $win = Win-El (Window-Handle)
-    # The hub's summary button ("1 of 2 running ..."), not a row.
-    Press (Wait-Button $win "^\d+ of \d+ running")
-    Expect-View $win "details" "details"
-    Back-To-Hub $win
-    Press (Wait-Button $win "^History$")
-    Expect-View $win "history" "history"
-    Press (Wait-Button $win "^7 days$")
-    Wait-Until "the 7 days range to be on" { (Toggle-State $win "7 days") -eq [Windows.Automation.ToggleState]::On } 10 | Out-Null
-    Shot (Window-Handle) "history-week"
-    Back-To-Hub $win
+    # The gear, drawn pressed in on Settings, leaves it.
+    Press (Wait-Button $win "^Close Settings$")
+    Wait-Hub $win
   }
 
   Step "All apps opens from the more line, pins an app and goes back" {

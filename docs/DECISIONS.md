@@ -1075,6 +1075,73 @@ Job Web demo in CI runs the same packer on every pull request, so it is tested b
 - **Checked on every pull request:** job Web demo in CI runs the script with `--dry-run` on the real pack, which prints each key, content type and cache header and calls nothing, and runs `npm run test:publish` on the key list.
 - **For other apps:** the script takes `--app`, `--version`, `--dir` and `--bucket`, so Pulse copies it and the `publish` job and changes only the app name.
 
+## D63. The window takes the look Traybay shares with Pulse: details open in place, in a window of one height (2026-12-13)
+
+The owner compared three looks for the native window on a live preview and chose the one it shares with Pulse, then asked for two things on top of it: details that open in place, under what was clicked, and a window that does not change height while he moves around in it.
+This is the window's one look; there is no setting for it and no code of the looks that were not chosen.
+
+- **The look:** a plain window, soft tiles and cards, pills for states, a muted link with a chevron for the way to more (`Theme`, `SummaryTile`, `CardFrame`, `PillButton`, `ActionButton`, `QuietLink`, `MoreRow`).
+  The sizes, gaps and type are the ones the window had; the neutrals, memory's violet and the radii are the family's.
+  Under High Contrast every token still maps to the system's colors.
+- **One blue (the owner, round 5: "I don't like the super bright green ... and also a light blue"):** one accent is every interactive thing: a switch that is on, Done and Install, links, the chosen segment and choice, the focus ring (`Theme.accent`, the one place it is set).
+  It is #2563eb in light and the lighter #3b82f6 of the same hue in dark, where links and the focus ring must read on the dark window: 5.17:1 and 5.23:1 against the window, 4.68:1 and 4.78:1 against a card, with white words on it in light (5.17:1) and dark words in dark (5.23:1; white would be 3.68:1).
+  A switch that is on has a white knob on it (5.17:1 and 3.68:1, over the 3:1 a control's parts need); under High Contrast it is Highlight, as before.
+  Pulse's green switches went: green is only a level (a running app's dot, "Healthy").
+  The charts keep memory in violet; the processor's dashed line and its "CPU, max" words are the muted gray (`Theme.cpu` is `Theme.muted`), so the window has one blue, which means "press here", and one chart color.
+  A chosen segment (History's range) is filled with the accent like any chosen toggle, where it was raised in white on its track.
+- **The status layer dims the list under High Contrast too:** the scrim is the system's window color at 80%, so the list fades back behind the layer in the system's own colors as it does in light and dark (round 4 left the list at full strength, and the layer's text read as mixed with the rows beside it).
+- **Cards in place:** an app's details open as a card under its row, joined to it.
+  One card shows at a time, Escape or a second press on what opened it closes it, and the keyboard focus stays on what opened it.
+  A card's "More" row unfolds what is needed less often (the app's other actions, its processes, what it opens, its settings, its version), so a card opens short.
+  Settings, with About behind its version line, All apps and the Resource history are pages: they are places to go to, not a detail of one thing on the hub.
+  In the router an app's card and the status layer are still views (`View::Panel`, `View::Details`), shown on the hub's page (`Router::page`).
+- **No tiles (the owner, on the second preview):** the first cut had two tiles over the list, the memory of all apps and of Traybay itself, which opened the Resource history and the Status details as cards.
+  With a chart in every row the first was a drop-down of what already showed, and the two looked alike while opening unlike things, so both went and everything they held has one place on the hub or behind it.
+  One quiet line under the title bar says how many apps run and their memory, with the chart of all of them; it is text and opens nothing.
+  Traybay's own memory and processor use are quiet words under that line ("Traybay 13 MB · 0.1% CPU"), and its figures in full are in About with its window's memory and the pressure it last sent.
+  It was first a plain row at the end of the list; the owner did not want Traybay shown as an item of itself, with part of it at the top and part at the bottom, so everything that is Traybay's own is at the top.
+  The pill always opens one status layer over the list: each thing that is wrong on a line of its own (and a count on the pill when there are several), the recent warnings with the app's name, and Copy status; "Status" in the tray icon's menu opens the same layer.
+  When an app started is in its card, under More.
+  The Resource history is a page, from History in the bottom bar and from an app's card: a card at the top of the list had nothing left to hang from, and a page gives the charts the whole window.
+- **Leaving a page (the owner: as Pulse does it, then round 5):** every page has "Done" across the foot of the window, as Pulse's Settings has; Escape does the same.
+  History, All apps and About have a back arrow at the top left, beside their title, which does what Done does, and no X at the top right: the owner read the X on the Resource history as "close the window" ("I feel like it should be a back button"), and on those pages it was the window's Hide.
+  Settings has no back arrow: its gear stays in the title bar, drawn pressed in, and a press on it leaves, as it entered (an earlier complaint was a way out of Settings at the left); it keeps Hide beside the gear, as the hub has it.
+  About opened from Settings goes back to Settings, by the arrow, Done or Escape alike.
+- **One height:** the window is as tall as the Window height setting says (Short 400, Medium 500, Tall 600 logical pixels), and 85% of that with Compact rows (340, 425, 510), on every page, with any card open and with any number of apps.
+  Compact is for a smaller window, so it takes a share of the same setting and not a second setting.
+  The height the tiles took went to the list.
+  The setting was a limit before ("how tall the window grows before the list scrolls"); the window grew with the list and changed height from page to page.
+  A height that follows the hub's rows was tried first and dropped: Slint reads a layout's preferred height only once a frame is drawn, so a window sized before its first frame, or right after a page change, was sized from a stale figure (131 px for a hub with rows, in a test).
+  A fixed height needs no measurement, is the same before and after the first frame, and a short list leaves empty room in the window: the price of a window that never jumps.
+- **A row already says what is wrong:** the line under the title bar repeats the reason only when no row carries it (`hub::alert_carried`: an app in the main view at the attention or problem level that the reason names, or a manifest problem, which has a row of its own).
+  The pill always opens the status layer, with Close, Escape and a click outside.
+- **Sparklines:** a Normal row shows the app's memory over the last 15 minutes as a small line beside its memory figure, as the window had before this look; a Compact row has none.
+  The first cut of the look left them out for room at 380 px, and the owner asked for them back when he saw it: the line of each app is what he reads first.
+  The line sits on the row's first line, between the name and the memory, and what the app is doing runs under it to the CPU figure, so the chart costs the status line nothing.
+  A warning or a problem line is never cut: it wraps, and the row grows by the lines it needs.
+  A number stays on one line with its unit wherever such a line wraps ("10 s", "1 GB": `format::keep_units` puts a no-break space between them).
+  All apps' rows have it too, and Pin and Unpin are buttons of their own beside the row, not behind the chart as they were, so a touch reaches them.
+  In Compact, which has one line for each app and no chart, a warning or a problem wraps under itself the same way.
+- **View:** Settings has a "View" choice, Normal or Compact, where the Compact switch was; it is the same setting (`compact`), and Normal is the default.
+  A Compact row keeps its one action (Start or Stop), and a press on it opens the same card in place with the same actions as a Normal row.
+- **A short card:** an app's card opens with its figures, what it is doing, Start or Stop and Restart, anything that is wrong, and one small chart (30 px, no legend), so the open row, its card and two more rows show in the 400 px window without scrolling.
+  The chart's legend, the way to 24 hours and 7 days, the app's description and its components are under "More" with the rest; the owner found the first card too tall for the window.
+- **Motion:** a card unfolds down from its row and folds back up; the status layer drops from the pill and leaves the way it came; a page slides in from the side it is entered from (Settings, All apps and About from the right, what Back returns to from the left), and the page that leaves just goes.
+  Each takes 180 ms with an ease-out curve (`Theme.motion`), and none holds a click: what is under a card that is closing, or behind a layer that is leaving, takes the click at once.
+  There is none where the user turned animations off in Windows (`traybay_platform::contrast::reduce_motion`, read on every reveal into `Theme.reduce-motion`), none in the tests and the golden pictures, and none in the web demo under the browser's reduce-motion preference.
+  Every timer of it is a single shot that a press starts, so a hidden window runs none.
+- **A change of View or Window height glides (the owner, round 5: "should be more clear"):** the window eases to its new height over 240 ms (cubic ease-out, `session::Glide`), a step each frame (`GLIDE_STEP`, 16 ms), its bottom staying on the taskbar; the list inside grows or shrinks with it, and the chosen choice's fill fades from one button to the other (180 ms).
+  The native window is moved and sized by `SetWindowPos` at each step, as it is placed anyway; showing or being placed again (a scale change) lands at once, and so does every step under `Theme.reduce-motion`.
+  The web demo's canvas does not glide: it lands on the new height at once.
+  Slint resets a canvas's drawing whenever its size changes and draws again only on the next frame, so a canvas resized each frame stayed blank for the whole glide (seen in the browser's own frames).
+  The steps' timer runs only while the height is on its way and stops when the window hides.
+  The rows do not morph between Normal and Compact: the setting is only in Settings, where no app row shows, and the hub is drawn in its new form when Done or Escape slides it back in.
+- **Start at sign-in** is in Settings only; the hub's bottom bar keeps History and Log.
+  The state it could show in the hub (another program made the sign-in entry, so Traybay leaves it alone) is shown where the setting is: the switch is locked with that reason under its name (`settings::tests`, golden `view-settings/sign-in-foreign`).
+- **Words:** an app whose memory is inside WSL says "1.2 GB inside WSL · 3% CPU" in its card, and its row shows its CPU where every other row does (it said "in WSL" there); a button with words ("Stop" in the app's own row and card, a card's "Open folder") has no tooltip that only says them again (`SmallButton.tip`, `ActionButton`).
+- **What it costs:** the software renderer and Segoe UI stay (D41), no font or image was added besides one small glyph, and two glyphs left with the sign-in box.
+  The memory of the hidden app and of the open window is measured against main on a Windows runner by the manually started workflow `Native memory` (`native/scripts/measure.ps1`), never on a PC someone is using.
+
 ## D65. The tools folder stays trusted for ownership (2026-12-13)
 
 The 2026-12-13 audit noted that `host::location_ok` accepts any program under the host's `tools` folder, which nothing creates yet, and asked that the trust be removed or explained.

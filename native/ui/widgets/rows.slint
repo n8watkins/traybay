@@ -3,7 +3,7 @@
 // note, and the quiet line that leads to the apps outside the main view.
 import { Theme, Level, Tone } from "../theme.slint";
 import { Glyph, GlyphName, Label, Pressable, WrapLabel } from "base.slint";
-import { IconButton, SmallButton } from "buttons.slint";
+import { ActionButton, SmallButton } from "buttons.slint";
 import { AppIcon, AppMark } from "status.slint";
 import { Spark } from "charts.slint";
 
@@ -19,6 +19,8 @@ export struct RowData {
     tone: Tone,
     memory: string,
     sub: string,
+    // The memory of the latest run as a small chart (`format::spark`), ""
+    // with under a minute of it; shown in the normal view only.
     spark-line: string,
     spark-fill: string,
     level: Level,
@@ -35,7 +37,7 @@ export struct RowData {
     armed: bool,
 }
 
-// Keyboard movement between rows, as app/ui/src/keyboard.ts's `moveFocus`:
+// Keyboard movement between rows, as the Tauri app's window had it:
 // Up and Down go to the same part (0 the row, 1 its action) of the row
 // above or below, Home and End to the first and last row, Left and Right
 // between the parts of one row. Rows are numbered across the whole view
@@ -129,21 +131,20 @@ component RowMain {
     in property <string> sub;
     in property <string> spark-line;
     in property <string> spark-fill;
-    in property <bool> show-spark;
     in property <Level> level;
     in property <AppMark> icon;
     in property <bool> show-dot;
     in property <string> label;
     in property <string> tooltip;
     in property <bool> compact;
+    // Compact, with an extra button after the action (All apps' Pin): there
+    // is no room for the line beside the name, so it goes under it.
+    in property <bool> tight;
     in property <bool> demo-hover;
     in property <bool> demo-focus;
-    // The sparkline's slot: at least the sparkline wide (`AppRow` makes it
-    // as wide as its extra button when that takes the slot), and hidden while
-    // the extra button is drawn there. `slot-x` is its left edge in the row.
-    in property <length> slot-width: 44px;
-    in property <bool> slot-hidden;
-    in-out property <length> slot-x;
+    // The row opens a card under it (`AppRow.expandable`), open or not.
+    in property <bool> expandable;
+    in property <bool> expanded;
     out property <bool> hovered: p.hovered;
     callback clicked();
     callback navigate(event: KeyEvent) -> EventResult;
@@ -153,7 +154,12 @@ component RowMain {
     accessible-role: button;
     accessible-label: root.label;
     accessible-description: root.tooltip;
+    accessible-expandable: root.expandable;
+    accessible-expanded: root.expanded;
     accessible-action-default => {
+        root.clicked();
+    }
+    accessible-action-expand => {
         root.clicked();
     }
     min-width: l.min-width;
@@ -203,114 +209,154 @@ component RowMain {
                     size: root.compact ? Theme.app-icon-compact : Theme.app-icon;
                 }
             }
-            // The text column. Today's grid keeps its third column, and the
-            // 10 px gap before it, even when it is empty (no figures, no
-            // sparkline), so the text never takes that room.
+            // Two lines. The first: the name, then the app's small chart
+            // and its memory. The second: what it is doing, which runs
+            // under the chart to the CPU figure, so an ordinary line is
+            // seldom cut (the full text is the row's tooltip); a warning
+            // or a problem is never cut, it wraps. The figures are one
+            // column, right-aligned and at least 50 px wide, so figures
+            // that change do not move what is beside them (Segoe UI's "1"
+            // is narrower than its other digits).
+            // Open, the row is its card's heading: the card under it says
+            // the line in full and the figures.
             if !root.compact: VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
-                padding-right: root.show-spark || root.memory != "" ? 0px : 10px;
-                Label {
-                    text: root.name;
-                    font-weight: Theme.weight-bold;
-                }
-                // One line, cut with an ellipsis; the full text is the
-                // row's tooltip. A problem wraps to two lines first
-                // (`.app .line.problem`: `-webkit-line-clamp: 2`).
-                if root.tone != Tone.problem: Label {
-                    text: root.line;
-                    font-size: Theme.text-small;
-                    color: Theme.tone-color(root.tone);
-                }
-                if root.tone == Tone.problem: WrapLabel {
-                    text: root.line;
-                    font-size: Theme.text-small;
-                    color: Theme.tone-color(root.tone);
-                    max-lines: 2;
-                }
-            }
-            if !root.compact && (root.show-spark || root.memory != ""): HorizontalLayout {
-                spacing: 6px;
-                alignment: end;
-                horizontal-stretch: 0;
-                if root.show-spark: VerticalLayout {
-                    alignment: center;
-                    min-width: root.slot-width;
-                    HorizontalLayout {
-                        alignment: end;
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Label {
+                            text: root.name;
+                            font-weight: Theme.weight-bold;
+                        }
+                    }
+                    if root.spark-line != "" && !root.expanded: VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
                         Spark {
+                            height: 16px;
                             line: root.spark-line;
                             fill: root.spark-fill;
-                            visible: !root.slot-hidden;
-                            // Tells the row where the slot is.
-                            init => {
-                                root.slot-x = self.absolute-position.x - root.absolute-position.x;
-                            }
-                            changed absolute-position => {
-                                root.slot-x = self.absolute-position.x - root.absolute-position.x;
-                            }
+                        }
+                    }
+                    if root.memory != "" && !root.expanded: VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        min-width: 50px;
+                        Label {
+                            text: root.memory;
+                            font-size: Theme.text-small;
+                            font-weight: Theme.weight-bold;
+                            line-height: Theme.line-height-fig;
+                            horizontal-alignment: right;
+                            overflow: clip;
                         }
                     }
                 }
-                // `.fig`: 12px, line-height 1.25, at least 50 px wide and
-                // right-aligned, so figures that change do not move the
-                // sparkline (Segoe UI's "1" is narrower than its other
-                // digits).
-                if root.memory != "": VerticalLayout {
-                    alignment: center;
-                    min-width: 50px;
-                    Label {
-                        text: root.memory;
-                        font-size: Theme.text-small;
-                        font-weight: Theme.weight-bold;
-                        line-height: Theme.line-height-fig;
-                        horizontal-alignment: right;
-                        overflow: clip;
+                if !root.expanded: HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: start;
+                        horizontal-stretch: 1;
+                        if root.tone == Tone.normal: Label {
+                            text: root.line;
+                            font-size: Theme.text-small;
+                            color: Theme.tone-color(root.tone);
+                        }
+                        if root.tone != Tone.normal: WrapLabel {
+                            text: root.line;
+                            font-size: Theme.text-small;
+                            color: Theme.tone-color(root.tone);
+                        }
                     }
-                    if root.sub != "": Label {
-                        text: root.sub;
-                        font-size: Theme.text-small;
-                        color: Theme.muted;
-                        line-height: Theme.line-height-fig;
-                        horizontal-alignment: right;
-                        overflow: clip;
+                    if root.sub != "": VerticalLayout {
+                        alignment: start;
+                        horizontal-stretch: 0;
+                        min-width: 50px;
+                        Label {
+                            text: root.sub;
+                            font-size: Theme.text-small;
+                            color: Theme.muted;
+                            line-height: Theme.line-height-fig;
+                            horizontal-alignment: right;
+                            overflow: clip;
+                        }
                     }
                 }
             }
-            if root.compact: HorizontalLayout {
-                spacing: 8px;
+            // Compact: the name, then what the app is doing, on one line.
+            // Each is in a column of its own: a label has one line's
+            // height, and as the row's own child it would hold the row to
+            // one line. A warning or a problem is never cut: it wraps under
+            // itself, and the row grows by the lines it needs.
+            // With an extra button (All apps' Pin) the line has no room
+            // beside the name: it goes under it, the whole width.
+            if root.compact && root.tight: VerticalLayout {
+                alignment: center;
                 horizontal-stretch: 1;
+                min-width: 0px;
                 Label {
                     text: root.name;
                     font-weight: Theme.weight-bold;
-                    horizontal-stretch: 0;
-                    max-width: self.preferred-width;
                 }
-                Label {
+                if root.tone == Tone.normal && !root.expanded: Label {
                     text: root.line;
                     font-size: Theme.text-small;
                     color: Theme.tone-color(root.tone);
+                }
+                if root.tone != Tone.normal && !root.expanded: WrapLabel {
+                    text: root.line;
+                    font-size: Theme.text-small;
+                    color: Theme.tone-color(root.tone);
+                }
+            }
+            if root.compact && !root.tight: HorizontalLayout {
+                spacing: 8px;
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    horizontal-stretch: 0;
+                    Label {
+                        text: root.name;
+                        font-weight: Theme.weight-bold;
+                        max-width: self.preferred-width;
+                    }
+                }
+                VerticalLayout {
+                    alignment: start;
                     horizontal-stretch: 1;
                     min-width: 0px;
+                    if root.tone == Tone.normal || root.expanded: Label {
+                        text: root.expanded ? "" : root.line;
+                        font-size: Theme.text-small;
+                        color: Theme.tone-color(root.tone);
+                    }
+                    if root.tone != Tone.normal && !root.expanded: WrapLabel {
+                        text: root.line;
+                        font-size: Theme.text-small;
+                        color: Theme.tone-color(root.tone);
+                    }
                 }
             }
             // The approved Compact rows: memory at the body size, weight 700.
-            if root.compact && root.memory != "": Label {
-                text: root.memory;
-                font-weight: Theme.weight-heavy;
-                horizontal-alignment: right;
+            if root.compact && root.memory != "" && !root.expanded: VerticalLayout {
+                alignment: center;
                 horizontal-stretch: 0;
+                Label {
+                    text: root.memory;
+                    font-weight: Theme.weight-heavy;
+                    horizontal-alignment: right;
+                }
             }
         }
     }
 }
 
-// An app row's extra button, the row's third part: in the row's layout after
-// the action, or (`overlay`) placed by the row over the sparkline's slot.
-// It takes focus requests for part 2 itself: it is made after the row when
-// the row is (a reorder made the row anew). `shown: false` draws nothing and
-// takes no mouse (a press there goes to the row), but the button stays: the
-// keyboard and a screen reader reach it as ever.
+// An app row's extra button, the row's third part, in the row's layout
+// after the action. It takes focus requests for part 2 itself: it is made
+// after the row when the row is (a reorder made the row anew).
 component ExtraPart inherits HorizontalLayout {
     in property <string> app-id;
     in property <int> index;
@@ -319,13 +365,12 @@ component ExtraPart inherits HorizontalLayout {
     in property <string> label;
     in property <string> tooltip;
     in property <string> widest;
-    in property <bool> overlay;
-    in property <bool> shown: true;
+    in property <bool> enabled: true;
     callback clicked();
     callback to-left();
     callback focus-changed(has-focus: bool);
 
-    padding-right: root.overlay ? 0px : 4px;
+    padding-right: 4px;
     property <int> wanted: RowFocus.serial;
     changed wanted => {
         root.take-focus();
@@ -349,10 +394,7 @@ component ExtraPart inherits HorizontalLayout {
             label: root.label;
             tooltip: root.tooltip;
             widest: root.widest;
-            opacity: root.shown ? 1 : 0;
-            // Undrawn, a press there (a touch, with no hover first) goes
-            // to the row under it, never to a button nobody sees.
-            mouse: root.shown;
+            enabled: root.enabled;
             clicked => {
                 root.clicked();
             }
@@ -371,22 +413,22 @@ component ExtraPart inherits HorizontalLayout {
 }
 
 // An app's row: icon with level dot, name, what it is doing (coloured by
-// tone, one line), its figures and sparkline, and its one action. Clicking
+// tone, one line), its figures, and its one action. Clicking
 // the row opens the app's panel; the action button runs the action. Give it
 // its place in the view's rows (`index` of `total`) for the arrow keys.
 export component AppRow {
     in property <string> app-id;
     in property <int> index: -1;
     in property <int> total;
+    // The app's small chart, in the normal view (`RowData.spark-line`).
+    in property <string> spark-line;
+    in property <string> spark-fill;
     in property <string> name;
     in property <string> line;
     in property <Tone> tone: Tone.normal;
     in property <string> memory;
-    // "12% CPU", "in WSL" or "window 88 MB"; Normal only.
+    // "12% CPU"; Normal only.
     in property <string> sub;
-    in property <string> spark-line;
-    in property <string> spark-fill;
-    in property <bool> show-spark: root.spark-line != "";
     in property <Level> level: Level.off;
     in property <AppMark> icon;
     in property <bool> show-dot: true;
@@ -402,6 +444,16 @@ export component AppRow {
     in property <string> action-tooltip: root.action-label;
     in property <bool> action-enabled: true;
     in property <bool> armed;
+    // The action carries its word ("Stop", "Start") beside its glyph: the
+    // hub's Normal rows. A Compact row has no room for it beside the app's
+    // line, so there, and in All apps beside Pin, the action is the
+    // outlined glyph with its tooltip and its name for a screen reader.
+    in property <bool> worded;
+    // The row opens the app's card under it (`CardFrame`): `open` while
+    // the card shows, and the row then has the card's fill with square
+    // bottom corners, so the two are one shape.
+    in property <bool> expandable;
+    in property <bool> open;
     // Keep the action's room when there is no action, so figures line up.
     in property <bool> reserve-action: true;
     // A text button after the action, the row's third part (All apps' Pin
@@ -411,12 +463,9 @@ export component AppRow {
     in property <string> extra-label: root.extra;
     in property <string> extra-tooltip;
     in property <string> extra-widest;
-    // All apps: the extra button shows only while the row is hovered or has
-    // the focus (on the row or any of its parts), in the sparkline's slot, so
-    // nothing else in the row moves; the rest of the time the row looks like
-    // the hub's. It stays reachable by the keyboard and a screen reader. A
-    // Compact row has no sparkline, so there the button stays drawn.
-    in property <bool> extra-on-hover: false;
+    // False while the extra button's change would be refused (the settings
+    // file does not read): it shows disabled.
+    in property <bool> extra-enabled: true;
     in property <bool> compact: Theme.compact;
     in property <bool> demo-hover;
     in property <bool> demo-focus;
@@ -426,18 +475,11 @@ export component AppRow {
     // `.app:hover`): `row-ta` holds every part, and a touch area keeps its
     // hover while one inside it takes the mouse.
     out property <bool> hovered: row-ta.has-hover || root.demo-hover;
-    property <bool> hover-mode: root.extra-on-hover && !root.compact;
-    // The hover as drawn: set after the event that brought it, so a press
-    // with no hover before it (a touch) finds the extra button undrawn,
-    // taking no mouse, and goes to the row; the mouse hovers first.
-    property <bool> hover-drawn;
-    changed hovered => {
-        root.hover-drawn = root.hovered;
-    }
-    property <bool> shows-extra: root.hover-drawn || root.demo-hover || root.demo-focus || root.demo-action-focus
-        || root.demo-extra-focus
-        || (root.app-id != "" && RowFocus.focused-id == root.app-id);
-    property <length> slot-width: root.hover-mode ? max(44px, slot-measure.preferred-width + 22px) : 44px;
+    property <bool> words: root.worded && !root.compact;
+    // The action's room, the same in every row of a list, so the figures
+    // line up: a worded button's ("Start" and "Stop" are one width), a
+    // glyph button's, or a Compact one's.
+    property <length> action-room: root.words ? 62px : root.compact ? Theme.icon-button-compact : Theme.icon-button;
     property <bool> has-action: root.action != RowAction.none;
     property <bool> can-act: root.has-action && root.action-enabled;
     property <bool> has-extra: root.extra != "";
@@ -496,10 +538,13 @@ export component AppRow {
         enabled: true;
 
         Rectangle {
-            border-radius: Theme.radius-card;
-            background: root.hovered ? Theme.hover : transparent;
+            border-top-left-radius: Theme.radius-card;
+            border-top-right-radius: Theme.radius-card;
+            border-bottom-left-radius: root.open ? 0px : Theme.radius-card;
+            border-bottom-right-radius: root.open ? 0px : Theme.radius-card;
+            background: root.open ? Theme.card : root.hovered ? Theme.hover : transparent;
             border-width: Theme.contrast ? 1px : 0px;
-            border-color: root.hovered ? Theme.hover-border : transparent;
+            border-color: root.open ? Theme.card-line : root.hovered ? Theme.hover-border : transparent;
         }
 
         l := HorizontalLayout {
@@ -514,15 +559,15 @@ export component AppRow {
                 sub: root.sub;
                 spark-line: root.spark-line;
                 spark-fill: root.spark-fill;
-                show-spark: root.show-spark || root.hover-mode;
-                slot-width: root.slot-width;
-                slot-hidden: root.hover-mode && root.shows-extra;
+                expandable: root.expandable;
+                expanded: root.open;
                 level: root.level;
                 icon: root.icon;
                 show-dot: root.show-dot;
                 label: root.label;
                 tooltip: root.tooltip;
                 compact: root.compact;
+                tight: root.has-extra;
                 demo-focus: root.demo-focus;
                 clicked => {
                     root.clicked();
@@ -543,24 +588,26 @@ export component AppRow {
                 }
             }
 
-            // `.app .act { margin-right: 4px }`; without an action, the 26 px
-            // room today's empty `.act` keeps (2 px less than a button, as
-            // today's Traybay row shows). Compact rows have no today: there
-            // the room is a button's, so every figure lines up.
+            // `.app .act { margin-right: 4px }`: the action at the row's
+            // right end, in a room every row keeps (also a row without an
+            // action), so every figure lines up.
             HorizontalLayout {
                 padding-right: 4px;
-                alignment: center;
+                alignment: end;
                 visible: root.has-action || root.reserve-action;
-                width: !root.has-action && !root.reserve-action ? 0px
-                    : (root.compact ? Theme.icon-button-compact : root.has-action ? Theme.icon-button : 26px) + 4px;
+                width: !root.has-action && !root.reserve-action ? 0px : root.action-room + 4px;
                 VerticalLayout {
                     alignment: center;
-                    act := IconButton {
+                    act := ActionButton {
                         visible: root.has-action;
                         glyph: root.action == RowAction.stop ? GlyphName.stop
                             : root.action == RowAction.restart ? GlyphName.restart
                             : GlyphName.play;
-                        glyph-size: root.action == RowAction.stop ? 13px : 14px;
+                        text: !root.words ? ""
+                            : root.action == RowAction.stop ? "Stop"
+                            : root.action == RowAction.restart ? "Restart"
+                            : "Start";
+                        column: root.words ? root.action-room : 0px;
                         label: root.action-label;
                         tooltip: root.action-tooltip;
                         enabled: root.can-act;
@@ -591,7 +638,7 @@ export component AppRow {
             // The extra button, 8 px after the action's room (its 4 px
             // margin and the row's gap), with the same 4 px from the row's
             // edge.
-            if root.has-extra && !root.hover-mode: ExtraPart {
+            if root.has-extra: ExtraPart {
                 app-id: root.app-id;
                 index: root.index;
                 total: root.total;
@@ -599,6 +646,7 @@ export component AppRow {
                 label: root.extra-label;
                 tooltip: root.extra-tooltip;
                 widest: root.extra-widest;
+                enabled: root.extra-enabled;
                 clicked => {
                     root.extra-clicked();
                 }
@@ -611,40 +659,6 @@ export component AppRow {
             }
         }
 
-        // `extra-on-hover`: the extra button over the sparkline's slot,
-        // drawn while the row is hovered or has the focus.
-        if root.has-extra && root.hover-mode: ExtraPart {
-            // `slot-x` is the sparkline's, at the slot's right end.
-            x: main.x + main.slot-x + 44px - root.slot-width;
-            y: main.y;
-            width: main.slot-width;
-            height: main.height;
-            overlay: true;
-            shown: root.shows-extra;
-            app-id: root.app-id;
-            index: root.index;
-            total: root.total;
-            text: root.extra;
-            label: root.extra-label;
-            tooltip: root.extra-tooltip;
-            widest: root.extra-widest;
-            clicked => {
-                root.extra-clicked();
-            }
-            to-left => {
-                root.to-action-or-main();
-            }
-            focus-changed(has) => {
-                root.focus-changed(has, 2);
-            }
-        }
-    }
-
-    // Measures the extra button's width for the slot; never drawn.
-    slot-measure := Label {
-        visible: false;
-        text: root.extra-widest != "" ? root.extra-widest : root.extra;
-        font-size: Theme.text-small;
     }
 
     function to-action-or-main() {
@@ -674,6 +688,8 @@ export component RowList inherits VerticalLayout {
     in property <int> first-index;
     in property <int> total: root.rows.length;
     in property <bool> compact: Theme.compact;
+    // The rows' actions carry their words (`AppRow.worded`).
+    in property <bool> worded;
     callback open(id: string);
     // A row's button: the app and the action it shows, by their ids.
     callback act(id: string, action: string);
@@ -689,6 +705,7 @@ export component RowList inherits VerticalLayout {
         sub: row.sub;
         spark-line: row.spark-line;
         spark-fill: row.spark-fill;
+        worded: root.worded;
         level: row.level;
         icon: row.icon;
         tooltip: row.tooltip;

@@ -5,7 +5,9 @@ use windows_sys::Win32::Graphics::Gdi::{
     COLOR_HOTLIGHT, COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor, SYS_COLOR_INDEX,
 };
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
-use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETHIGHCONTRAST, SystemParametersInfoW};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SystemParametersInfoW,
+};
 
 use crate::contrast::{Rgb, SystemColors};
 
@@ -40,4 +42,19 @@ pub fn high_contrast() -> Option<SystemColors> {
         gray_text: color(COLOR_GRAYTEXT),
         link_text: color(COLOR_HOTLIGHT),
     })
+}
+
+pub fn reduce_motion() -> bool {
+    let mut animations: i32 = 1;
+    // SAFETY: SPI_GETCLIENTAREAANIMATION writes one BOOL to the pointer it
+    // is given; `animations` lives through the call.
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            (&mut animations as *mut i32).cast(),
+            0,
+        )
+    };
+    ok != 0 && animations == 0
 }

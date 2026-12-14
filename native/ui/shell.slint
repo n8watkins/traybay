@@ -1,24 +1,35 @@
 // The window (kit, owned by the shell; views never edit it): one window
-// showing one view at a time, as Nav says, with the tooltip layer over it.
+// showing one page at a time, as Nav says, with the tooltip layer over it.
 // Rust (`window.rs`, `view::router`) sizes it to `content-height` up to the
-// height-limit setting (the view's scroll area then scrolls), places it,
+// height-limit setting (the page's scroll area then scrolls), places it,
 // applies the theme, Compact and the height limit on every fill and reveal,
 // and drops it 10 s after it hides.
-import { Theme, Product, TooltipLayer, RowFocusExpiry } from "widgets.slint";
+import { Theme, Product, TooltipLayer, RowFocusExpiry, Tip } from "widgets.slint";
 import { Nav, View } from "nav.slint";
 import { HubView } from "views/hub.slint";
 import { AllAppsView } from "views/all-apps.slint";
-import { PanelView } from "views/panel.slint";
-import { DetailsView } from "views/details.slint";
 import { SettingsView } from "views/settings.slint";
 import { AboutView } from "views/about.slint";
 import { HistoryView } from "views/history.slint";
 
 export component FlyoutWindow inherits Window {
-    // The height the view wants, in logical pixels.
-    out property <length> content-height: frame.preferred-height;
+    // The window's height, in logical pixels. One rule for every view
+    // (D63): the Window height setting (400, 500 or 600), and 85% of it
+    // with Compact rows (340, 425, 510). It does not follow the content: a
+    // card opens inside the list, which scrolls, every other page scrolls
+    // inside the same height, and the window's edges stay where they are
+    // while apps start, stop and report.
+    out property <length> content-height: Theme.compact ? Theme.height-limit * 0.85 : Theme.height-limit;
+    // What the view that shows would take by itself (the gallery's
+    // pictures of a whole view).
+    out property <length> natural-height: frame.preferred-height;
     // The view's top has the keyboard focus (tests read it).
     out property <bool> top-focused: top.has-focus;
+
+    // The size Slint makes the native window at, before `window.rs` places
+    // it: the size it will have, not the size of what shows at that moment.
+    preferred-width: Theme.window-width;
+    preferred-height: root.content-height;
 
     title: Product.name;
     no-frame: true;
@@ -30,8 +41,16 @@ export component FlyoutWindow inherits Window {
     // A new view puts the keyboard focus here, at its top, as today's window
     // focuses the flyout itself (`main.tsx`): a screen reader says the
     // view's title, and Tab goes on to the view's first control.
+    // A card that opens or closes on the page that shows is not a new view:
+    // the focus stays where it is (on the row or the tile that was
+    // pressed).
+    // (`Nav.visit` counts the pages that came to show.)
+    property <int> focused-visit: -1;
     public function focus-top() {
-        top.focus();
+        if Nav.visit != root.focused-visit {
+            top.focus();
+        }
+        root.focused-visit = Nav.visit;
     }
 
     top := FocusScope {
@@ -50,18 +69,75 @@ export component FlyoutWindow inherits Window {
         border-color: Theme.frame;
     }
 
-    frame := VerticalLayout {
-        padding: Theme.contrast ? 1px : 0px;
-        if Nav.view == View.hub: HubView { }
-        if Nav.view == View.all-apps: AllAppsView { }
-        if Nav.view == View.panel: PanelView { }
-        if Nav.view == View.details: DetailsView { }
-        if Nav.view == View.settings: SettingsView { }
-        if Nav.view == View.about: AboutView { }
-        if Nav.view == View.history: HistoryView { }
+    stage := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        opacity: 1;
+        frame := VerticalLayout {
+            padding: Theme.contrast ? 1px : 0px;
+            if Nav.page == View.hub: HubView { }
+            if Nav.page == View.all-apps: AllAppsView { }
+            if Nav.page == View.settings: SettingsView { }
+            if Nav.page == View.about: AboutView { }
+            if Nav.page == View.history: HistoryView { }
+        }
     }
 
+    // A page slides in from the side it is entered from and fades in:
+    // Settings, All apps and About from the right, and the page Back goes
+    // to from the left. The page is put aside at once (`shifted`), and comes
+    // to its place when the state ends, a frame later.
+    property <bool> shifting;
+    property <int> side: 1;
+    property <View> page-now: Nav.page;
+    property <View> page-was: Nav.page;
+    changed page-now => {
+        if !Theme.reduce-motion {
+            root.side = root.page-now == View.hub || (root.page-now == View.settings && root.page-was == View.about) ? -1 : 1;
+            root.shifting = true;
+            unshift.stop();
+            unshift.start();
+        }
+        root.page-was = root.page-now;
+    }
+    unshift := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.shifting = false;
+        }
+    }
+    states [
+        shifted when root.shifting: {
+            stage.x: root.side * 28px;
+            stage.opacity: 0;
+            in {
+                animate stage.x, stage.opacity { duration: 0ms; }
+            }
+            out {
+                animate stage.x, stage.opacity {
+                    duration: Theme.motion;
+                    easing: ease-out;
+                }
+            }
+        }
+    ]
+
     RowFocusExpiry { }
+
+    // Another view or card shows: a tooltip of what showed before goes with
+    // it (its control may be gone, with the pointer still where it was).
+    property <View> tip-view: Nav.view;
+    property <string> tip-id: Nav.id;
+    changed tip-view => {
+        Tip.shown = false;
+    }
+    changed tip-id => {
+        Tip.shown = false;
+    }
 
     TooltipLayer {
         x: 0;

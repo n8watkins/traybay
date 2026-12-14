@@ -1,5 +1,6 @@
-//! The words and numbers the window shows, ported from today's window
-//! (`app/ui/src/format.ts` and the pure helpers of `app/ui/src/model.ts`).
+//! The words and numbers the window shows, first ported from the Tauri
+//! app's window (its `format.ts` and the pure helpers of its `model.ts`,
+//! gone with it, D71).
 //! No decisions live here: which actions are possible, levels and texts come
 //! from the host; this only picks and words them for one place on screen.
 //!
@@ -123,14 +124,6 @@ pub fn percent(value: Option<f64>) -> String {
     }
 }
 
-/// The title bar's summary next to the level pill: Traybay's memory in all
-/// ("1.9 GB", the owner's choice of 2026-11-29, as "3/4" confused him), the
-/// same with nothing pinned. Its words in full are `title_summary_label`,
-/// the tooltip and what a screen reader says.
-pub fn title_summary(n8_mb: f64) -> String {
-    memory(Some(n8_mb))
-}
-
 /// A paragraph's words, split at its spaces, for a `Banner` whose link
 /// flows after its last word (`words`).
 pub fn words(text: &str) -> slint::ModelRc<slint::SharedString> {
@@ -138,11 +131,39 @@ pub fn words(text: &str) -> slint::ModelRc<slint::SharedString> {
     slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(words)))
 }
 
-/// What a screen reader says for the summary: the words in full, as the
-/// tray's status line has them ("3 of 4 running · 1.9 GB in all",
+/// The hub's summary line: the words in full, as the tray's status line
+/// has them ("3 of 4 running · 1.9 GB in all",
 /// "Nothing pinned · 1.9 GB in all"), never "3 slash 4".
 pub fn title_summary_label(s: &HostSnapshot) -> String {
     format!("{} · {}", s.pinned_text, s.memory.text)
+}
+
+/// `text` with every number kept on one line with its unit ("10 s",
+/// "1 GB", "240 MB", "7 min"): the space between them becomes a no-break
+/// space, so a line that wraps never leaves a lone "s" or "GB" behind.
+pub fn keep_units(text: &str) -> String {
+    const UNITS: [&str; 12] = [
+        "ms", "s", "min", "h", "KB", "MB", "GB", "TB", "px", "days", "day", "hours",
+    ];
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(' ') {
+        let (before, after) = (&rest[..at], &rest[at + 1..]);
+        let number = before
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_ascii_digit());
+        let unit = UNITS.iter().any(|u| {
+            after
+                .strip_prefix(u)
+                .is_some_and(|tail| tail.chars().next().is_none_or(|c| !c.is_alphanumeric()))
+        });
+        out.push_str(before);
+        out.push(if number && unit { '\u{a0}' } else { ' ' });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The level pill's words.
@@ -293,11 +314,7 @@ pub fn row_figures(app: &AppView) -> Option<Figures> {
     }
     Some(Figures {
         memory: memory(Some(measured + reported)),
-        sub: if reported > measured {
-            "in WSL".into()
-        } else {
-            cpu(app.cpu_percent)
-        },
+        sub: cpu(app.cpu_percent),
     })
 }
 
@@ -555,6 +572,20 @@ pub fn chart_words(
 /// The panel's figures line: "643 MB · 12% CPU", and what the app reports
 /// inside WSL.
 pub fn panel_figures(app: &AppView) -> String {
+    // An app that lives inside WSL: Traybay measures nothing of it on
+    // Windows, so its memory is what it reports, said first, never "0 MB".
+    let reported = app.namespaced_mb.filter(|m| *m != 0.0);
+    if app.memory_mb.unwrap_or(0.0) == 0.0
+        && let Some(reported) = reported
+    {
+        let cpu = cpu(app.cpu_percent);
+        let memory = format!("{} inside WSL", memory(Some(reported)));
+        return if cpu.is_empty() {
+            memory
+        } else {
+            format!("{memory} · {cpu}")
+        };
+    }
     let parts: Vec<String> = [memory(app.memory_mb), cpu(app.cpu_percent)]
         .into_iter()
         .filter(|s| !s.is_empty())
@@ -569,19 +600,6 @@ pub fn panel_figures(app: &AppView) -> String {
         ));
     }
     line
-}
-
-/// The details table's memory cell: what the app reports inside WSL with a
-/// `*` when it measures nothing itself, else its memory, else "-".
-pub fn details_memory(app: &AppView) -> String {
-    let reported = app.memory_mb.unwrap_or(0.0) == 0.0 && app.namespaced_mb.unwrap_or(0.0) > 0.0;
-    if reported {
-        format!("{}*", memory(app.namespaced_mb))
-    } else if app.memory_mb.is_some() {
-        memory(app.memory_mb)
-    } else {
-        "-".into()
-    }
 }
 
 /// A table row's words for a screen reader (Slint has no table roles):
@@ -720,8 +738,8 @@ pub fn next_index(key: ListKey, current: i64, count: i64) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    //! Ported case by case from `app/ui/tests/unit/model.test.ts`, on the
-    //! same snapshots (`native/fixtures`, kept equal to the interface's).
+    //! Ported case by case from the Tauri app's `model.test.ts` (gone with
+    //! it, D71), on the same snapshots (`native/fixtures`).
     use super::*;
     use crate::tests::fixture;
 
@@ -790,7 +808,7 @@ mod tests {
     }
 
     #[test]
-    fn rows_show_memory_measured_plus_reported_and_say_when_most_is_in_wsl() {
+    fn rows_show_memory_measured_plus_reported_with_the_cpu_under_it() {
         assert_eq!(
             row_figures(&app("voicedock", "busy")),
             Some(Figures {
@@ -802,10 +820,16 @@ mod tests {
             row_figures(&app("leadscraper", "busy")),
             Some(Figures {
                 memory: "1.2 GB".into(),
-                sub: "in WSL".into()
+                sub: "3% CPU".into()
             })
         );
         assert_eq!(row_figures(&app("n8commentary", "busy")), None);
+        // Where the memory is, the card says in words.
+        assert_eq!(
+            panel_figures(&app("leadscraper", "busy")),
+            "1.2 GB inside WSL · 3% CPU"
+        );
+        assert_eq!(panel_figures(&app("voicedock", "busy")), "643 MB · 12% CPU");
     }
 
     #[test]
@@ -1052,9 +1076,6 @@ mod tests {
         assert_eq!(h.cpu, "CPU, max 0%");
         let vd = app("voicedock", "busy");
         assert_eq!(panel_figures(&vd), "643 MB · 12% CPU");
-        let ls = app("leadscraper", "busy");
-        assert_eq!(details_memory(&ls), "1.2 GB*");
-        assert_eq!(details_memory(&vd), "643 MB");
         assert_eq!(
             table_row_label(&["Process", "Memory", ""], &["hub", "643 MB", "verified"]),
             "Process hub, Memory 643 MB, verified"
@@ -1062,14 +1083,10 @@ mod tests {
     }
 
     #[test]
-    fn the_title_bar_summary_is_n8s_memory_and_its_label_says_it_in_full() {
-        assert_eq!(title_summary(1945.6), "1.9 GB");
-        assert_eq!(title_summary(312.0), "312 MB");
+    fn the_summary_line_says_the_apps_and_their_memory_in_full() {
         let s = fixture("pinned");
-        assert_eq!(title_summary(s.memory.n8_mb), "768 MB");
         assert_eq!(title_summary_label(&s), "1 of 1 running · 768 MB in all");
         let s = fixture("busy");
-        assert_eq!(title_summary(s.memory.n8_mb), "1.9 GB");
         assert_eq!(title_summary_label(&s), "3 of 4 running · 1.9 GB in all");
     }
 

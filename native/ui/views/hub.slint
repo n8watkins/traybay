@@ -1,144 +1,479 @@
-// The hub (copies `Hub.tsx`, `HubHead`, `HubFoot` and `UpdateBanner.tsx`):
-// the title bar with the level pill and the summary, the amber line when
-// something is wrong, then in the scroll area the update banner, the main
-// view's apps, the manifest problems, the more line and Traybay's own row,
-// and the bottom bar. Words and numbers come from Rust
-// (`view::hub`); the product name is the title bar's own default.
-import { Theme, TitleBar, ScrollArea, Banner, BannerKind, AlertLine, GlyphName, RowList, AppRow, ProblemRow, MoreLine, Divider, BottomBar, WrapLabel } from "../widgets.slint";
+// The hub (`Hub.tsx`, `HubHead`, `HubFoot` and `UpdateBanner.tsx`, in the
+// look Traybay shares with Pulse, D63): the title bar with the level pill,
+// the line that says what is wrong when no row does, the quiet summary (how
+// many apps run, their memory, the chart of all of them, and under it what
+// Traybay itself costs; it opens nothing), then in the scroll area the update banner, the main view's apps
+// (each with its card under it while it is open), the manifest problems,
+// and the more line, and the bottom bar. Over the list,
+// when the pill is pressed, the status layer: what is wrong, the recent
+// warnings and Copy status.
+//
+// These open in place: `Nav.view` is `panel` while an app's card shows and
+// `details` while the status layer does, on this page (`Nav.page`). The
+// Resource history is a page of its own. Words and numbers come from
+// Rust (`view::hub`); the product name is the title bar's own default.
+import {
+    Theme, TitleBar, ScrollArea, Banner, BannerKind, AlertLine, GlyphName, AppRow, RowAction, RowFocus, ProblemRow, MoreLine,
+    BottomBar, WrapLabel, Label, CardFrame, IconButton, HeadLink, SayLine, WarningList, Spark, Level, Product
+} from "../widgets.slint";
 import { Nav, View } from "../nav.slint";
 import { HubModel } from "hub-model.slint";
+import { PanelModel } from "panel-model.slint";
+import { PanelCard } from "panel.slint";
+import { DetailsModel } from "details-model.slint";
 
-export component HubView inherits VerticalLayout {
-    TitleBar {
-        show-pill: true;
-        level: HubModel.level;
-        level-text: HubModel.level-text;
-        summary: HubModel.summary;
-        summary-label: HubModel.summary-label;
-        show-settings: true;
-        summary-clicked => {
-            Nav.go(View.details, "");
+export component HubView inherits Rectangle {
+    min-height: l.min-height;
+    preferred-height: l.preferred-height;
+
+    // The app whose card is open, "" for none; when it closes, the keyboard
+    // focus is on its row again (it may have been inside the card).
+    property <string> open-app: Nav.view == View.panel ? Nav.id : "";
+    // Not when the window opened again since (`Nav.visit`): the focus is at
+    // the window's top then, as on every open.
+    property <string> last-app;
+    property <int> card-visit;
+    changed open-app => {
+        if root.open-app == "" && root.last-app != "" && Nav.view == View.hub && Nav.visit == root.card-visit {
+            RowFocus.to-id(root.last-app, 0);
         }
-        settings-clicked => {
-            Nav.go(View.settings, "");
+        if root.open-app == "" && root.last-app != "" && Nav.view == View.hub && !Theme.reduce-motion {
+            root.closing-app = root.last-app;
+            closer.stop();
+            closer.start();
+        } else {
+            root.closing-app = "";
         }
-        close-clicked => {
-            Nav.close();
+        root.last-app = root.open-app;
+        root.card-visit = Nav.visit;
+    }
+    // What is closing: its card (or the layer) stays while it folds away,
+    // `Theme.motion` long. Another card that opens takes its place at once.
+    property <string> closing-app;
+    property <bool> layer-closing;
+    closer := Timer {
+        interval: Theme.motion + 20ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.closing-app = "";
+            root.layer-closing = false;
         }
     }
-    if HubModel.alert != "": HorizontalLayout {
-        padding-left: Theme.gutter;
-        padding-right: Theme.gutter;
-        padding-bottom: Theme.section-gap;
-        AlertLine {
-            text: HubModel.alert;
+    // The window opened again on this page: the list is at its top, as in a
+    // new window. (A card that opens with it asks to be shown afterwards.)
+    property <int> visit: Nav.visit;
+    changed visit => {
+        list.to-top();
+    }
+    // The status layer is a view of its own on this page (`View.details`):
+    // the pill opens it, and so does "Status" in the tray icon's menu.
+    property <bool> layer-shown: Nav.view == View.details;
+    // The layer drops from the pill and fades in, and leaves the way it
+    // came: 0 away, 1 shown.
+    property <float> layer-t: root.layer-shown ? 1 : 0;
+    animate layer-t {
+        duration: Theme.motion;
+        easing: ease-out;
+    }
+    changed layer-shown => {
+        // Closed (by its Close, a click outside or Escape): the focus is on
+        // the pill again.
+        if !root.layer-shown {
+            root.pill-focus += 1;
+        }
+        root.layer-closing = !root.layer-shown && !Theme.reduce-motion;
+        if root.layer-closing {
+            closer.stop();
+            closer.start();
         }
     }
-    ScrollArea {
-        VerticalLayout {
-            if HubModel.update-shown: VerticalLayout {
-                padding-left: Theme.gutter;
-                padding-right: Theme.gutter;
-                padding-bottom: Theme.banner-gap;
-                Banner {
-                    kind: HubModel.update-problem ? BannerKind.problem : BannerKind.info;
-                    glyph: GlyphName.update;
-                    text: HubModel.update-text;
-                    detail: HubModel.update-detail;
-                    progress: HubModel.update-progress;
-                    secondary: HubModel.update-secondary;
-                    primary: HubModel.update-primary;
-                    secondary-clicked => {
-                        HubModel.update-secondary-clicked();
-                    }
-                    primary-clicked => {
-                        HubModel.update-primary-clicked();
-                    }
-                }
+    property <int> pill-focus;
+
+    function toggle(view: View) {
+        if Nav.view == view {
+            Nav.back();
+        } else {
+            Nav.go(view, "");
+        }
+    }
+
+    function close-layer() {
+        if Nav.view == View.details {
+            Nav.back();
+        }
+    }
+
+    l := VerticalLayout {
+        head := TitleBar {
+            show-pill: true;
+            level: HubModel.level;
+            level-text: HubModel.level-text;
+            pill-opens: true;
+            pill-tooltip: HubModel.alert != "" ? "Show what is wrong" : "Status and recent warnings";
+            pill-hint: HubModel.alert != "" ? "Shows what is wrong" : "Shows the status and the recent warnings";
+            pill-expandable: true;
+            pill-expanded: root.layer-shown;
+            pill-focus-serial: root.pill-focus;
+            show-settings: true;
+            pill-clicked => {
+                root.toggle(View.details);
             }
-
-            // `.list { padding: 2px 6px 4px }` and `.flyout-inner`'s own
-            // 6 px at the bottom, inside the scroll area as today's, so the
-            // last row scrolls up to its own room above the bottom bar.
-            VerticalLayout {
-                padding-left: 6px;
-                padding-right: 6px;
-                padding-top: 2px;
-                padding-bottom: 4px + 6px;
-
-                // `<p class="empty">`: `padding: 24px 16px` inside the list's
-                // 6, plus the paragraph's default margin of 1em (13 px) above
-                // and below.
-                if HubModel.empty != "": VerticalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    padding-top: 24px + Theme.text-body;
-                    padding-bottom: 24px + Theme.text-body;
-                    WrapLabel {
-                        text: HubModel.empty;
+            settings-clicked => {
+                Nav.go(View.settings, "");
+            }
+            close-clicked => {
+                Nav.close();
+            }
+        }
+        if HubModel.alert != "" && !HubModel.alert-carried: HorizontalLayout {
+            padding-left: Theme.gutter;
+            padding-right: Theme.gutter;
+            padding-bottom: Theme.section-gap;
+            AlertLine {
+                text: HubModel.alert;
+                level: HubModel.level;
+            }
+        }
+        // What is Traybay's own, as quiet text that opens nothing: every app
+        // added up (how many run, their memory and its last 15 minutes),
+        // and under it what Traybay itself costs. Traybay is not a row of
+        // its own list.
+        VerticalLayout {
+            padding-left: Theme.gutter + 8px;
+            padding-right: Theme.gutter + 8px;
+            padding-bottom: Theme.section-gap;
+            HorizontalLayout {
+                height: 18px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Label {
+                        text: HubModel.summary-label;
+                        font-size: Theme.text-small;
                         color: Theme.muted;
                         accessible-role: AccessibleRole.text;
                         accessible-label: self.text;
                     }
                 }
-                RowList {
-                    rows: HubModel.rows;
-                    first-index: 0;
-                    total: HubModel.rows.length + 1;
-                    open(id) => {
-                        Nav.go(View.panel, id);
-                    }
-                    act(id, action) => {
-                        HubModel.act(id, action);
+                if HubModel.summary-spark-line != "" && !Theme.compact: VerticalLayout {
+                    alignment: center;
+                    Spark {
+                        height: 16px;
+                        line: HubModel.summary-spark-line;
+                        fill: HubModel.summary-spark-fill;
                     }
                 }
-                for problem in HubModel.problems: ProblemRow {
-                    name: problem.name;
-                    message: problem.message;
-                }
-                if HubModel.more != "": MoreLine {
-                    text: HubModel.more;
-                    clicked => {
-                        Nav.go(View.all-apps, "");
-                    }
-                }
-                Divider { }
-                AppRow {
-                    app-id: HubModel.tray.id;
-                    index: HubModel.rows.length;
-                    total: HubModel.rows.length + 1;
-                    name: HubModel.tray.name;
-                    line: HubModel.tray.line;
-                    tone: HubModel.tray.tone;
-                    memory: HubModel.tray.memory;
-                    sub: HubModel.tray.sub;
-                    spark-line: HubModel.tray.spark-line;
-                    spark-fill: HubModel.tray.spark-fill;
-                    level: HubModel.tray.level;
-                    icon: HubModel.tray.icon;
-                    tooltip: HubModel.tray.tooltip;
-                    label: HubModel.tray.label;
-                    clicked => {
-                        Nav.go(View.details, "");
+            }
+            HorizontalLayout {
+                height: 18px;
+                VerticalLayout {
+                    alignment: center;
+                    Label {
+                        text: HubModel.own;
+                        font-size: Theme.text-small;
+                        color: Theme.muted;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: self.text;
                     }
                 }
             }
         }
-    }
-    BottomBar {
-        switch-text: HubModel.sign-in-text;
-        switch-checked: HubModel.sign-in-checked;
-        switch-enabled: HubModel.sign-in-enabled;
-        switch-tooltip: HubModel.sign-in-tooltip;
-        links: HubModel.links;
-        switch-toggled => {
-            HubModel.toggle-sign-in();
+        list := ScrollArea {
+            VerticalLayout {
+                if HubModel.update-shown: VerticalLayout {
+                    padding-left: Theme.gutter;
+                    padding-right: Theme.gutter;
+                    padding-bottom: Theme.banner-gap;
+                    Banner {
+                        kind: HubModel.update-problem ? BannerKind.problem : BannerKind.info;
+                        glyph: GlyphName.update;
+                        text: HubModel.update-text;
+                        detail: HubModel.update-detail;
+                        progress: HubModel.update-progress;
+                        secondary: HubModel.update-secondary;
+                        primary: HubModel.update-primary;
+                        secondary-clicked => {
+                            HubModel.update-secondary-clicked();
+                        }
+                        primary-clicked => {
+                            HubModel.update-primary-clicked();
+                        }
+                    }
+                }
+
+                // The list, with `.flyout-inner`'s own 6 px at the
+                // bottom, inside the scroll area, so the last row scrolls
+                // up to its own room above the bottom bar.
+                VerticalLayout {
+                    padding-left: Theme.gutter;
+                    padding-right: Theme.gutter;
+                    padding-top: 2px;
+                    padding-bottom: 4px + 6px;
+
+                    if HubModel.empty != "": VerticalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 24px + Theme.text-body;
+                        padding-bottom: 24px + Theme.text-body;
+                        WrapLabel {
+                            text: HubModel.empty;
+                            color: Theme.muted;
+                            accessible-role: AccessibleRole.text;
+                            accessible-label: self.text;
+                        }
+                    }
+                    // Each app's row, and under it its card while it is
+                    // open (one at a time).
+                    for row[i] in HubModel.rows: entry := VerticalLayout {
+                        property <bool> open: root.open-app == row.id;
+                        padding-bottom: self.open ? 4px : 0px;
+                        r := AppRow {
+                            app-id: row.id;
+                            index: i;
+                            total: HubModel.rows.length;
+                            name: row.name;
+                            line: row.line;
+                            tone: row.tone;
+                            memory: row.memory;
+                            sub: row.sub;
+                            spark-line: row.spark-line;
+                            spark-fill: row.spark-fill;
+                            worded: true;
+                            expandable: true;
+                            open: entry.open;
+                            level: row.level;
+                            icon: row.icon;
+                            tooltip: row.tooltip;
+                            label: row.label;
+                            // Open, the card has the app's actions with
+                            // their words; the row keeps only their room.
+                            action: entry.open ? RowAction.none : row.action;
+                            action-label: row.action-label;
+                            action-tooltip: row.action-tooltip;
+                            action-enabled: row.action-enabled;
+                            armed: row.armed;
+                            clicked => {
+                                if entry.open {
+                                    Nav.back();
+                                } else {
+                                    Nav.go(View.panel, row.id);
+                                }
+                            }
+                            action-clicked => {
+                                HubModel.act(row.id, row.action-id);
+                            }
+                        }
+                        if (entry.open || root.closing-app == row.id) && PanelModel.app-id == row.id: CardFrame {
+                            label: row.name;
+                            open: entry.open;
+                            lead: r.height;
+                            PanelCard { }
+                        }
+                    }
+                    for problem in HubModel.problems: ProblemRow {
+                        name: problem.name;
+                        message: problem.message;
+                    }
+                    if HubModel.more != "": MoreLine {
+                        text: HubModel.more;
+                        clicked => {
+                            Nav.go(View.all-apps, "");
+                        }
+                    }
+                }
+            }
         }
-        link-clicked(key) => {
-            if key == "history" {
-                Nav.go(View.history, "");
-            } else {
-                HubModel.open-log();
+        BottomBar {
+            links: HubModel.links;
+            link-clicked(key) => {
+                if key == "history" {
+                    Nav.go(View.history, "");
+                } else {
+                    HubModel.open-log();
+                }
+            }
+        }
+    }
+
+    // What is wrong, as a layer over the list with the rest dimmed behind
+    // it (Pulse's problem list). A click outside, its Close or Escape
+    // closes it, and the focus is on the pill again.
+    if root.layer-shown: TouchArea {
+        x: 0;
+        y: head.height;
+        width: root.width;
+        height: root.height - head.height;
+        clicked => {
+            root.close-layer();
+        }
+        // The keyboard focus comes here when the layer opens (not into the
+        // card, which is still fading in), and Escape closes it.
+        init => {
+            keys.focus();
+        }
+        keys := FocusScope {
+            width: 0;
+            height: 0;
+            focus-on-tab-navigation: false;
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.close-layer();
+                    return accept;
+                }
+                reject
+            }
+        }
+    }
+    // The dim behind it; it takes no click, so nothing waits for it to go.
+    if root.layer-shown || root.layer-closing: Rectangle {
+        x: 0;
+        y: head.height;
+        width: root.width;
+        height: root.height - head.height;
+        opacity: root.layer-t;
+        background: Theme.scrim;
+    }
+    if root.layer-shown || root.layer-closing: Rectangle {
+        x: Theme.gutter;
+        y: head.height - 2px - (1 - root.layer-t) * 10px;
+        opacity: root.layer-t;
+        width: root.width - 2 * Theme.gutter;
+        height: cl.preferred-height;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: Theme.contrast ? Theme.system.canvas-text : Theme.line;
+        border-radius: Theme.radius-card;
+        drop-shadow-blur: Theme.contrast ? 0px : 12px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: #00000026;
+        accessible-role: groupbox;
+        accessible-label: "Status";
+
+        // Swallows clicks on the card itself.
+        TouchArea { }
+
+        cl := VerticalLayout {
+            padding-left: 12px;
+            padding-right: 6px;
+            padding-top: 6px;
+            padding-bottom: 8px;
+            spacing: 4px;
+
+            HorizontalLayout {
+                spacing: 4px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Label {
+                        text: HubModel.level-words;
+                        font-weight: Theme.weight-bold;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HeadLink {
+                        in-bar: true;
+                        text: DetailsModel.copied != "" ? DetailsModel.copied : "Copy status";
+                        label: "Copy status";
+                        clicked => {
+                            DetailsModel.copy-status();
+                        }
+                    }
+                }
+                IconButton {
+                    glyph: GlyphName.close;
+                    glyph-size: 12px;
+                    label: "Close the status";
+                    tooltip: "Close";
+                    compact: false;
+                    in-bar: true;
+                    clicked => {
+                        root.close-layer();
+                    }
+                }
+            }
+            // What is wrong, one line for each thing; or that nothing is.
+            if HubModel.issues.length == 0: HorizontalLayout {
+                padding-right: 6px;
+                SayLine {
+                    text: "Nothing is wrong.";
+                }
+            }
+            for issue in HubModel.issues: HorizontalLayout {
+                spacing: 10px;
+                padding-right: 6px;
+                padding-bottom: 2px;
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 20px;
+                        height: 20px;
+                        border-radius: Theme.radius-button;
+                        background: Theme.level-bg(issue.problem ? Level.problem : Level.attention);
+                        border-width: Theme.contrast ? 1px : 0px;
+                        border-color: Theme.frame;
+                        Text {
+                            text: "!";
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: Theme.level-color(issue.problem ? Level.problem : Level.attention);
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    WrapLabel {
+                        text: issue.text;
+                        font-weight: Theme.weight-bold;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: self.text;
+                    }
+                }
+            }
+            // The warnings since Traybay started, the newest first.
+            VerticalLayout {
+                padding-top: 4px;
+                padding-right: 6px;
+                Label {
+                    text: "Recent warnings";
+                    font-size: Theme.text-small;
+                    color: Theme.muted;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
+                }
+                if DetailsModel.warnings.length == 0: SayLine {
+                    text: "None since " + Product.name + " started.";
+                }
+                if DetailsModel.warnings.length > 0: WarningList {
+                    padding-left: 0px;
+                    padding-right: 0px;
+                    padding-bottom: 2px;
+                    items: DetailsModel.warnings;
+                }
+            }
+            // "Copied", said once to a screen reader.
+            Rectangle {
+                height: 0px;
+                Rectangle {
+                    width: 1px;
+                    height: 1px;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: DetailsModel.copied;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+            }
+            Timer {
+                interval: 2500ms;
+                running: DetailsModel.copied != "";
+                triggered => {
+                    DetailsModel.copied = "";
+                }
             }
         }
     }

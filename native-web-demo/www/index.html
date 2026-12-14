@@ -12,14 +12,13 @@
   nav { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 12px 8px 0; }
   nav button { font: inherit; padding: 4px 10px; }
   /* The window at its real logical width (380 px); the demo sets the
-     canvas height to what the view asks, up to the height limit, as the
-     Windows shell sizes its window. On a narrow screen the frame scales
-     down with CSS. */
+     canvas height to the window's one height (the Window height setting,
+     85% of it with Compact rows), as the Windows shell sizes its window.
+     On a narrow screen the frame scales down with CSS. */
   #frame { width: 380px; margin: 16px auto; transform-origin: top center; }
   #canvas { display: block; outline: none; border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.18); }
   /* Slint hands winit the window's layout limits, and the window has none
-     it can state (its size comes from the view's preferred height, set
-     from Rust as the Windows shell does), so winit writes a 1 px maximum
+     it can state (its size is set from Rust, as the Windows shell does), so winit writes a 1 px maximum
      into the canvas's inline style. On Windows that limit only binds when
      a person drags the frame; in the page it collapses the canvas. */
   #canvas { min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; }

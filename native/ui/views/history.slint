@@ -1,114 +1,153 @@
-// Resource history (`History.tsx`): every app's memory and CPU over 24 hours
-// or 7 days, or one app's. Lane: history; owns this file,
-// `history-model.slint` and `src/view/history.rs`.
+// Resource history (`History.tsx`), a page that History in the bottom bar
+// opens: every app's memory and CPU over 24 hours or 7 days, or one app's
+// (from the app's card). `HistoryCard` is its content. Lane: history; owns this
+// file, `history-model.slint` and `src/view/history.rs`.
 import {
-    Theme, TitleBar, ScrollArea, Section, SectionHeading, SayLine, ActionsRow,
-    SmallButton, Chart, ChartLegend
+    Theme, Section, SectionHeading, SayLine, SmallButton, SegmentTrack, QuietLink, Chart, ChartLegend, Label,
+    TitleBar, ScrollArea, DoneBar
 } from "../widgets.slint";
-import { Nav } from "../nav.slint";
+import { Nav, View } from "../nav.slint";
 import { HistoryModel, HistoryState } from "history-model.slint";
 
+export component HistoryCard inherits VerticalLayout {
+    // The card's title and the range, a segmented switch.
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 4px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Label {
+                text: HistoryModel.app-id != "" ? "One app" : "Every app";
+                font-size: Theme.text-small;
+                font-weight: Theme.weight-bold;
+                accessible-role: AccessibleRole.text;
+                accessible-label: self.text;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            SegmentTrack {
+                label: "Range";
+                // Each a toggle (`aria-pressed`): `checkable` and `checked`
+                // reach the screen reader.
+                SmallButton {
+                    text: "24 hours";
+                    checkable: true;
+                    segment: true;
+                    checked: !HistoryModel.week;
+                    clicked => {
+                        if (HistoryModel.week) {
+                            HistoryModel.week = false;
+                            HistoryModel.range-chosen(HistoryModel.app-id, false);
+                        }
+                    }
+                }
+                SmallButton {
+                    text: "7 days";
+                    checkable: true;
+                    segment: true;
+                    checked: HistoryModel.week;
+                    clicked => {
+                        if (!HistoryModel.week) {
+                            HistoryModel.week = true;
+                            HistoryModel.range-chosen(HistoryModel.app-id, true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for section in HistoryModel.sections: Section {
+        flat: true;
+        // A section reads again while the range it holds is not the range chosen.
+        property <bool> current: section.week == HistoryModel.week;
+        property <HistoryState> state: current ? section.state : HistoryState.reading;
+        label: section.name + ", last " + (HistoryModel.week ? "7 days" : "24 hours");
+        SectionHeading {
+            plain: true;
+            show-icon: true;
+            icon: section.icon;
+            text: section.name;
+        }
+        if state == HistoryState.chart: VerticalLayout {
+            // `.chart`.
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 4px;
+            padding-bottom: 10px;
+            Chart {
+                memory-line: section.memory-line;
+                memory-fill: section.memory-fill;
+                cpu-line: section.cpu-line;
+                label: section.chart-label;
+            }
+            ChartLegend {
+                memory: section.legend-memory;
+                cpu: section.legend-cpu;
+            }
+        }
+        if state != HistoryState.chart: VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 6px;
+            padding-bottom: 10px;
+            SayLine {
+                text: state == HistoryState.reading ? "Reading" : section.nothing;
+            }
+        }
+    }
+
+    // One app's history shows: the way to every app's.
+    if HistoryModel.app-id != "": HorizontalLayout {
+        padding-left: 5px;
+        alignment: start;
+        QuietLink {
+            text: "Every app";
+            label: "History of every app";
+            clicked => {
+                Nav.go(View.history, "");
+            }
+        }
+    }
+}
+
+// The Resource history as a page: every app's, or one app's, over 24 hours
+// or 7 days.
 export component HistoryView inherits VerticalLayout {
     TitleBar {
         title: "Resource history";
         back: true;
+        back-arrow: true;
         back-clicked => {
             Nav.back();
         }
-        close-clicked => {
-            Nav.close();
-        }
     }
     ScrollArea {
-        // `.flyout-inner`: the range buttons across the whole width, then
-        // the sections 6 px apart with 10 px at the sides, a section's
-        // 6 px margin and the flyout's 6 px below the last one.
         VerticalLayout {
-            // `role="group" aria-label="Range"` around the two toggles.
+            padding-left: Theme.gutter;
+            padding-right: Theme.gutter;
+            padding-bottom: Theme.section-gap;
             Rectangle {
-                accessible-role: groupbox;
-                accessible-label: "Range";
-                min-height: range-row.preferred-height;
-                range-row := ActionsRow {
-                    // In a plain `Rectangle` it takes its width, not the room.
-                    width: 100%;
-                    // `style="padding-top: 2px"`.
-                    top-padding: 2px;
-                    // Each a toggle (`aria-pressed`): `checkable` and
-                    // `checked` reach the screen reader.
-                    SmallButton {
-                        text: "24 hours";
-                        checkable: true;
-                        checked: !HistoryModel.week;
-                        clicked => {
-                            if (HistoryModel.week) {
-                                HistoryModel.week = false;
-                                HistoryModel.range-chosen(HistoryModel.app-id, false);
-                            }
-                        }
-                    }
-                    SmallButton {
-                        text: "7 days";
-                        checkable: true;
-                        checked: HistoryModel.week;
-                        clicked => {
-                            if (!HistoryModel.week) {
-                                HistoryModel.week = true;
-                                HistoryModel.range-chosen(HistoryModel.app-id, true);
-                            }
-                        }
-                    }
+                background: Theme.card;
+                border-radius: Theme.radius-card;
+                border-width: Theme.contrast ? 1px : 0px;
+                border-color: Theme.card-line;
+                min-height: c.min-height;
+                preferred-height: c.preferred-height;
+                c := HistoryCard {
+                    width: parent.width;
                 }
             }
-            VerticalLayout {
-                padding-left: Theme.gutter;
-                padding-right: Theme.gutter;
-                padding-top: HistoryModel.sections.length > 0 ? Theme.section-gap : 0px;
-                padding-bottom: HistoryModel.sections.length > 0 ? 2 * Theme.section-gap : Theme.section-gap;
-                spacing: Theme.section-gap;
-
-                for section in HistoryModel.sections: Section {
-                    // A section reads again while the range it holds is not the range chosen.
-                    property <bool> current: section.week == HistoryModel.week;
-                    property <HistoryState> state: current ? section.state : HistoryState.reading;
-                    label: section.name + ", last " + (HistoryModel.week ? "7 days" : "24 hours");
-                    SectionHeading {
-                        plain: true;
-                        show-icon: true;
-                        icon: section.icon;
-                        text: section.name;
-                    }
-                    if state == HistoryState.chart: VerticalLayout {
-                        // `.chart`.
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        padding-top: 4px;
-                        padding-bottom: 10px;
-                        Chart {
-                            memory-line: section.memory-line;
-                            memory-fill: section.memory-fill;
-                            cpu-line: section.cpu-line;
-                            label: section.chart-label;
-                        }
-                        ChartLegend {
-                            memory: section.legend-memory;
-                            cpu: section.legend-cpu;
-                        }
-                    }
-                    if state != HistoryState.chart: VerticalLayout {
-                        // `.chart` around a `<p class="say">` with
-                        // `padding: 2px 0 0`; the paragraph keeps the
-                        // browser's 1em (12 px) margins above and below.
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        padding-top: 4px + 12px + 2px;
-                        padding-bottom: 12px + 10px;
-                        SayLine {
-                            text: state == HistoryState.reading ? "Reading" : section.nothing;
-                        }
-                    }
-                }
-            }
+        }
+    }
+    DoneBar {
+        clicked => {
+            Nav.back();
         }
     }
 }

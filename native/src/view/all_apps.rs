@@ -128,6 +128,8 @@ pub fn fill(ui: &dyn Models, ctx: &mut Ctx) {
     model.set_empty(if items.is_empty() { EMPTY } else { "" }.into());
     // Every row's button is as wide as the longer word.
     model.set_pin_widest(UNPIN.into());
+    // A broken settings file takes no pin: the buttons show it.
+    model.set_pin_enabled(ctx.snapshot.settings.error.is_none());
 
     let current = model.get_items();
     let Some(stable) = current.as_any().downcast_ref::<VecModel<AllAppsItem>>() else {
@@ -380,12 +382,14 @@ mod tests {
         w.ui.hide().unwrap();
     }
 
-    /// Pin and Unpin over the sparkline's slot: drawn while the mouse is on
-    /// the row and on the button itself, and a press on the slot while it
-    /// is not drawn (a touch, with no hover first) never pins.
+    /// Pin and Unpin are always drawn (buttons of their own beside the row,
+    /// not behind its sparkline, D63): a press on one, a touch with no hover first included,
+    /// pins and opens nothing; a press on the row's words asks for its
+    /// card, in place.
     #[cfg(debug_assertions)]
     #[test]
-    fn pin_over_the_sparkline_acts_only_while_it_is_drawn() {
+    fn pin_is_always_there_and_a_press_on_the_row_opens_its_card() {
+        use crate::ui::{Nav, View};
         use slint::platform::{PointerEventButton, WindowEvent};
         use slint::{ComponentHandle, LogicalPosition};
         use std::cell::RefCell;
@@ -394,6 +398,10 @@ mod tests {
         let seen = pins.clone();
         w.ui.all_apps()
             .on_pin(move |id, _| seen.borrow_mut().push(id.into()));
+        let went = Rc::new(RefCell::new(Vec::new()));
+        let log = went.clone();
+        w.ui.global::<Nav>()
+            .on_go(move |view, id| log.borrow_mut().push((view, id.to_string())));
         w.draw().unwrap();
         let focus = w.ui.row_focus();
         let probe = w.ui.focus_probe();
@@ -409,20 +417,9 @@ mod tests {
             probe.get_focused_bottom(),
         );
         let at = LogicalPosition::new(x + 10.0, (top + bottom) / 2.0);
-        // The focus on another row: the first shows its sparkline.
         focus.invoke_to_id(second.as_str().into(), 0);
-        let slot = |p: &super::super::gallery::Picture| -> Vec<u8> {
-            let mut out = Vec::new();
-            for y in top as u32 + 2..bottom as u32 - 2 {
-                for px in x as u32 + 2..x as u32 + 30 {
-                    let i = ((y * p.width + px) * 3) as usize;
-                    out.extend_from_slice(&p.rgb[i..i + 3]);
-                }
-            }
-            out
-        };
-        let resting = slot(&w.draw().unwrap());
-        let press = |w: &super::super::gallery::ViewWindow, position: LogicalPosition| {
+        w.draw().unwrap();
+        let press = |position: LogicalPosition| {
             w.window.dispatch_event(WindowEvent::PointerPressed {
                 position,
                 button: PointerEventButton::Left,
@@ -434,47 +431,77 @@ mod tests {
             w.draw().unwrap();
         };
         // A touch: pressed where the button is, with no hover before.
-        press(&w, at);
-        assert!(pins.borrow().is_empty(), "a touch on the sparkline pinned");
-        w.window.dispatch_event(WindowEvent::PointerExited);
+        press(at);
+        assert_eq!(
+            pins.borrow().as_slice(),
+            std::slice::from_ref(&first),
+            "a press on it pins"
+        );
+        assert!(went.borrow().is_empty(), "and opens nothing");
+        // The row's words: its card.
+        press(LogicalPosition::new(60.0, (top + bottom) / 2.0));
+        assert_eq!(*went.borrow(), [(View::Panel, first)]);
+        assert_eq!(pins.borrow().len(), 1);
         w.ui.hide().unwrap();
-        // The press opened the app's panel, as a click on the row does: a
-        // new All apps window for the mouse.
-        let (w, items) = filled("pinned");
-        let pins = Rc::new(RefCell::new(Vec::<String>::new()));
-        let seen = pins.clone();
-        w.ui.all_apps()
-            .on_pin(move |id, _| seen.borrow_mut().push(id.into()));
-        w.draw().unwrap();
-        assert_eq!(items[0].row.id.as_str(), first);
-        let resting_again = slot(&w.draw().unwrap());
-        assert!(resting == resting_again, "the same row at rest");
-        // The mouse on the row's text: the button is drawn.
-        let on_text = LogicalPosition::new(60.0, (top + bottom) / 2.0);
-        w.window
-            .dispatch_event(WindowEvent::PointerMoved { position: on_text });
-        let hovered = slot(&w.draw().unwrap());
-        assert!(hovered != resting, "hovering the row shows the button");
-        // The mouse on the button: still drawn.
-        w.window
-            .dispatch_event(WindowEvent::PointerMoved { position: at });
-        assert!(
-            slot(&w.draw().unwrap()) != resting,
-            "hovering the button keeps it drawn"
+    }
+
+    /// An app's card opens under its row in All apps when it was opened
+    /// there, and under its row in the hub when it was opened in the hub;
+    /// an app that is not in the main view has its card here either way.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_card_opens_on_the_page_it_was_asked_from() {
+        use crate::ui::View;
+        use slint::ComponentHandle;
+        let (mut w, items) = filled("pinned");
+        let snapshot = w.snapshot.clone();
+        let main: Vec<String> = format::main_view_apps(&snapshot.apps)
+            .iter()
+            .map(|a| a.id.clone())
+            .collect();
+        let inside = items
+            .iter()
+            .map(|i| i.row.id.to_string())
+            .find(|id| main.contains(id))
+            .expect("the pinned fixture has an app in the main view");
+        let outside = items
+            .iter()
+            .map(|i| i.row.id.to_string())
+            .find(|id| !main.contains(id))
+            .expect("the pinned fixture has an app outside the main view");
+        let nav = w.ui.nav();
+        // From All apps: here.
+        assert!(w.router.go(View::Panel, &inside));
+        w.router.fill(&w.ui, &snapshot);
+        assert_eq!(
+            (nav.get_page(), nav.get_view()),
+            (View::AllApps, View::Panel)
         );
-        // A second move on it (the button now takes the mouse): still drawn.
-        let next = LogicalPosition::new(at.x + 1.0, at.y);
-        w.window
-            .dispatch_event(WindowEvent::PointerMoved { position: next });
-        assert!(
-            slot(&w.draw().unwrap()) != resting,
-            "moving on the button keeps it drawn"
+        assert_eq!(nav.get_id(), inside.as_str());
+        assert_eq!(w.ui.panel().get_app_id(), inside.as_str());
+        // Another row: its card takes the place of the first, and Back
+        // closes it (it does not walk back through cards).
+        assert!(w.router.go(View::Panel, &outside));
+        w.router.fill(&w.ui, &snapshot);
+        assert_eq!(nav.get_id(), outside.as_str());
+        w.router.back();
+        w.router.fill(&w.ui, &snapshot);
+        assert_eq!(
+            (nav.get_page(), nav.get_view()),
+            (View::AllApps, View::AllApps)
         );
-        press(&w, at);
-        assert_eq!(*pins.borrow(), [first], "a click on it pins");
-        // The mouse leaves the window: the sparkline is back.
-        w.window.dispatch_event(WindowEvent::PointerExited);
-        assert!(slot(&w.draw().unwrap()) == resting, "hover leaves cleanly");
+        // From the hub: in the hub when the app has a row there.
+        w.router.open_at(View::Hub, "");
+        assert!(w.router.go(View::Panel, &inside));
+        w.router.fill(&w.ui, &snapshot);
+        assert_eq!((nav.get_page(), nav.get_view()), (View::Hub, View::Panel));
+        w.router.open_at(View::Panel, &outside);
+        w.router.fill(&w.ui, &snapshot);
+        assert_eq!(
+            nav.get_page(),
+            View::AllApps,
+            "no row in the hub to open under"
+        );
         w.ui.hide().unwrap();
     }
 

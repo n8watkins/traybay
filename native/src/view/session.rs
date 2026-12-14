@@ -133,6 +133,74 @@ pub struct Session {
     pub folders: Folders,
     /// Fires when an armed action stops waiting for its second click.
     disarm: slint::Timer,
+    /// The window's height on its way to a new one (`window_height`).
+    glide: Glide,
+}
+
+/// How long the window takes to ease to a new height: View (Normal or
+/// Compact) or Window height changed while it shows (D63, round 5).
+pub const GLIDE: Duration = Duration::from_millis(240);
+/// Between two steps of a glide: a frame at 60 Hz.
+pub const GLIDE_STEP: Duration = Duration::from_millis(16);
+
+/// The window's height on its way from one height to another, eased out
+/// (fast, then settling), so a change of View or Window height is seen as
+/// the window growing or shrinking, not as a jump.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Glide {
+    from: f32,
+    to: f32,
+    /// When the glide began; `None` once it has landed.
+    start: Option<Instant>,
+}
+
+impl Glide {
+    /// The height at `now` for a window that should be `target` tall. A new
+    /// target starts a glide from wherever the height is; `ease` false (no
+    /// motion, or the window is about to show) lands on it at once.
+    pub fn toward(&mut self, target: f32, now: Instant, ease: bool) -> f32 {
+        let unset = self.start.is_none() && self.to == 0.0;
+        if !ease || unset {
+            *self = Glide {
+                from: target,
+                to: target,
+                start: None,
+            };
+            return target;
+        }
+        if (target - self.to).abs() >= 0.5 {
+            *self = Glide {
+                from: self.at(now),
+                to: target,
+                start: Some(now),
+            };
+        }
+        let at = self.at(now);
+        if !self.moving(now) {
+            self.start = None;
+        }
+        at
+    }
+
+    /// The height at `now`.
+    pub fn at(&self, now: Instant) -> f32 {
+        let Some(start) = self.start else {
+            return self.to;
+        };
+        let t = now.saturating_duration_since(start).as_secs_f32() / GLIDE.as_secs_f32();
+        if t >= 1.0 {
+            return self.to;
+        }
+        // Cubic ease-out.
+        let eased = 1.0 - (1.0 - t).powi(3);
+        self.from + (self.to - self.from) * eased
+    }
+
+    /// Still on its way at `now`: ask again in a frame (`GLIDE_STEP`).
+    pub fn moving(&self, now: Instant) -> bool {
+        self.start
+            .is_some_and(|s| now.saturating_duration_since(s) < GLIDE)
+    }
 }
 
 impl Session {
@@ -144,6 +212,7 @@ impl Session {
             latest: None,
             folders,
             disarm: slint::Timer::default(),
+            glide: Glide::default(),
         }
     }
 
@@ -195,13 +264,33 @@ impl Session {
         }
     }
 
-    /// The window's preferred height in logical pixels: as tall as the view
-    /// wants, up to the height limit (Settings, Window height); the view's
-    /// scroll area takes the rest.
+    /// The window's height in logical pixels, one for every view (D63): the
+    /// Window height setting, 85% of it with Compact rows
+    /// (`FlyoutWindow.content-height`). It does not follow the content, so
+    /// `Host::navigated` fits the window to the same height whatever view
+    /// or card shows, and its edges stay where they are; the view's scroll
+    /// area takes what does not fit.
     pub fn content_height(&self) -> Option<f32> {
         let ui = self.ui.as_ref()?;
         let limit = ui.global::<Theme>().get_height_limit();
         Some(ui.get_content_height().clamp(80.0, limit.max(80.0)))
+    }
+
+    /// The height to give the window at `now`: `content_height`, reached by
+    /// a glide of `GLIDE` when it changed while the window shows (View or
+    /// Window height in Settings). `ease` false (the window is about to
+    /// show, or a scene of the web demo starts) and `Theme.reduce-motion`
+    /// (Windows' animation effects off, the tests) land on it at once. While
+    /// `gliding`, the shell asks again every `GLIDE_STEP`.
+    pub fn window_height(&mut self, now: Instant, ease: bool) -> Option<f32> {
+        let target = self.content_height()?;
+        let still = self.ui.as_ref()?.global::<Theme>().get_reduce_motion();
+        Some(self.glide.toward(target, now, ease && !still))
+    }
+
+    /// The window's height is still on its way (`window_height`).
+    pub fn gliding(&self, now: Instant) -> bool {
+        self.glide.moving(now)
     }
 
     /// Fills again when the next armed action stops waiting.
@@ -260,7 +349,8 @@ pub fn back(host: &mut dyn Host) {
     navigated(host);
 }
 
-/// Escape: back, or in the hub hide the window.
+/// Escape: back (a card or the status layer closes, a page is left), or in
+/// the hub hide the window.
 pub fn escape(host: &mut dyn Host) {
     match host.session().router.escape() {
         Escape::Hide => host.hide(),
@@ -397,4 +487,55 @@ pub fn copy(host: &mut dyn Host, text: &str, done: Reply<bool>) {
 pub fn arrived(ui: &FlyoutWindow) {
     ui.global::<RowFocus>().invoke_cancel();
     ui.invoke_focus_top();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MS: fn(u64) -> Duration = Duration::from_millis;
+
+    #[test]
+    fn a_new_height_glides_out_and_lands() {
+        let t0 = Instant::now();
+        let mut g = Glide::default();
+        assert_eq!(g.toward(400.0, t0, true), 400.0, "the first height lands");
+        assert!(!g.moving(t0));
+        // Compact: 400 to 340, eased out.
+        assert_eq!(g.toward(340.0, t0, true), 400.0, "it starts where it was");
+        assert!(g.moving(t0));
+        let early = g.toward(340.0, t0 + GLIDE / 4, true);
+        let half = g.toward(340.0, t0 + GLIDE / 2, true);
+        assert!(
+            early < 400.0 && half < early && half > 340.0,
+            "{early} {half}"
+        );
+        assert!(
+            400.0 - half > 0.75 * 60.0,
+            "eased out: most of the way by half time ({half})"
+        );
+        assert_eq!(g.toward(340.0, t0 + GLIDE, true), 340.0);
+        assert!(!g.moving(t0 + GLIDE));
+    }
+
+    #[test]
+    fn a_change_on_the_way_starts_from_where_it_is() {
+        let t0 = Instant::now();
+        let mut g = Glide::default();
+        g.toward(400.0, t0, false);
+        g.toward(600.0, t0, true);
+        let mid = g.toward(600.0, t0 + MS(60), true);
+        assert_eq!(g.toward(500.0, t0 + MS(60), true), mid, "no jump");
+        assert!(g.moving(t0 + MS(60) + GLIDE - MS(1)));
+        assert_eq!(g.toward(500.0, t0 + MS(60) + GLIDE, true), 500.0);
+    }
+
+    #[test]
+    fn without_motion_it_lands_at_once() {
+        let t0 = Instant::now();
+        let mut g = Glide::default();
+        g.toward(400.0, t0, true);
+        assert_eq!(g.toward(600.0, t0, false), 600.0);
+        assert!(!g.moving(t0));
+    }
 }

@@ -3,7 +3,7 @@
 // height (D35), which apps it shows, and the files. Lane: settings and
 // about; owns this file, `settings-model.slint` and `src/view/settings.rs`.
 import {
-    Theme, TitleBar, ScrollArea, Section, SectionHeading, ToggleRow, ActionsRow,
+    Theme, TitleBar, DoneBar, ScrollArea, Section, SectionHeading, ToggleRow, ActionsRow,
     SmallButton, Banner, BannerKind, GlyphName, OpenLinks, SayLine, Label, WrapLabel, Product,
     Pressable
 } from "../widgets.slint";
@@ -49,6 +49,12 @@ component HeightChoice inherits SmallButton {
     }
 }
 
+// One of View's two choices (Normal, Compact): a button of the group, which
+// the tests count by this name.
+component ViewChoice inherits SmallButton {
+    checkable: true;
+}
+
 // Today's version line (`<p class="say" style="margin: 4px 10px 0">`),
 // drawn as today's, that opens About: it takes the focus (its ring 2 px
 // round the words) and a click, Enter or Space.
@@ -91,7 +97,9 @@ export component SettingsView inherits VerticalLayout {
     TitleBar {
         title: "Settings";
         back: true;
-        back-clicked => {
+        show-settings: true;
+        settings-active: true;
+        settings-clicked => {
             Nav.back();
         }
         close-clicked => {
@@ -198,14 +206,67 @@ export component SettingsView inherits VerticalLayout {
                 SectionHeading {
                     text: "Window";
                 }
-                ToggleRow {
-                    first: true;
-                    text: "Compact";
-                    hint: "One line for each app";
-                    checked: SettingsModel.compact;
-                    enabled: SettingsModel.window-enabled;
-                    toggled => {
-                        SettingsModel.setting("compact", !SettingsModel.compact);
+                // The view: Normal (two lines for each app, with its small
+                // chart) or Compact (one line, no chart). One group for a
+                // screen reader, the chosen one its Tab stop; the arrow
+                // keys move between the two.
+                VerticalLayout {
+                    accessible-role: groupbox;
+                    accessible-label: "View";
+                    accessible-description: "Normal shows each app's chart; Compact is one line for each app";
+
+                    VerticalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-top: 7px;
+                        Label {
+                            text: "View";
+                        }
+                        WrapLabel {
+                            text: "Normal shows each app's chart; Compact is one line for each app";
+                            font-size: Theme.text-small;
+                            color: Theme.muted;
+                        }
+                    }
+                    ActionsRow {
+                        v0 := ViewChoice {
+                            text: "Normal";
+                            tooltip: "Two lines for each app, with its chart";
+                            checked: !SettingsModel.compact;
+                            tab-stop: !SettingsModel.compact;
+                            enabled: SettingsModel.window-enabled;
+                            clicked => {
+                                if SettingsModel.compact {
+                                    SettingsModel.setting("compact", false);
+                                }
+                            }
+                            navigate(event) => {
+                                if event.text == Key.RightArrow || event.text == Key.DownArrow || event.text == Key.End {
+                                    v1.focus-me();
+                                    return accept;
+                                }
+                                reject
+                            }
+                        }
+                        v1 := ViewChoice {
+                            text: "Compact";
+                            tooltip: "One line for each app, no chart";
+                            checked: SettingsModel.compact;
+                            tab-stop: SettingsModel.compact;
+                            enabled: SettingsModel.window-enabled;
+                            clicked => {
+                                if !SettingsModel.compact {
+                                    SettingsModel.setting("compact", true);
+                                }
+                            }
+                            navigate(event) => {
+                                if event.text == Key.LeftArrow || event.text == Key.UpArrow || event.text == Key.Home {
+                                    v0.focus-me();
+                                    return accept;
+                                }
+                                reject
+                            }
+                        }
                     }
                 }
                 // A row like a switch's, with its three choices under the
@@ -219,7 +280,7 @@ export component SettingsView inherits VerticalLayout {
                 VerticalLayout {
                     accessible-role: groupbox;
                     accessible-label: "Window height";
-                    accessible-description: "How tall the window grows before the list scrolls";
+                    accessible-description: "How tall the window is; the list scrolls inside it";
 
                     VerticalLayout {
                         padding-left: 12px;
@@ -229,7 +290,7 @@ export component SettingsView inherits VerticalLayout {
                             text: "Window height";
                         }
                         WrapLabel {
-                            text: "How tall the window grows before the list scrolls";
+                            text: "How tall the window is; the list scrolls inside it";
                             font-size: Theme.text-small;
                             color: Theme.muted;
                         }
@@ -290,6 +351,7 @@ export component SettingsView inherits VerticalLayout {
                     text: app.name;
                     hint: app.hint;
                     checked: app.hosted;
+                    enabled: SettingsModel.apps-enabled;
                     toggled => {
                         SettingsModel.app-hosted(app.id, !app.hosted);
                     }
@@ -302,7 +364,7 @@ export component SettingsView inherits VerticalLayout {
                     padding-top: 12px + 6px;
                     padding-bottom: 10px + 12px;
                     SayLine {
-                        text: "Each app's panel has its other settings.";
+                        text: "Each app's card has its other settings, under More.";
                     }
                 }
             }
@@ -328,6 +390,11 @@ export component SettingsView inherits VerticalLayout {
                     }
                 }
             }
+        }
+    }
+    DoneBar {
+        clicked => {
+            Nav.back();
         }
     }
 }

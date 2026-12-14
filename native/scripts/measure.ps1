@@ -97,6 +97,14 @@ function Private-WorkingSet([int]$id, [string]$name) {
   }
   return $null
 }
+# The processor time (user and kernel) a process takes over some seconds.
+function Processor-Time([int]$id, [int]$seconds) {
+  $before = (Get-Process -Id $id).TotalProcessorTime
+  $t0 = Get-Date
+  Start-Sleep -Seconds $seconds
+  $after = (Get-Process -Id $id).TotalProcessorTime
+  return [ordered]@{ ms = [math]::Round(($after - $before).TotalMilliseconds, 1); seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1) }
+}
 function Sample([int]$id, [int]$count = 3) {
   $p = Get-Process -Id $id
   $name = $p.ProcessName
@@ -241,11 +249,15 @@ function Measure-Run([string]$exe, [string]$tag, [hashtable]$envVars) {
   Assert-Foreground $fg0 "after hiding"
   Wait-Since $tHide 5
   $run.points.hidden = Sample $p.Id 2
-  Log "  hidden: $($run.points.hidden.privateWorkingSetMb) MB private WS, $($run.points.hidden.privateBytesMb) MB private bytes, windows $($run.points.hidden.topLevelWindows)"
+  # The processor time the hidden app takes, before the drop: nothing of
+  # the window may still run (a transition's timer, a redraw).
+  $run.hiddenCpu = Processor-Time $p.Id 3
+  Log "  hidden: $($run.points.hidden.privateWorkingSetMb) MB private WS, $($run.points.hidden.privateBytesMb) MB private bytes, windows $($run.points.hidden.topLevelWindows), $($run.hiddenCpu.ms) ms of processor time in $($run.hiddenCpu.seconds) s"
   # Dropped (or kept) at 10 s, trimmed 2 s after a drop or at once when kept.
   Wait-Since $tHide 16
   $run.points.retired = Sample $p.Id
-  Log "  after drop or keep and trim: $($run.points.retired.privateWorkingSetMb) MB private WS, $($run.points.retired.privateBytesMb) MB private bytes, windows $($run.points.retired.topLevelWindows)"
+  $run.retiredCpu = Processor-Time $p.Id 10
+  Log "  after drop or keep and trim: $($run.points.retired.privateWorkingSetMb) MB private WS, $($run.points.retired.privateBytesMb) MB private bytes, windows $($run.points.retired.topLevelWindows), $($run.retiredCpu.ms) ms of processor time in $($run.retiredCpu.seconds) s"
 
   # More opens and closes: what each one leaves behind (a leak shows as
   # private bytes that keep growing). The window is on screen about 1 s each.

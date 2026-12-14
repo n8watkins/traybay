@@ -320,7 +320,7 @@ component CellMeasure inherits Rectangle {
     // Also measure the text as it is drawn, without tabular figures (for a
     // number the table shows: `tabular-extra`).
     in property <bool> plain;
-    out property <bool> wraps: !root.header && root.tag == "";
+    out property <bool> wraps: !root.header && root.tag == "" && !root.numeric;
     out property <length> pad-x: (root.first ? 12px : 6px) + (root.last ? 10px : 6px);
     // The texts are measured `scale` times their size and the widths divided
     // by it: Slint rounds a text's widths up to a whole pixel, and a table's

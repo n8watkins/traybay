@@ -2,14 +2,29 @@
 // view shows, and the requests a view makes. Rust (`view::router`) handles
 // them: Back returns to the view before, Escape goes back or, in the hub,
 // hides the window. Every open by the tray icon shows the hub.
+//
+// Three of the views are cards that open in place, not pages: an app's
+// (`panel`, under its row in the hub or in All apps), the status details
+// and the resource history (`details` and `history`, under the hub's
+// tiles). While one shows, `page` is the page it is on; otherwise `page`
+// is `view`. Going to the card that shows already closes it, as Back and
+// Escape do.
 export enum View { hub, all-apps, panel, details, settings, about, history }
 
 export global Nav {
     in-out property <View> view: View.hub;
+    // The page that shows: `view`, or the page of the card that `view` is.
+    in-out property <View> page: View.hub;
+    // The app of the card or view that shows, "" for none.
+    in-out property <string> id;
     // The view's title as its title bar says it (the product's name,
     // "Settings", the app's name), for the screen reader when the view opens
     // (Rust sets it on every fill).
     in-out property <string> title;
+    // Counts the times a page came to show (Rust adds one): the window's
+    // focus goes to the page's top then, and stays where it is while a
+    // card opens or closes on the page that shows.
+    in-out property <int> visit;
     // Open a view; `id` names the app for a panel or an app's history.
     callback go(view: View, id: string);
     callback back();

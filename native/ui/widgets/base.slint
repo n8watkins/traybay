@@ -4,13 +4,13 @@
 // test).
 import { Theme } from "../theme.slint";
 
-// The window's own small glyphs (app/ui/src/components/Glyph.tsx), 16 x 16,
+// The window's own small glyphs (first drawn for the Tauri app's window), 16 x 16,
 // recoloured with `colorize`. Decorative only: every control that shows
-// one has its own accessible label. `box-check` is the bottom bar's ticked
-// box (approved 2026-11-26).
+// one has its own accessible label. `chevron` points right (it leads
+// somewhere, or opens what is closed), `chevron-down` marks what is open.
 export enum GlyphName {
-    none, play, stop, restart, back, close, gear, check, box, box-check,
-    history, file, folder, web, copy, info, update, chevron,
+    none, play, stop, restart, back, close, gear, check,
+    history, file, folder, web, copy, info, update, chevron, chevron-down,
 }
 
 export component Glyph inherits Image {
@@ -26,8 +26,7 @@ export component Glyph inherits Image {
         : root.name == GlyphName.close ? @image-url("../glyphs/close.svg")
         : root.name == GlyphName.gear ? @image-url("../glyphs/gear.svg")
         : root.name == GlyphName.check ? @image-url("../glyphs/check.svg")
-        : root.name == GlyphName.box ? @image-url("../glyphs/box.svg")
-        : root.name == GlyphName.box-check ? @image-url("../glyphs/box-check.svg")
+        : root.name == GlyphName.chevron-down ? @image-url("../glyphs/chevron-down.svg")
         : root.name == GlyphName.history ? @image-url("../glyphs/history.svg")
         : root.name == GlyphName.file ? @image-url("../glyphs/file.svg")
         : root.name == GlyphName.folder ? @image-url("../glyphs/folder.svg")

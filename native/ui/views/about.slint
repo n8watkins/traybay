@@ -1,7 +1,7 @@
 // About Traybay (the version line at the end of `Settings.tsx`, on a view of
 // its own). Lane: settings and about; owns this file, `about-model.slint`
 // and `src/view/about.rs`.
-import { Theme, TitleBar, ScrollArea, SayLine, LinkButton, GlyphName, Product } from "../widgets.slint";
+import { Theme, TitleBar, ScrollArea, Label, LinkButton, GlyphName, Product, DoneBar, Section, SectionHeading, KeyValues } from "../widgets.slint";
 import { Nav } from "../nav.slint";
 import { AboutModel } from "about-model.slint";
 
@@ -9,11 +9,9 @@ export component AboutView inherits VerticalLayout {
     TitleBar {
         title: "About " + Product.name;
         back: true;
+        back-arrow: true;
         back-clicked => {
             Nav.back();
-        }
-        close-clicked => {
-            Nav.close();
         }
     }
     ScrollArea {
@@ -24,19 +22,60 @@ export component AboutView inherits VerticalLayout {
             padding-bottom: Theme.section-gap;
             spacing: Theme.section-gap;
 
-            SayLine {
-                text: AboutModel.version-line;
-            }
-            if AboutModel.release-text != "": HorizontalLayout {
+            // The logo, and beside it the version with the release page
+            // under it while an update names one.
+            HorizontalLayout {
                 alignment: start;
-                LinkButton {
-                    glyph: GlyphName.web;
-                    text: AboutModel.release-text;
-                    clicked => {
-                        AboutModel.open-release();
+                spacing: 12px;
+                padding-left: 4px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        width: 40px;
+                        height: 40px;
+                        source: @image-url("../../icons/128x128.png");
+                        image-fit: contain;
+                        accessible-role: none;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Label {
+                        text: AboutModel.version-line;
+                        font-size: Theme.text-title;
+                        font-weight: Theme.weight-bold;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: self.text;
+                    }
+                    if AboutModel.release-text != "": HorizontalLayout {
+                        alignment: start;
+                        LinkButton {
+                            glyph: GlyphName.web;
+                            text: AboutModel.release-text;
+                            clicked => {
+                                AboutModel.open-release();
+                            }
+                        }
                     }
                 }
             }
+            if AboutModel.facts.length > 0: Section {
+                label: "Right now";
+                SectionHeading {
+                    text: "Right now";
+                }
+                KeyValues {
+                    items: AboutModel.facts;
+                }
+            }
+        }
+    }
+    DoneBar {
+        clicked => {
+            Nav.back();
         }
     }
 }

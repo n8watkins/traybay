@@ -14,15 +14,36 @@ export struct HubProblem {
     message: string,
 }
 
+// One thing that is wrong, for the status layer: its words in full, and
+// whether it is a problem (red) or needs attention (amber).
+export struct HubIssue {
+    text: string,
+    problem: bool,
+}
+
 export global HubModel {
-    // The title bar: the level pill and the summary next to it.
+    // The title bar's level pill.
     in-out property <Level> level: Level.off;
+    // The pill's words, with a count when several things are wrong
+    // ("Needs attention · 2"), and the level's words alone.
     in-out property <string> level-text: "Idle";
-    in-out property <string> summary;
-    // The summary's words for a screen reader, in full.
-    in-out property <string> summary-label;
-    // The amber line under it: the reason, "" when nothing is wrong.
+    in-out property <string> level-words: "Idle";
+    in-out property <[HubIssue]> issues;
+    // What is wrong, "" when nothing is: the pill opens it as a layer.
     in-out property <string> alert;
+    // A row of the list already says what is wrong (its line, in its
+    // tone's color), so the line under the title bar is left out.
+    in-out property <bool> alert-carried;
+    // The layer with what is wrong shows.
+    // The summary line: how many apps run and their memory ("3 of 4
+    // running · 1.9 GB in all"), and the last 15 minutes of all the apps
+    // together.
+    in-out property <string> summary-label;
+    in-out property <string> summary-spark-line;
+    in-out property <string> summary-spark-fill;
+    // What Traybay itself costs, under the summary line ("Traybay 13 MB ·
+    // 0.1% CPU"); its window and the pressure it sent are in About.
+    in-out property <string> own;
     // The update banner (`format::update_line`).
     in-out property <bool> update-shown;
     in-out property <bool> update-problem;
@@ -39,19 +60,12 @@ export global HubModel {
     in-out property <string> more;
     // "No apps yet. ..." when the hub has no app at all, else "".
     in-out property <string> empty;
-    // Traybay's own row (id `traybay`).
-    in-out property <RowData> tray;
     // The bottom bar.
-    in-out property <string> sign-in-text;
-    in-out property <bool> sign-in-checked;
-    in-out property <bool> sign-in-enabled: true;
-    in-out property <string> sign-in-tooltip;
     in-out property <[BarLink]> links;
 
     // An app row's Start or Stop: the app's id and the action's.
     callback act(id: string, action: string);
     callback update-secondary-clicked();
     callback update-primary-clicked();
-    callback toggle-sign-in();
     callback open-log();
 }

@@ -30,7 +30,8 @@ use crate::view::session::{self, Session};
 
 /// How long a hidden window is kept before it is dropped (D17).
 pub const KEEP_HIDDEN: Duration = Duration::from_secs(10);
-/// The window's width in logical pixels; its height follows its content.
+/// The window's width in logical pixels; its height is the Window height
+/// setting's (`Session::content_height`).
 const WIDTH: f64 = 380.0;
 /// After a drop, how long to wait before trimming (what the window left
 /// behind is freed by then).
@@ -53,6 +54,9 @@ pub struct Hub {
     wait: slint::Timer,
     retire: slint::Timer,
     trim: slint::Timer,
+    /// The next step of a glide to a new height (`place`); runs only while
+    /// the height is on its way.
+    glide: slint::Timer,
     /// Where the window says it opened or closed (`Command::WindowOpen`).
     host: Option<Sender<Command>>,
     /// The window opened on a view: put the focus at its top once shown.
@@ -77,6 +81,7 @@ impl Hub {
             wait: slint::Timer::default(),
             retire: slint::Timer::default(),
             trim: slint::Timer::default(),
+            glide: slint::Timer::default(),
             host: None,
             pending_focus: false,
             placed: None,
@@ -219,6 +224,13 @@ impl Hub {
         }
     }
 
+    /// The next step of the window's glide to a new height, while it shows.
+    fn glide_step(&mut self) {
+        if self.life.visible() {
+            self.place(Place::Fit);
+        }
+    }
+
     /// The display scale changed under a shown window.
     pub fn rescaled(&mut self) {
         if self.life.visible() {
@@ -240,6 +252,7 @@ impl Hub {
                     self.wait.stop();
                     self.retire.stop();
                     self.trim.stop();
+                    self.glide.stop();
                 }
                 Step::Create => match create() {
                     Ok(ui) => {
@@ -266,6 +279,7 @@ impl Hub {
                 }
                 Step::Reveal { activate } => self.reveal_native(activate),
                 Step::Hide => {
+                    self.glide.stop();
                     if let Some(hwnd) = self.hwnd {
                         traybay_platform::window::hide(hwnd);
                     }
@@ -324,6 +338,9 @@ impl Hub {
         if let Some(ui) = &self.session.ui {
             let theme = ui.global::<Theme>();
             crate::view::theme::apply(&theme, &crate::view::theme::for_window(ui.window()));
+            // No transitions where the user asked Windows for none (and in
+            // the tests, which look at what shows when one is over).
+            theme.set_reduce_motion(cfg!(test) || traybay_platform::contrast::reduce_motion());
             if let Some(snapshot) = &self.session.latest {
                 crate::view::theme::apply_settings(&theme, &snapshot.settings);
             }
@@ -383,7 +400,12 @@ impl Hub {
     /// visible on a real desktop (D36).
     fn place(&mut self, how: Place) {
         let log = how == Place::Reveal;
-        let (Some(hwnd), Some(content)) = (self.hwnd, self.session.content_height()) else {
+        let now = Instant::now();
+        // A new height while the window shows (View or Window height in
+        // Settings) is reached by a glide, a step each frame; showing, or
+        // placed again, it lands at once.
+        let content = self.session.window_height(now, how == Place::Fit);
+        let (Some(hwnd), Some(content)) = (self.hwnd, content) else {
             return;
         };
         let test = test_anchor(std::env::var("TRAYBAY_ANCHOR").ok().as_deref());
@@ -411,8 +433,8 @@ impl Hub {
         // area by the taskbar, bottom-right by default.
         let anchor = anchor.unwrap_or(Rect::new(work.right(), work.bottom(), 1, 1));
         let scale = monitor.scale;
-        // As tall as the view wants, up to the height-limit setting; the
-        // view's scroll area takes the rest (`Session::content_height`).
+        // As tall as the Window height setting says, whatever shows (D63);
+        // the view's scroll area takes the rest (`Session::content_height`).
         let content = f64::from(content);
         let width = (WIDTH * scale).round() as i32;
         let wanted = (content * scale).round() as i32;
@@ -424,8 +446,24 @@ impl Hub {
         let (l, t, r, b) = traybay_platform::window::frame_insets(hwnd).unwrap_or((0, 0, 0, 0));
         let frame = (spot.x - l, spot.y - t, width + l + r, height + t + b);
         if how != Place::Fit || self.placed != Some(frame) {
+            // Slint is told the size too. It made the window at the size
+            // its content asked for, and applies that size again after a
+            // size it was not told of; with one height for every view
+            // (D63) no later change of the content would put it right.
+            if let Some(ui) = self.session.ui.as_ref() {
+                ui.window()
+                    .set_size(slint::PhysicalSize::new(width as u32, height as u32));
+            }
             traybay_platform::window::set_rect(hwnd, frame.0, frame.1, frame.2, frame.3);
             self.placed = Some(frame);
+        }
+        if self.session.gliding(now) {
+            self.glide
+                .start(slint::TimerMode::SingleShot, session::GLIDE_STEP, || {
+                    crate::shell::with(|s| s.hub.glide_step())
+                });
+        } else {
+            self.glide.stop();
         }
         if log {
             info!(

@@ -30,6 +30,8 @@ export global AllAppsModel {
     // The longer of Pin and Unpin: every row's button is as wide, so the
     // figures line up.
     in-out property <string> pin-widest;
+    // False while the settings file does not read: the host refuses a pin.
+    in-out property <bool> pin-enabled: true;
     // A row's button: the app and the action it shows, by their ids.
     callback act(id: string, action: string);
     // A row's Pin or Unpin: the app, and whether it should be pinned.

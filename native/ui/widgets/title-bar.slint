@@ -1,97 +1,43 @@
 // The window's title bar (`.head`) and bottom bar (`.foot`).
 //
-// The hub's title bar carries the summary next to the level pill ("1.9 GB",
-// approved 2026-11-25, N8's memory in all, the owner's choice of 2026-11-29),
-// also when something is wrong; hovering it shows the words in full ("3 of 4
-// running · N8 1.9 GB in all"), and it opens the status details. Everything
-// in it shares one vertical centre line.
+// The hub's title bar carries the level pill as a button (`pill-opens`):
+// it opens what is wrong, or the status details when nothing is. The
+// figures that were beside it are the hub's tiles now. Everything in the
+// bar shares one vertical centre line.
 //
 // Both bars take data, not child controls: their controls never scroll the
 // list when they take the focus, and a screen never adds a control to them.
 import { Theme, Level, Product } from "../theme.slint";
 import { Glyph, GlyphName, Label, Pressable } from "base.slint";
-import { IconButton, LinkButton, LinkSwitch } from "buttons.slint";
-import { AppIcon, AppMark, Pill } from "status.slint";
+import { IconButton, LinkButton, SmallButton } from "buttons.slint";
+import { AppIcon, AppMark, Pill, PillButton } from "status.slint";
 
-// One of a panel's buttons in its title bar (Stop, Restart), from Rust
-// (`view::action`): its words, tooltip, state and whether it is armed.
+// One of an app's main actions (Stop or Start, Restart), from Rust
+// (`view::action`): its glyph, its word, what a screen reader says, its
+// tooltip, its state and whether it is armed. A panel shows them in its
+// first card.
 export struct BarAction {
     id: string,
     glyph: GlyphName,
-    glyph-size: length,
+    text: string,
     label: string,
     tooltip: string,
     enabled: bool,
     armed: bool,
 }
 
-// Whether the hub's summary is cut with an ellipsis, for the tests: the bar
-// must fit "1.9 GB" beside the "Needs attention" pill.
-export global TitleProbe {
-    in-out property <bool> summary-cut;
-}
-
-// The summary, a quiet button.
-component Summary {
-    in property <string> text;
-    in property <string> label: root.text;
-    in property <bool> demo-hover;
-    in property <bool> demo-focus;
-    callback clicked();
-
-    forward-focus: p;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-description: "Opens status details";
-    accessible-action-default => {
-        root.clicked();
-    }
-    horizontal-stretch: 0;
-    // The first thing to give way when the bar is full.
-    min-width: 0px;
-    preferred-width: l.preferred-width;
-    height: 20px;
-
-    property <bool> cut: l.preferred-width > root.width + 0.5px;
-    changed cut => {
-        TitleProbe.summary-cut = self.cut;
-    }
-    init => {
-        TitleProbe.summary-cut = self.cut;
-    }
-
-    p := Pressable {
-        width: 100%;
-        height: 100%;
-        // The words a screen reader gets, in full ("3 of 4 running · N8 1.9
-        // GB in all"), as the figure alone says less.
-        tooltip: root.label;
-        in-bar: true;
-        ring-radius: 4px;
-        demo-hover: root.demo-hover;
-        demo-focus: root.demo-focus;
-        clicked => {
-            root.clicked();
-        }
-
-        l := HorizontalLayout {
-            Label {
-                text: root.text;
-                font-size: Theme.text-small;
-                color: p.hovered ? Theme.fg : Theme.muted;
-                height: 20px;
-            }
-        }
-    }
-}
-
-// The title bar. The hub's has the Traybay icon, "Traybay", the level pill and
-// the summary; a panel's has Back, the app's small icon, its name (elided),
-// its pill and its `actions`; other views Back and their title.
+// The title bar. The hub's has the Traybay icon, "Traybay" and the level
+// pill, a button; a panel's has Back, the app's small icon, its name
+// (elided) and its pill; Settings its title, its gear drawn pressed in and
+// Hide; History, All apps and About a back arrow and their title.
 export component TitleBar {
     in property <string> title: Product.name;
-    // Back instead of the logo.
+    // A page's bar: no logo, and the title may shorten.
     in property <bool> back;
+    // A page left by going back (History, All apps, About): a back arrow
+    // at the left, beside the title, and no Hide at the right, which would
+    // read as closing the window. Settings has its gear for that instead.
+    in property <bool> back-arrow;
     // An app's small icon after Back (a panel).
     in property <bool> show-icon;
     in property <AppMark> icon;
@@ -99,18 +45,26 @@ export component TitleBar {
     in property <bool> show-pill;
     in property <Level> level: Level.ok;
     in property <string> level-text;
-    in property <string> summary;
-    in property <string> summary-label: root.summary;
+    // The pill is a button (the hub's): its tooltip, what a press does for
+    // a screen reader, and whether what it opens is open now (the layer).
+    in property <bool> pill-opens;
+    in property <string> pill-tooltip;
+    in property <string> pill-hint;
+    in property <bool> pill-expandable;
+    in property <bool> pill-expanded;
+    // Going up, it puts the keyboard focus on the pill.
+    in property <int> pill-focus-serial;
     in property <bool> show-settings;
-    in property <[BarAction]> actions;
+    // Settings (or About behind it) is what shows: the gear is drawn
+    // pressed in, and a press on it leaves, as it entered.
+    in property <bool> settings-active;
     in property <bool> compact: Theme.compact;
-    in property <bool> demo-summary-hover;
+    in property <bool> demo-pill-hover;
     in property <bool> demo-close-hover;
-    callback back-clicked();
     callback settings-clicked();
     callback close-clicked();
-    callback summary-clicked();
-    callback action-clicked(id: string);
+    callback back-clicked();
+    callback pill-clicked();
 
     accessible-role: window-title-bar;
     accessible-label: root.title;
@@ -118,19 +72,16 @@ export component TitleBar {
 
     l := HorizontalLayout {
         // `.head { padding: 12px 10px 8px 14px; gap: 10px }`, a crumb from
-        // 8px; compact 8px 8px 6px 12px and 8 px apart. The hub's bar is
-        // tighter, so the summary fits beside the widest pill (the owner's
-        // choice of 2026-11-27): 8 px from the logo to the title, 6 px
-        // between the rest, and the summary itself takes the room before
-        // the buttons, where a crumb has today's `.grow` with a gap on
-        // either side.
+        // 8px; compact 8px 8px 6px 12px and 8 px apart.
         padding-top: root.compact ? 8px : 12px;
         padding-bottom: root.compact ? 6px : 8px;
         padding-right: root.compact ? 8px : 10px;
-        padding-left: root.back ? 8px : root.compact ? 12px : 14px;
-        spacing: !root.back ? 6px : root.compact ? 8px : 10px;
+        // With the back arrow its glyph sits where a title starts, the
+        // button's own room round it.
+        padding-left: root.back-arrow ? (root.compact ? 6px : 8px) : root.compact ? 12px : 14px;
+        spacing: root.back-arrow ? 6px : root.compact ? 8px : 10px;
 
-        if root.back: VerticalLayout {
+        if root.back-arrow: VerticalLayout {
             alignment: center;
             IconButton {
                 glyph: GlyphName.back;
@@ -145,7 +96,6 @@ export component TitleBar {
         }
         if !root.back: VerticalLayout {
             alignment: center;
-            padding-right: 2px;
             Image {
                 source: @image-url("../../icons/128x128.png");
                 width: Theme.logo;
@@ -179,54 +129,40 @@ export component TitleBar {
                 accessible-label: self.text;
             }
         }
-        if root.show-pill: VerticalLayout {
+        if root.show-pill && !root.pill-opens: VerticalLayout {
             alignment: center;
             Pill {
                 level: root.level;
                 text: root.level-text;
             }
         }
-        if root.summary != "": HorizontalLayout {
-            horizontal-stretch: 1;
-            alignment: start;
-            VerticalLayout {
-                alignment: center;
-                Summary {
-                    text: root.summary;
-                    label: root.summary-label;
-                    demo-hover: root.demo-summary-hover;
-                    clicked => {
-                        root.summary-clicked();
-                    }
+        if root.show-pill && root.pill-opens: VerticalLayout {
+            alignment: center;
+            PillButton {
+                level: root.level;
+                text: root.level-text;
+                tooltip: root.pill-tooltip;
+                hint: root.pill-hint;
+                expandable: root.pill-expandable;
+                expanded: root.pill-expanded;
+                focus-serial: root.pill-focus-serial;
+                demo-hover: root.demo-pill-hover;
+                clicked => {
+                    root.pill-clicked();
                 }
             }
         }
         // The room between the title and the buttons (`.grow`).
-        if root.summary == "": Rectangle {
+        Rectangle {
             horizontal-stretch: 1;
-        }
-        for action in root.actions: VerticalLayout {
-            alignment: center;
-            IconButton {
-                glyph: action.glyph;
-                glyph-size: action.glyph-size;
-                label: action.label;
-                tooltip: action.tooltip;
-                enabled: action.enabled;
-                armed: action.armed;
-                compact: false;
-                in-bar: true;
-                clicked => {
-                    root.action-clicked(action.id);
-                }
-            }
         }
         if root.show-settings: VerticalLayout {
             alignment: center;
             IconButton {
                 glyph: GlyphName.gear;
-                label: "Settings";
-                tooltip: "Settings";
+                label: root.settings-active ? "Close Settings" : "Settings";
+                tooltip: root.settings-active ? "Close Settings" : "Settings";
+                active: root.settings-active;
                 compact: false;
                 in-bar: true;
                 clicked => {
@@ -234,7 +170,7 @@ export component TitleBar {
                 }
             }
         }
-        VerticalLayout {
+        if !root.back-arrow: VerticalLayout {
             alignment: center;
             IconButton {
                 glyph: GlyphName.close;
@@ -261,15 +197,11 @@ export struct BarLink {
     enabled: bool,
 }
 
-// The bottom bar (`.foot`): a line above, the switch link at the left
-// ("Start at sign-in", when `switch-text` is set), the links at the right.
+// The bottom bar (`.foot`): a line above, then the links, which lead to
+// other views or files. It holds no setting: Start at sign-in is in
+// Settings, with the other choices made once.
 export component BottomBar {
-    in property <string> switch-text;
-    in property <bool> switch-checked;
-    in property <bool> switch-enabled: true;
-    in property <string> switch-tooltip;
     in property <[BarLink]> links;
-    callback switch-toggled();
     callback link-clicked(key: string);
 
     accessible-role: none;
@@ -288,19 +220,6 @@ export component BottomBar {
         padding-bottom: 5px;
         spacing: 2px;
 
-        if root.switch-text != "": LinkSwitch {
-            text: root.switch-text;
-            checked: root.switch-checked;
-            enabled: root.switch-enabled;
-            tooltip: root.switch-tooltip;
-            in-bar: true;
-            toggled => {
-                root.switch-toggled();
-            }
-        }
-        Rectangle {
-            horizontal-stretch: 1;
-        }
         for link in root.links: LinkButton {
             glyph: link.glyph;
             text: link.text;
@@ -309,6 +228,42 @@ export component BottomBar {
             in-bar: true;
             clicked => {
                 root.link-clicked(link.key);
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+// A page's way out, the same on every page (Settings, About, All apps,
+// Resource history), as Pulse's Settings has it: "Done" across the foot of
+// the window, which stays in place under the page's list. Escape does the
+// same.
+export component DoneBar {
+    callback clicked();
+
+    accessible-role: none;
+    min-height: l.preferred-height;
+
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.line;
+    }
+
+    l := HorizontalLayout {
+        padding-left: Theme.gutter;
+        padding-right: Theme.gutter;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        SmallButton {
+            text: "Done";
+            primary: true;
+            in-bar: true;
+            horizontal-stretch: 1;
+            clicked => {
+                root.clicked();
             }
         }
     }
