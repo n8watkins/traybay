@@ -58,6 +58,51 @@ export function ready() {
   canvas.dataset.ready = "true";
   canvas.dispatchEvent(new CustomEvent("traybay-demo-ready", { bubbles: true }));
 }
+// winit writes the window's layout limits into the canvas's inline style
+// (a `max-width` of 1 px, since the window's size is set from Rust), which
+// collapses the canvas on any host page that does not override it. The
+// canvas takes no limits: its inline style says so with !important (which
+// beats a page's own rules) and ignores later writes of them.
+export function free_canvas() {
+  const canvas = document.getElementById("canvas");
+  if (!canvas) return;
+  const style = canvas.style;
+  const free = { "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0" };
+  const set = style.setProperty.bind(style);
+  const remove = style.removeProperty.bind(style);
+  for (const [name, value] of Object.entries(free)) set(name, value, "important");
+  style.setProperty = (name, value, priority) => (name in free ? undefined : set(name, value, priority));
+  style.removeProperty = (name) => (name in free ? "" : remove(name));
+  true_device_pixels(canvas);
+}
+// winit sizes the canvas's drawing buffer from the resize observer's
+// `devicePixelContentBoxSize`, and the window's scale from
+// `devicePixelRatio`. When a browser reports the first in CSS pixels while
+// the second is 2.625 (DevTools' device mode, Playwright's
+// `deviceScaleFactor`, some embedded views), the buffer stays 380 x 400 and
+// the window is drawn 2.6 times too large and cropped. For this canvas only,
+// a size that is not its CSS size times the ratio (within a pixel) is
+// replaced by that product.
+function true_device_pixels(canvas) {
+  const proto = globalThis.ResizeObserverEntry && ResizeObserverEntry.prototype;
+  const own = proto && Object.getOwnPropertyDescriptor(proto, "devicePixelContentBoxSize");
+  if (!own || !own.get) return;
+  Object.defineProperty(proto, "devicePixelContentBoxSize", {
+    ...own,
+    get() {
+      const reported = own.get.call(this);
+      if (this.target !== canvas) return reported;
+      const css = this.contentBoxSize && this.contentBoxSize[0];
+      const device = reported && reported[0];
+      if (!css || !device) return reported;
+      const ratio = devicePixelRatio;
+      const want = { inlineSize: css.inlineSize * ratio, blockSize: css.blockSize * ratio };
+      const near = (a, b) => Math.abs(a - b) <= 1;
+      if (near(device.inlineSize, want.inlineSize) && near(device.blockSize, want.blockSize)) return reported;
+      return [{ inlineSize: Math.round(want.inlineSize), blockSize: Math.round(want.blockSize) }];
+    },
+  });
+}
 export function failed(message) {
   const canvas = document.getElementById("canvas");
   if (!canvas) return;
@@ -71,6 +116,7 @@ extern "C" {
     fn prefers(query: &str) -> bool;
     fn mark(name: &str, value: &str);
     fn ready();
+    fn free_canvas();
     fn failed(message: &str);
 }
 
@@ -186,6 +232,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let font = crate::test_font::TestFont::new()?;
     // Inter stays registered for as long as the page lives.
     std::mem::forget(font);
+    free_canvas();
     let ui = FlyoutWindow::new()?;
     hear_window(&ui);
     let mut session = Session::new(Folders::under(Path::new("/traybay")), &SAMPLE);

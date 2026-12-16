@@ -4,6 +4,31 @@
   "repository": "n8watkins/n8tray",
   "releases": [
     {
+      "version": "0.10.1",
+      "tag": "v0.10.1",
+      "date": "2026-12-13",
+      "time": "2026-12-14T07:51:21Z",
+      "url": "https://github.com/n8watkins/traybay/releases/tag/v0.10.1",
+      "previous": "v0.10.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "web-demo",
+          "text": "Draw at the screen's pixel ratio on phones and scaled displays",
+          "breaking": false,
+          "pr": 133,
+          "prUrl": "https://github.com/n8watkins/traybay/pull/133",
+          "commit": "777bdca217d3dfa2a5598fde3c72708073a0b508",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/777bdca217d3dfa2a5598fde3c72708073a0b508"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.10.0",
       "tag": "v0.10.0",
       "date": "2026-12-13",
