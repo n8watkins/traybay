@@ -1460,14 +1460,35 @@ fn tray_with_settings(settings: serde_json::Value) -> Tray {
     Tray::with(Some(&settings.to_string()), None)
 }
 
+/// Waits until the settings file on disk satisfies `check`.
+fn wait_settings_file(
+    tray: &Tray,
+    what: &str,
+    check: impl Fn(&serde_json::Value) -> bool,
+) -> serde_json::Value {
+    let end = Instant::now() + DEADLINE;
+    loop {
+        let text = std::fs::read_to_string(&tray.folders.settings_file).unwrap_or_default();
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
+            && check(&value)
+        {
+            return value;
+        }
+        assert!(Instant::now() < end, "timed out waiting for {what}: {text}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// A 0.6.0 settings file with the low-memory notification on and settings
 /// for the dropped WSL Memory built-in: the host runs with it as usual, no
-/// error and no problem row, and a change saves the file with both kept (D34).
+/// error and no problem row, and writes it again as schema 2 without those
+/// keys, once, at start (D73).
 #[test]
-fn a_0_6_settings_file_runs_and_saves_cleanly() {
+fn a_0_6_settings_file_runs_and_is_migrated_at_start() {
     let tray = tray_with_settings(json!({
         "schemaVersion": 1,
         "notifications": true,
+        "later": { "kept": true },
         "memory": { "attentionBelowGiB": 3, "problemBelowGiB": 1.5, "notify": true },
         "apps": { "wslmemory": { "enabled": true, "autoStart": true, "ownIcon": false, "pinned": true } },
         "wslMemory": { "distro": "Ubuntu-24.04", "greenAboveGiB": 4 }
@@ -1476,15 +1497,91 @@ fn a_0_6_settings_file_runs_and_saves_cleanly() {
     assert_eq!(snapshot.settings.error, None);
     assert!(snapshot.problems.is_empty(), "{:?}", snapshot.problems);
     assert!(snapshot.apps.iter().all(|a| a.id != "wslmemory"));
+    let saved = wait_settings_file(&tray, "the migrated file", |v| v["schemaVersion"] == 2);
+    assert!(saved["memory"].get("notify").is_none(), "{saved}");
+    assert!(saved.get("wslMemory").is_none(), "{saved}");
+    assert!(saved["apps"].get("wslmemory").is_none(), "{saved}");
+    assert_eq!(saved["later"]["kept"], true);
+    assert_eq!(saved["memory"]["attentionBelowGiB"], 3.0);
+}
+
+/// Settings of an app with no manifest are noted at the first start that
+/// finds it gone and removed after 30 days; an app that has its manifest
+/// keeps its entry (D73).
+#[test]
+fn settings_of_an_app_that_is_gone_are_forgotten_after_30_days() {
+    let long_ago = (chrono::Utc::now() - chrono::Duration::days(31)).to_rfc3339();
+    let recent = (chrono::Utc::now() - chrono::Duration::days(3)).to_rfc3339();
+    let tray = tray_with_settings(json!({
+        "schemaVersion": 2,
+        "apps": {
+            "forgotten": { "pinned": false, "missingSince": long_ago },
+            "waiting": { "pinned": false, "missingSince": recent },
+            "newlygone": { "pinned": false },
+            "present": { "autoStart": false, "missingSince": recent }
+        }
+    }));
+    tray.write_manifest(
+        "present",
+        fake_manifest(
+            "present",
+            json!({ "type": "file", "intervalSeconds": 1 }),
+            &["--status", "file", "--interval-seconds", "1"],
+            json!({}),
+        ),
+    );
+    let saved = wait_settings_file(&tray, "the entries noted and forgotten", |v| {
+        v["apps"].get("forgotten").is_none()
+            && v["apps"]["newlygone"]["missingSince"].is_string()
+            && v["apps"]["present"].get("missingSince").is_none()
+    });
+    let same_day = |text: &serde_json::Value| {
+        chrono::DateTime::parse_from_rfc3339(text.as_str().unwrap()).unwrap()
+    };
+    assert_eq!(
+        same_day(&saved["apps"]["waiting"]["missingSince"]),
+        same_day(&json!(recent)),
+        "{saved}"
+    );
+    assert_eq!(saved["apps"]["waiting"]["pinned"], false);
+    assert_eq!(saved["apps"]["present"]["autoStart"], false);
+}
+
+/// A hand edit applies by itself, without Reload settings (D73): a changed
+/// value, then a typo that is told with its line while the last good copy
+/// runs, then the fix. Saving still works afterwards.
+#[test]
+fn a_hand_edit_of_the_settings_applies_without_a_click() {
+    let tray = tray_with_settings(json!({ "schemaVersion": 2 }));
+    tray.wait("a snapshot", |s| s.settings.notifications);
+    let file = &tray.folders.settings_file;
+
+    std::fs::write(file, r#"{ "schemaVersion": 2, "notifications": false }"#).unwrap();
+    tray.wait("the edit read", |s| !s.settings.notifications);
+
+    std::fs::write(file, "{\n  \"schemaVersion\": 2\n  \"compact\": true\n}").unwrap();
+    let broken = tray.wait("the typo told", |s| {
+        s.settings
+            .error
+            .as_deref()
+            .is_some_and(|e| e.contains("line 3"))
+    });
+    assert!(!broken.settings.notifications, "the last good copy runs");
+
+    std::fs::write(
+        file,
+        r#"{ "schemaVersion": 2, "notifications": false, "compact": true }"#,
+    )
+    .unwrap();
+    tray.wait("the fix read", |s| {
+        s.settings.error.is_none() && s.settings.compact
+    });
+
     tray.send(HostCommand::SetUpdateMode(UpdateMode::Off));
     tray.wait("the change", |s| s.settings.update_mode == "off");
-    let saved: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&tray.folders.settings_file).unwrap())
-            .unwrap();
-    assert_eq!(saved["updates"]["check"], false);
-    assert_eq!(saved["memory"]["notify"], true);
-    assert_eq!(saved["apps"]["wslmemory"]["autoStart"], true);
-    assert_eq!(saved["wslMemory"]["distro"], "Ubuntu-24.04");
+    let saved = wait_settings_file(&tray, "the save", |v| v["updates"]["check"] == false);
+    assert_eq!(saved["compact"], true);
+    assert_eq!(saved["notifications"], false);
 }
 
 /// Compact and the window height (D35) are global settings: normal and short
@@ -1496,7 +1593,7 @@ fn compact_and_the_window_height_persist_across_a_restart() {
     let mut tray = tray_with_settings(json!({
         "schemaVersion": 1,
         "notifications": false,
-        "wslMemory": { "distro": "Ubuntu-24.04" }
+        "futureSection": { "distro": "Ubuntu-24.04" }
     }));
     let first = tray.wait("a snapshot", |s| s.tray.rss_mb > 0.0);
     assert!(!first.settings.compact);
@@ -1516,7 +1613,7 @@ fn compact_and_the_window_height_persist_across_a_restart() {
     assert_eq!(saved["compact"], true);
     assert_eq!(saved["windowHeight"], "tall");
     assert_eq!(saved["notifications"], false);
-    assert_eq!(saved["wslMemory"]["distro"], "Ubuntu-24.04");
+    assert_eq!(saved["futureSection"]["distro"], "Ubuntu-24.04");
 
     tray.stop_host();
     *tray.latest.lock().unwrap() = None;
@@ -2254,7 +2351,7 @@ fn a_broken_settings_file_with_no_last_good_copy_starts_nothing_and_keeps_the_si
 fn a_newer_settings_file_changes_nothing() {
     use traybay_platform::autostart;
 
-    let newer = CHOSEN.replace("\"schemaVersion\": 1", "\"schemaVersion\": 2");
+    let newer = CHOSEN.replace("\"schemaVersion\": 1", "\"schemaVersion\": 3");
     let sign_in = SignIn::new("newer");
     autostart::enable(&sign_in.location, &sign_in.command).unwrap();
     let tray = Tray::with(Some(&newer), Some(sign_in));
