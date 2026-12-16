@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use traybay_core::command::Command;
 use traybay_core::folders::Folders;
 use traybay_core::model::HostSnapshot;
-use traybay_core::settings::{Channel, WindowHeight};
+use traybay_core::settings::{Channel, UpdateMode, WindowHeight};
 
 /// What opening an app's entry comes to.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,7 +77,7 @@ pub fn set_setting(key: &str, on: bool, app: Option<String>) -> Result<Command, 
     Ok(match (key, app) {
         ("launchAtSignIn", None) => Command::SetLaunchAtSignIn(on),
         ("notifications", None) => Command::SetNotifications(on),
-        ("checkUpdates", None) => Command::SetCheckUpdates(on),
+        ("updateNotifications", None) => Command::SetUpdateNotifications(on),
         ("betaUpdates", None) => {
             Command::SetUpdateChannel(if on { Channel::Beta } else { Channel::Stable })
         }
@@ -101,6 +101,14 @@ pub fn set_window_height(name: &str) -> Result<Command, String> {
     WindowHeight::from_name(name)
         .map(Command::SetWindowHeight)
         .ok_or_else(|| format!("unknown window height {name}"))
+}
+
+/// The Updates choice by name: `auto` (Install automatically), `ask` (Ask
+/// me) or `off` (D72). Anything else is refused, never guessed.
+pub fn set_update_mode(name: &str) -> Result<Command, String> {
+    UpdateMode::from_name(name)
+        .map(Command::SetUpdateMode)
+        .ok_or_else(|| format!("unknown update choice {name}"))
 }
 
 /// An app's memory warning in MiB, or `None` to turn it off (D38). A value
@@ -309,13 +317,14 @@ mod tests {
 
     /// The keys are the 0.6.x app's plus
     /// `pinned`, which only the native window shows (D32): a deliberate
-    /// difference, not drift.
+    /// difference, not drift. `checkUpdates` became the Updates choice and
+    /// `updateNotifications` (D72).
     #[test]
     fn the_keys_are_todays_plus_pinned() {
         let todays_host = [
             "launchAtSignIn",
             "notifications",
-            "checkUpdates",
+            "updateNotifications",
             "betaUpdates",
         ];
         let todays_app = ["enabled", "autoStart", "hosted"];
@@ -374,6 +383,33 @@ mod tests {
         for bad in ["", "Tall", "huge", "500", "400px", " short"] {
             assert!(set_window_height(bad).is_err(), "{bad:?}");
         }
+    }
+
+    /// The Updates choice is a name, as the window height is; the old
+    /// on-off `checkUpdates` is gone with it (D72), and Update
+    /// notifications is a switch of its own.
+    #[test]
+    fn the_updates_choice_and_its_notifications() {
+        assert_eq!(
+            set_update_mode("auto"),
+            Ok(Command::SetUpdateMode(UpdateMode::Auto))
+        );
+        assert_eq!(
+            set_update_mode("ask"),
+            Ok(Command::SetUpdateMode(UpdateMode::Ask))
+        );
+        assert_eq!(
+            set_update_mode("off"),
+            Ok(Command::SetUpdateMode(UpdateMode::Off))
+        );
+        for bad in ["", "Auto", "on", "never", " ask"] {
+            assert!(set_update_mode(bad).is_err(), "{bad:?}");
+        }
+        assert!(set_setting("checkUpdates", false, None).is_err());
+        assert_eq!(
+            set_setting("updateNotifications", false, None),
+            Ok(Command::SetUpdateNotifications(false))
+        );
     }
 
     #[test]

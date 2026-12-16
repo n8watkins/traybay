@@ -14,6 +14,7 @@ use tempfile::TempDir;
 use traybay_core::folders::Folders;
 use traybay_core::host::{self, Command as HostCommand, Event, HostHandle, Options};
 use traybay_core::model::{AppView, HostSnapshot, LevelName};
+use traybay_core::settings::UpdateMode;
 
 /// CI runners can be slow; nothing here normally takes more than a few seconds.
 const DEADLINE: Duration = Duration::from_secs(60);
@@ -1475,8 +1476,8 @@ fn a_0_6_settings_file_runs_and_saves_cleanly() {
     assert_eq!(snapshot.settings.error, None);
     assert!(snapshot.problems.is_empty(), "{:?}", snapshot.problems);
     assert!(snapshot.apps.iter().all(|a| a.id != "wslmemory"));
-    tray.send(HostCommand::SetCheckUpdates(false));
-    tray.wait("the change", |s| !s.settings.check_updates);
+    tray.send(HostCommand::SetUpdateMode(UpdateMode::Off));
+    tray.wait("the change", |s| s.settings.update_mode == "off");
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&tray.folders.settings_file).unwrap())
             .unwrap();
@@ -2205,8 +2206,8 @@ fn a_typo_in_the_settings_changes_nothing_and_runs_on_the_last_good_copy() {
     assert!(s.settings.launch_at_sign_in);
     assert_eq!(tray.sign_in.as_ref().unwrap().state(), Autostart::Ours);
     // Saving works again, on top of the fixed file.
-    tray.send(HostCommand::SetCheckUpdates(false));
-    tray.wait("the change", |s| !s.settings.check_updates);
+    tray.send(HostCommand::SetUpdateMode(UpdateMode::Off));
+    tray.wait("the change", |s| s.settings.update_mode == "off");
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&tray.folders.settings_file).unwrap())
             .unwrap();
@@ -2273,8 +2274,8 @@ fn a_hand_edit_survives_the_next_click() {
         r#"{ "schemaVersion": 1, "notifications": false, "history": { "keepDays": 3 } }"#,
     )
     .unwrap();
-    tray.send(HostCommand::SetCheckUpdates(false));
-    let s = tray.wait("the change", |s| !s.settings.check_updates);
+    tray.send(HostCommand::SetUpdateMode(UpdateMode::Off));
+    let s = tray.wait("the change", |s| s.settings.update_mode == "off");
     assert!(!s.settings.notifications, "the hand edit is in use");
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&tray.folders.settings_file).unwrap())

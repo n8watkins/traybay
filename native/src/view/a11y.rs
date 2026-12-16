@@ -165,11 +165,22 @@ fn tab_stops_match_the_controls_a_screen_reader_lists() {
                 .iter()
                 .filter(|n| n.type_name == "ViewChoice" && n.enabled)
                 .count();
-            // Window height's three choices are one Tab stop, and View's
-            // two are another; no other group.
+            let updates = tree
+                .iter()
+                .filter(|n| n.type_name == "UpdateChoice" && n.enabled)
+                .count();
+            // Window height's three choices are one Tab stop, View's two are
+            // another, and Updates' three (D72) a third; no other group.
             assert!(group == 0 || group == 3, "{what}: {group} height choices");
             assert!(views == 0 || views == 2, "{what}: {views} view choices");
-            let expected = listed - group.saturating_sub(1) - views.saturating_sub(1);
+            assert!(
+                updates == 0 || updates == 3,
+                "{what}: {updates} update choices"
+            );
+            let expected = listed
+                - group.saturating_sub(1)
+                - views.saturating_sub(1)
+                - updates.saturating_sub(1);
             assert_eq!(
                 stops.in_bars + stops.in_list,
                 expected,
@@ -323,14 +334,16 @@ mod uia {
 
     fn toggles_on(s: &mut HostSnapshot) {
         s.settings.notifications = true;
-        s.settings.check_updates = true;
+        s.settings.update_mode = "auto".into();
+        s.settings.update_notifications = true;
         s.settings.compact = true;
         s.settings.update_channel = "beta".into();
     }
 
     fn toggles_off(s: &mut HostSnapshot) {
         s.settings.notifications = false;
-        s.settings.check_updates = false;
+        s.settings.update_mode = "off".into();
+        s.settings.update_notifications = false;
         s.settings.compact = false;
         s.settings.update_channel = "stable".into();
     }

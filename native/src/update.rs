@@ -546,31 +546,30 @@ pub fn test_fail_start(failed_before: u32) -> bool {
     false
 }
 
+/// A throwaway key and a feed served from this computer, for the tests of
+/// this module and of `auto_update`.
 #[cfg(test)]
-mod tests {
+pub(crate) mod test_feed {
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
-    use std::path::PathBuf;
 
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;
 
-    use super::*;
-
     /// Tauri's form of a key or a signature: the base64 of minisign's text.
-    fn encode(bytes: &[u8]) -> String {
+    pub fn encode(bytes: &[u8]) -> String {
         STANDARD.encode(bytes)
     }
 
     /// A throwaway key pair in Tauri's form: the public key as base64 of
     /// minisign's public key file, and a signer.
-    struct Key {
-        public: String,
+    pub struct Key {
+        pub public: String,
         pair: minisign::KeyPair,
     }
 
     impl Key {
-        fn new() -> Key {
+        pub fn new() -> Key {
             let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
             let public = encode(pair.pk.to_box().unwrap().to_string().as_bytes());
             Key { public, pair }
@@ -578,7 +577,7 @@ mod tests {
 
         /// What `tauri signer sign --app-version <version>` writes (without a
         /// version when `version` is `None`).
-        fn sign(&self, data: &[u8], file: &str, version: Option<&str>) -> String {
+        pub fn sign(&self, data: &[u8], file: &str, version: Option<&str>) -> String {
             let mut comment = format!("timestamp:1796000000\tfile:{file}");
             if let Some(version) = version {
                 comment.push_str(&format!("\tversion:{version}"));
@@ -596,7 +595,7 @@ mod tests {
     }
 
     /// A setup: Windows programs start with MZ.
-    fn setup_bytes() -> Vec<u8> {
+    pub fn setup_bytes() -> Vec<u8> {
         let mut bytes = b"MZ".to_vec();
         bytes.extend((0..4096u32).map(|i| (i % 251) as u8));
         bytes
@@ -604,7 +603,7 @@ mod tests {
 
     /// Serves `/latest.json` (naming `/setup.exe` on this server for every
     /// target) and `/setup.exe`; returns the feed's address.
-    fn serve(version: &str, signature: &str, setup: Vec<u8>) -> String {
+    pub fn serve(version: &str, signature: &str, setup: Vec<u8>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let platforms: Vec<String> = [
@@ -659,12 +658,23 @@ mod tests {
     }
 
     /// A version newer than this build's.
-    fn newer() -> String {
+    pub fn newer() -> String {
         let mut v = n8_update::parse_version(traybay_core::VERSION).unwrap();
         v.minor += 1;
         v.patch = 0;
         v.to_string()
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+
+    use super::test_feed::{Key, newer, serve, setup_bytes};
+    use super::*;
 
     /// Checks, downloads and verifies from `feed` as a click does.
     fn prepare(feed: &str, key: &str) -> Result<Option<Installer>, Error> {

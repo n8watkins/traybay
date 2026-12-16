@@ -18,6 +18,7 @@ use traybay_core::placement::Rect;
 use traybay_platform::single::Request;
 use traybay_platform::theme::{self, Taskbar};
 
+use crate::auto_update;
 use crate::commands::{self, Opened};
 use crate::tray::{Clicked, Tray};
 use crate::ui::View;
@@ -74,6 +75,20 @@ pub struct Shell {
     startup_trim: slint::Timer,
     /// The process's exit code once the event loop ends.
     exit_code: i32,
+    /// Install automatically: the update kept ready for the next start.
+    stage: Stage,
+}
+
+/// What Install automatically has done this run (D72).
+#[derive(Default)]
+struct Stage {
+    /// A worker is making an update ready.
+    busy: bool,
+    /// The version kept ready, and the channel it is for.
+    ready: Option<(String, String)>,
+    /// The last version tried, with the check that named it: a failed try
+    /// is tried again after the next check, not on every snapshot.
+    tried: Option<(String, Option<String>)>,
 }
 
 /// Starts the host for `folders`, its events going to the shell: at start,
@@ -106,6 +121,7 @@ pub fn install(folders: Folders) {
         taskbar: theme::taskbar().unwrap_or_default(),
         startup_trim: slint::Timer::default(),
         exit_code: 0,
+        stage: Stage::default(),
     };
     SHELL.with(|cell| *cell.borrow_mut() = Some(shell));
     // The window's session reaches this shell as its `Host`.
@@ -207,11 +223,141 @@ impl Shell {
                     tray.update(&snapshot);
                 }
                 self.hub.refresh(&snapshot);
+                self.follow_updates(&snapshot);
                 self.latest = Some(snapshot);
             }
             Event::Notify { title, body } => {
                 crate::notify::show(&self.folders, &title, &body);
             }
+        }
+    }
+
+    /// What the start found (`auto_update::at_start`), once the host runs:
+    /// an install at start that did not install shows in the window, and
+    /// the first start of a new version says so once (when Update
+    /// notifications is on).
+    pub fn after_start_report(&mut self, report: auto_update::Report, toasts: bool) {
+        if let Some(version) = report.auto_failed {
+            self.send(Command::UpdateAutoFailed(Some(version)));
+        }
+        if let Some(version) = report.updated_to
+            && toasts
+        {
+            crate::notify::show(
+                &self.folders,
+                &format!("{PRODUCT_NAME}: Updated"),
+                &format!("{PRODUCT_NAME} updated to {version}."),
+            );
+        }
+    }
+
+    /// Install automatically (D72), on every snapshot: when a check has
+    /// found a newer version, a worker downloads and verifies it and keeps
+    /// it ready for the next start; it ends when that is done, so nothing
+    /// stays running while idle. What was kept ready is dropped when the
+    /// choice is no longer Install automatically or the channel changed.
+    fn follow_updates(&mut self, s: &HostSnapshot) {
+        if !crate::update::installs_enabled(&self.folders) {
+            return;
+        }
+        let dir = auto_update::dir(&self.folders);
+        let auto = s.settings.update_mode == "auto";
+        if let Some((version, channel)) = &self.stage.ready
+            && (!auto || *channel != s.update.channel)
+        {
+            info!(
+                "The update {version} kept ready is dropped (the update choice or channel changed)"
+            );
+            auto_update::discard(&dir);
+            self.stage.ready = None;
+            self.send(Command::UpdateStaged(None));
+        }
+        // A settings file that cannot be read changes nothing (D66), and a
+        // click's install runs on its own.
+        let installing = matches!(s.update.install.as_str(), "downloading" | "installing");
+        if !auto || self.stage.busy || s.settings.error.is_some() || installing {
+            return;
+        }
+        let Some(version) = s.update.available.clone() else {
+            return;
+        };
+        if self
+            .stage
+            .ready
+            .as_ref()
+            .is_some_and(|(v, _)| *v == version)
+        {
+            return;
+        }
+        let attempt = (version.clone(), s.update.checked_at.clone());
+        if self.stage.tried.as_ref() == Some(&attempt) {
+            return;
+        }
+        self.stage.tried = Some(attempt);
+        let channel_name = s.update.channel.clone();
+        let channel = if channel_name == "beta" {
+            traybay_core::settings::Channel::Beta
+        } else {
+            traybay_core::settings::Channel::Stable
+        };
+        let skip = auto_update::failed_version(&dir, traybay_core::VERSION);
+        let feeds = traybay_core::update::feed_urls(channel);
+        self.stage.busy = true;
+        let spawned = std::thread::Builder::new()
+            .name("traybay-stage".into())
+            .spawn(move || {
+                let result = auto_update::stage(
+                    &dir,
+                    &feeds,
+                    channel,
+                    crate::update::PUBLIC_KEY,
+                    &crate::update::limits(),
+                    skip.as_deref(),
+                );
+                defer(move |s| s.on_staged(result, channel_name));
+            });
+        if let Err(e) = spawned {
+            warn!("The update could not be made ready: {e}");
+            self.stage.busy = false;
+        }
+    }
+
+    /// The worker of `follow_updates` is done.
+    fn on_staged(&mut self, result: Result<Option<String>, String>, channel: String) {
+        self.stage.busy = false;
+        let dir = auto_update::dir(&self.folders);
+        match result {
+            Ok(Some(version)) => {
+                let latest = self.latest.clone();
+                let still = latest.as_deref().is_some_and(|s| {
+                    s.settings.update_mode == "auto" && s.update.channel == channel
+                });
+                if !still {
+                    info!(
+                        "The update {version} is not kept: the update choice or channel changed meanwhile"
+                    );
+                    auto_update::discard(&dir);
+                    return;
+                }
+                self.stage.ready = Some((version.clone(), channel));
+                self.send(Command::UpdateStaged(Some(version.clone())));
+                let toasts = latest
+                    .as_deref()
+                    .is_some_and(|s| s.settings.update_notifications);
+                if toasts && auto_update::first_notice(&dir, &version) {
+                    crate::notify::show(
+                        &self.folders,
+                        &format!("{PRODUCT_NAME}: Update ready"),
+                        &format!(
+                            "{PRODUCT_NAME} {version} is ready. It installs the next time {PRODUCT_NAME} starts."
+                        ),
+                    );
+                }
+            }
+            Ok(None) => {}
+            Err(e) => warn!(
+                "The update could not be made ready ({e}); it is tried again after the next check"
+            ),
         }
     }
 

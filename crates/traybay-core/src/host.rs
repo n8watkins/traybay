@@ -388,6 +388,10 @@ struct UpdateState {
     error: Option<String>,
     in_flight: bool,
     install: update::Install,
+    /// What the app keeps ready for the next start (D72).
+    staged: Option<String>,
+    /// The version an install at start did not install (D72).
+    auto_failed: Option<String>,
 }
 
 struct Host {
@@ -1834,10 +1838,32 @@ impl Host {
             Command::SetNotifications(on) => self.change(|s| s.notifications = on),
             Command::SetUpdateChannel(channel) => {
                 self.change(|s| s.updates.channel = channel);
+                // What the app keeps ready, and a failure at start, belong
+                // to the other channel's check; the app drops its copy too.
                 self.update = UpdateState::default();
                 self.update.checked_at = None;
             }
-            Command::SetCheckUpdates(on) => self.change(|s| s.updates.check = on),
+            Command::SetUpdateMode(mode) => {
+                self.change(|s| s.updates.mode = mode);
+                // Only Install automatically keeps an update ready for the
+                // next start; the app removes the one it kept (D72).
+                if mode != settings::UpdateMode::Auto {
+                    self.update.staged = None;
+                }
+            }
+            Command::SetUpdateNotifications(on) => self.change(|s| s.updates.notifications = on),
+            Command::UpdateStaged(version) => {
+                if let Some(v) = &version {
+                    info!("Update {v} is ready; it installs the next time Traybay starts");
+                    // A newer version than the one that failed at start is
+                    // ready: that failure is behind it.
+                    if self.update.auto_failed.as_ref().is_some_and(|f| f != v) {
+                        self.update.auto_failed = None;
+                    }
+                }
+                self.update.staged = version;
+            }
+            Command::UpdateAutoFailed(version) => self.update.auto_failed = version,
             Command::SetCompact(on) => self.change(|s| s.compact = on),
             Command::SetWindowHeight(height) => self.change(|s| s.window_height = height),
             Command::ReloadSettings => self.reload_settings("reloaded"),
@@ -1950,8 +1976,9 @@ impl Host {
     }
 
     fn maybe_check_updates(&mut self, now: DateTime<Utc>) {
+        // Off makes no request at all (D72); "Check now" still asks.
         if !self.options.check_updates
-            || !self.settings.settings.updates.check
+            || !self.settings.settings.updates.mode.checks()
             || self.update.in_flight
         {
             return;
@@ -2178,6 +2205,8 @@ impl Host {
                 update::Install::Failed(e) => Some(e.clone()),
                 _ => None,
             },
+            staged: self.update.staged.clone(),
+            auto_failed: self.update.auto_failed.clone(),
         };
         HostSnapshot {
             version: crate::VERSION.into(),
@@ -2201,7 +2230,8 @@ impl Host {
                 sign_in_foreign: self.sign_in_foreign,
                 notifications: settings.notifications,
                 update_channel: channel_name(settings.updates.channel).into(),
-                check_updates: settings.updates.check,
+                update_mode: settings.updates.mode.name().into(),
+                update_notifications: settings.updates.notifications,
                 compact: settings.compact,
                 window_height: settings.window_height.name().into(),
                 window_height_px: settings.window_height.pixels(),

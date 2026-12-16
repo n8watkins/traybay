@@ -268,8 +268,12 @@ impl SampleHost {
                     "stops Traybay starting when you sign in".into()
                 })
             }
-            Command::SetCheckUpdates(on) => {
-                s.settings.check_updates = on;
+            Command::SetUpdateMode(mode) => {
+                s.settings.update_mode = mode.name().into();
+                Applied::Done
+            }
+            Command::SetUpdateNotifications(on) => {
+                s.settings.update_notifications = on;
                 Applied::Done
             }
             Command::SetUpdateChannel(c) => {
@@ -298,6 +302,8 @@ impl SampleHost {
             }
             Command::CheckUpdates => Applied::Windows("looks for a newer Traybay now".into()),
             Command::UpdateInstall(_)
+            | Command::UpdateStaged(_)
+            | Command::UpdateAutoFailed(_)
             | Command::WindowOpen(_)
             | Command::Shutdown
             | Command::FailForTest => Applied::Nothing,

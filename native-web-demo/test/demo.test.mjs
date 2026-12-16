@@ -247,7 +247,7 @@ describe("the demo in a browser", () => {
     await until({ view: "settings" }, "the gear");
     await tall("Settings");
     await wheel(300);
-    await click(130, 135);
+    await click(130, 217);
     await page.waitForTimeout(300);
     await picture("click-compact-on");
     await click(190, -21);
@@ -258,7 +258,7 @@ describe("the demo in a browser", () => {
     await click(318, 26);
     await until({ view: "settings" }, "the gear again");
     await wheel(300);
-    await click(55, 129);
+    await click(55, 211);
     await wheel(2000);
     await click(48, -55);
     await until({ view: "about" }, "the version line");
@@ -298,11 +298,13 @@ describe("the demo in a browser", () => {
 
     await scene("settings");
     await until({ view: "settings" }, "settings");
-    await click(66, 300);
-    await saysWindows("Check now", "looks for a newer Traybay now");
-    await picture("tip-check-now");
     await click(340, 102);
     await saysWindows("Start at sign-in", "stops Traybay starting when you sign in");
+    // Check now sits under the Updates choice, below the first screen.
+    await wheel(100);
+    await click(66, 281);
+    await saysWindows("Check now", "looks for a newer Traybay now");
+    await picture("tip-check-now");
     await wheel(2000);
     await click(78, 279);
     await saysWindows("Settings file", "opens Traybay's folder, where its settings file is");
@@ -365,11 +367,11 @@ describe("the demo in a browser", () => {
     // A canvas resized each frame is blank each frame (Slint resets it and
     // draws on the next one), so the demo has one resize, not a glide.
     const between = (seen, a, b) => seen.filter((h) => h > Math.min(a, b) && h < Math.max(a, b));
-    const down = await heights(130, 135, 600);
+    const down = await heights(130, 217, 600);
     assert.deepEqual(between(down, 400, 340), [], `Compact steps: ${down.join(" ")}`);
     assert.equal(down.at(-1), 340, `Compact ends at 340: ${down.join(" ")}`);
     await picture("land-compact");
-    const up = await heights(55, 135, 600);
+    const up = await heights(55, 217, 600);
     assert.deepEqual(between(up, 340, 400), [], `Normal steps: ${up.join(" ")}`);
     assert.equal(up.at(-1), 400, `Normal ends at 400: ${up.join(" ")}`);
   });

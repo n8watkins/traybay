@@ -431,9 +431,11 @@ jobs:
             echo "BAD_SIG=$(ls "$RUNNER_TEMP/bad/"*-setup.exe.sig)"
           } >> "$GITHUB_ENV"
           ls -laR "$RUNNER_TEMP/setups" "$RUNNER_TEMP/bad"
-      - name: Install, refuse, update, safe mode and close for a setup, end to end
+      # Then the Updates choice (D72): Off, Ask me, and Install automatically
+      # through a start, each waiting out the first check's minute.
+      - name: Install, refuse, update, safe mode, close and the Updates choice, end to end
         shell: pwsh
-        timeout-minutes: 20
+        timeout-minutes: 35
         run: |
           native\tests\update\native-update.ps1 -Old $env:OLD -OldVersion $env:OLD_VERSION `
             -Update $env:UPDATE -UpdateSig "$($env:UPDATE).sig" -UpdateVersion $env:UPDATE_VERSION `
