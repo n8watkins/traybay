@@ -1560,6 +1560,23 @@ fn pushes_memory_pressure_and_measures_cpu_and_history() {
     tray.wait_app("pressured", "the pushed level", |a| {
         a.summary.ends_with("pressure problem")
     });
+    // The level and its push are DEBUG: the INFO log keeps one summary line
+    // an hour, and the push is INFO only where an app refuses it.
+    let changes = log_lines("Memory pressure for apps: ");
+    assert!(!changes.is_empty());
+    assert!(
+        changes
+            .iter()
+            .all(|(_, l)| l.trim_start().starts_with("DEBUG ")),
+        "{changes:?}"
+    );
+    let sent = log_lines("pressured: memory pressure Problem sent");
+    assert!(!sent.is_empty());
+    assert!(
+        sent.iter()
+            .all(|(_, l)| l.trim_start().starts_with("DEBUG ")),
+        "{sent:?}"
+    );
     // Pressure is for the apps: Traybay's own level stays the apps', with no
     // "Low memory" reason and no notification (D34).
     let snapshot = tray.wait("the app's level", |s| {
