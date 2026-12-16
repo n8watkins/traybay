@@ -337,7 +337,7 @@ pub struct UpdateView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WarningView {
-    /// Local time, `HH:MM`.
+    /// Local time with the date, `Dec 16 09:12`.
     pub at: String,
     /// `warn` or `error`.
     pub level: String,
