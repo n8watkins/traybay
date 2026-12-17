@@ -1316,6 +1316,28 @@ He plays full-screen games, so nothing Traybay does may take the focus while it 
   `updates.check: false` reads as Off and `true` as Install automatically; the file keeps `check` beside the new `mode` so an older Traybay reads the choice too, and unknown keys are kept (D66).
 - The logic lives in Traybay (`native/src/auto_update.rs`), not in `n8-update`: it uses only that crate's public download, verify and quoting functions, so the pinned native-kit tag does not change.
 
+## D73. The settings file is watched; schema 2 drops the dead keys and old apps' entries (2026-12-16)
+
+From the settings-file items of the audit of 2026-12-13 (section 1; the broken-file case was D66).
+
+- **A hand edit applies by itself.**
+  The host watches `settings.json` through its folder, as it watches `modules`, and reads the file again about 300 ms after a change when it differs from what was last read or saved (a save of its own does not count).
+  A typo is told with its line while the last good copy runs, and the fix applies without a click.
+  Without a watcher the file is looked at every minute, as the modules folder is.
+  A save still reads the file again first when it changed, so a click never undoes an edit.
+- **"Reload settings" stays.**
+  It is now only a second way to the same read, but it is the one that works when the folder cannot be watched, and removing it changes the Settings window's pictures (the Files row of the Settings goldens) for no gain in simplicity.
+- **Unknown keys are kept in `startup`, `updates`, `history` and each app's `budget`**, as at the top level, in `memory` and in each app (done with D66; D73 only adds the test over every section).
+- **Schema 2.**
+  A version 1 file (or one with no `schemaVersion`) is migrated when it is read, once: `memory.notify` (0.6), the top-level `wslMemory` section and `apps.wslmemory` (the WSL Memory built-in, D34) are dropped, since D54 records that nobody but the owner ran 0.6.
+  A load writes nothing; the host writes the migrated file once, at start.
+  A version 2 file is never migrated again, so a key the user adds by hand afterwards stays like any unknown key.
+  The cost: an older Traybay reads a version 2 file as newer than it knows and holds, as D66 says, so going back a version needs the settings file deleted or `schemaVersion` set to 1 by hand.
+- **Settings of an app with no manifest are forgotten after 30 days.**
+  The first time the host finds an app's entry without a manifest it writes `missingSince` into the entry; a manifest that comes back clears it; an entry gone for 30 days is removed, with a line in the log.
+  A manifest that cannot be read still counts as the app's, so a broken file never costs the app its settings.
+  Nothing is written unless one of these changes.
+
 ## D74. The log is quieter, capped and in local time (2026-12-16)
 
 The 2026-12-13 audit (section 2, items G1, G3, G4, G5) found that three quarters of the log were the memory pressure level and its push to an app, that nothing capped a day's file or checked an app's text for line breaks, that the file used UTC while "Recent warnings" used local HH:MM, and that "Recent warnings" started empty after every start.

@@ -5,7 +5,7 @@
 //! and reports back to the tick, so a hung app never stalls the tray.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io;
 use std::panic::AssertUnwindSafe;
 use std::rc::Rc;
@@ -408,6 +408,11 @@ struct Host {
     _watcher: Option<notify::RecommendedWatcher>,
     rescan: Receiver<()>,
     rescan_due: Option<Instant>,
+    /// The settings file is watched too (D73): a hand edit applies by itself.
+    _settings_watcher: Option<notify::RecommendedWatcher>,
+    settings_changed: Receiver<()>,
+    settings_due: Option<Instant>,
+    settings_checked: Instant,
     /// When the modules folders were last read.
     scanned_at: Instant,
     done_tx: Sender<Done>,
@@ -472,6 +477,15 @@ impl Host {
                 None
             }
         };
+        let (settings_tx, settings_changed) = mpsc::channel();
+        let settings_watcher =
+            match discovery::watch_file(&options.folders.settings_file, settings_tx) {
+                Ok(w) => Some(w),
+                Err(e) => {
+                    warn!("The settings file is not watched ({e}); it is read again every minute");
+                    None
+                }
+            };
         let mut intent: HashMap<String, bool> = HashMap::new();
         let settings = settings::load(&options.folders.settings_file);
         log_loaded(&settings, "read");
@@ -503,6 +517,10 @@ impl Host {
             _watcher: watcher,
             rescan,
             rescan_due: Some(Instant::now()),
+            _settings_watcher: settings_watcher,
+            settings_changed,
+            settings_due: None,
+            settings_checked: Instant::now(),
             scanned_at: Instant::now(),
             done_tx,
             done_rx,
@@ -578,6 +596,7 @@ impl Host {
             self.rescan_due = None;
             self.reconcile();
         }
+        self.watch_settings();
         let interval = if self.window_open || self.busy() {
             self.options.sample_open
         } else {
@@ -622,6 +641,53 @@ impl Host {
         self.publish(now);
     }
 
+    /// Reads the settings file again when it changed since it was read or
+    /// saved here: a hand edit applies by itself, as a changed manifest does
+    /// (D73). Without a watcher the file is looked at every minute.
+    fn watch_settings(&mut self) {
+        while self.settings_changed.try_recv().is_ok() {
+            self.settings_due = Some(Instant::now() + StdDuration::from_millis(300));
+        }
+        if self.settings_due.is_none()
+            && self._settings_watcher.is_none()
+            && self.settings_checked.elapsed() >= UNWATCHED_RESCAN
+        {
+            self.settings_due = Some(Instant::now());
+        }
+        if self.settings_due.is_some_and(|due| Instant::now() >= due) {
+            self.settings_due = None;
+            self.settings_checked = Instant::now();
+            if self.settings.changed_on_disk() {
+                self.reload_settings("reloaded: the file changed");
+            }
+        }
+    }
+
+    /// Writes the migrated file once, notes the apps without a manifest and
+    /// forgets the settings of those gone for 30 days (D73). Saves only when
+    /// something changed.
+    fn tidy_settings(&mut self, present: &BTreeSet<String>) {
+        if self.settings.error.is_some() {
+            return;
+        }
+        let now = Utc::now();
+        let mut next = self.settings.settings.clone();
+        if !next.note_manifests(present, now) && !self.settings.migrated {
+            return;
+        }
+        for id in self.settings.settings.apps.keys() {
+            if !next.apps.contains_key(id) {
+                info!(
+                    "{id}: no manifest for {} days; its settings are removed",
+                    settings::FORGET_AFTER_DAYS
+                );
+            }
+        }
+        self.change(|s| {
+            s.note_manifests(present, now);
+        });
+    }
+
     /// Reads the modules folder again and brings the apps in line with it.
     fn reconcile(&mut self) {
         self.scanned_at = Instant::now();
@@ -632,7 +698,15 @@ impl Host {
                 warn!("{}: {}", problem.file.display(), problem.message);
             }
         }
+        // A manifest that does not read is still the app's: its settings stay.
+        let present: BTreeSet<String> = found
+            .apps
+            .keys()
+            .cloned()
+            .chain(found.problems.iter().filter_map(|p| p.id.clone()))
+            .collect();
         self.problems = found.problems;
+        self.tidy_settings(&present);
         self.apps.retain(|id, _| found.apps.contains_key(id));
         self.pollers.retain(|id, _| found.apps.contains_key(id));
         let mut installed = Vec::new();

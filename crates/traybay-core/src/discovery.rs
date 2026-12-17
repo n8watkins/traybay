@@ -255,6 +255,26 @@ pub fn watch(dir: &Path, changed: Sender<()>) -> notify::Result<RecommendedWatch
     Ok(watcher)
 }
 
+/// Watches one file (through its folder) and sends `()` when it changes.
+/// Events for the folder's other files are not sent. Keep the watcher alive
+/// as long as changes matter.
+pub fn watch_file(file: &Path, changed: Sender<()>) -> notify::Result<RecommendedWatcher> {
+    let dir = file
+        .parent()
+        .ok_or_else(|| notify::Error::generic("the file has no folder"))?;
+    let name = file.file_name().map(|n| n.to_os_string());
+    std::fs::create_dir_all(dir).map_err(notify::Error::io)?;
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        if let Ok(event) = event
+            && event.paths.iter().any(|p| p.file_name() == name.as_deref())
+        {
+            let _ = changed.send(());
+        }
+    })?;
+    watcher.watch(dir, RecursiveMode::NonRecursive)?;
+    Ok(watcher)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
