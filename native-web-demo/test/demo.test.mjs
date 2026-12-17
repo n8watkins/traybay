@@ -333,9 +333,21 @@ describe("the demo in a browser", () => {
 
     await scene("update");
     await until({ view: "hub" }, "update");
-    await click(330, 135);
-    const { tip } = await state();
-    assert.match(tip, /^On Windows, this downloads Traybay \d+\.\d+\.0 and installs it\.$/);
+    // The default, Install automatically: the update is kept ready, not offered.
+    assert.match(
+      (await state()).update,
+      /^Traybay \d+\.\d+\.0 is ready\. It installs the next time Traybay starts$/,
+    );
+    await picture("update-ready");
+    // The banner's Install now button.
+    await click(316, 152);
+    const { tip, update } = await state();
+    assert.match(tip, /^On Windows, this installs Traybay \d+\.\d+\.0 now and starts it again\.$/);
+    // The demo does not restart: the banner stays as it was.
+    assert.match(update, /is ready\. It installs the next time Traybay starts$/);
+    await scene("hub");
+    await until({ view: "hub" }, "hub");
+    assert.equal((await state()).update, "", "the plain hub has no update banner");
     await picture("tip-install");
   });
 
