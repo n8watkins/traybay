@@ -31,6 +31,18 @@
     {
       "path": "native/Cargo.lock",
       "pattern": "^name = \"traybay-platform\"\\nversion = \"(.*)\"$"
+    },
+    {
+      "path": "native-web-demo/Cargo.lock",
+      "pattern": "^name = \"traybay-contract\"\\nversion = \"(.*)\"$"
+    },
+    {
+      "path": "native-web-demo/Cargo.lock",
+      "pattern": "^name = \"traybay-core\"\\nversion = \"(.*)\"$"
+    },
+    {
+      "path": "native-web-demo/Cargo.lock",
+      "pattern": "^name = \"traybay-platform\"\\nversion = \"(.*)\"$"
     }
   ],
   "workflows": "package",
