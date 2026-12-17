@@ -1337,3 +1337,27 @@ From the settings-file items of the audit of 2026-12-13 (section 1; the broken-f
   The first time the host finds an app's entry without a manifest it writes `missingSince` into the entry; a manifest that comes back clears it; an entry gone for 30 days is removed, with a line in the log.
   A manifest that cannot be read still counts as the app's, so a broken file never costs the app its settings.
   Nothing is written unless one of these changes.
+
+## D74. The log is quieter, capped and in local time (2026-12-16)
+
+The 2026-12-13 audit (section 2, items G1, G3, G4, G5) found that three quarters of the log were the memory pressure level and its push to an app, that nothing capped a day's file or checked an app's text for line breaks, that the file used UTC while "Recent warnings" used local HH:MM, and that "Recent warnings" started empty after every start.
+G2 (the crash loop) shipped with D69.
+
+- **Pressure.**
+  Each change of level and each successful push to an app is logged at DEBUG, which the file does not keep.
+  `pressure::HourlySummary` gives one INFO line an hour: the minutes at each level and the lowest free memory (`Memory pressure for apps in the last hour: Ok 52 min, Attention 6 min, Problem 2 min; lowest 0.7 GB free`).
+  A gap between readings of more than 2 minutes (the PC slept) counts for no level.
+  A push an app refuses is still logged as a warning, once per 5 minutes.
+- **A day's file is capped at 5 MiB.**
+  The write that would pass the cap is dropped and replaced by one line, `log full for today (5 MB); nothing more is written until tomorrow`; the next UTC day starts a new file, and a start later the same day finds the file full and says nothing more.
+  A healthy day is about 20 KB, so the cap only matters to a flapping app.
+- **One write is one line.**
+  `DayLog` turns line breaks and other control characters inside a write into spaces, so a status summary or an action result from an app cannot start a line that looks like Traybay's own; "Recent warnings" does the same to its messages so the two agree.
+- **Local time with the date and offset.**
+  A line reads `2026-12-16T09:12:01.204-08:00  WARN ...`; the file's name still holds the UTC day (D50), so a late evening in the Pacific zone is in the next day's file.
+  Older files, written in UTC with a `Z`, are read the same way.
+  "Recent warnings" shows `Dec 16 09:12` (the time column is 76 px instead of 40).
+- **"Recent warnings" starts from today's file.**
+  Before the first line of a start is written, the WARN and ERROR lines of today's file (UTC day) are read back into the list, repeats folded into a count; only the last 20 are kept.
+- **Left as it was: `Folders::tools`.**
+  The audit asked about the trust `location_ok` gives it again; D65 decided it stays and why, and the comment on `Folders::tools` says so.

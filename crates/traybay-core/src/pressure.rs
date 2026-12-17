@@ -134,6 +134,60 @@ impl Hysteresis {
     }
 }
 
+/// How long the level is summed before it is logged.
+pub const SUMMARY_EVERY: Duration = Duration::hours(1);
+
+/// Readings further apart than this leave a gap that no level is counted for.
+const MAX_GAP: Duration = Duration::minutes(2);
+
+fn slot(level: LevelName) -> usize {
+    usize::from(rank(level))
+}
+
+/// The level over one hour for the log: the time spent at each level and the
+/// lowest free memory, so the log says how the hour went in one line and each
+/// change of level stays at DEBUG.
+#[derive(Debug, Clone, Default)]
+pub struct HourlySummary {
+    from: Option<DateTime<Utc>>,
+    last: Option<(DateTime<Utc>, LevelName)>,
+    seconds: [f64; 3],
+    lowest: Option<f64>,
+}
+
+impl HourlySummary {
+    /// Takes one reading (`level` is what `Hysteresis::step` returned for
+    /// `free_gb`); returns the summary line once an hour has passed, and
+    /// starts the next hour.
+    pub fn record(&mut self, now: DateTime<Utc>, level: LevelName, free_gb: f64) -> Option<String> {
+        let from = *self.from.get_or_insert(now);
+        // The time since the last reading was spent at the level it showed;
+        // a longer gap (the PC slept) is not counted at all.
+        if let Some((at, before)) = self.last.replace((now, level)) {
+            let gap = now - at;
+            if gap > Duration::zero() && gap <= MAX_GAP {
+                self.seconds[slot(before)] += gap.num_milliseconds() as f64 / 1000.0;
+            }
+        }
+        self.lowest = Some(self.lowest.map_or(free_gb, |l| l.min(free_gb)));
+        if now - from < SUMMARY_EVERY {
+            return None;
+        }
+        let minutes = |i: usize| (self.seconds[i] / 60.0).round() as i64;
+        let line = format!(
+            "Memory pressure for apps in the last hour: Ok {} min, Attention {} min, Problem {} min; lowest {:.1} GB free",
+            minutes(0),
+            minutes(1),
+            minutes(2),
+            self.lowest.unwrap_or(free_gb),
+        );
+        self.from = Some(now);
+        self.seconds = [0.0; 3];
+        self.lowest = Some(free_gb);
+        Some(line)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,5 +298,45 @@ mod tests {
         assert_eq!(h.step(1.6, at(20)), LevelName::Problem);
         h.step(1.7, at(21));
         assert_eq!(h.step(1.7, at(31)), LevelName::Attention);
+    }
+
+    #[test]
+    fn one_line_an_hour_with_the_time_at_each_level_and_the_lowest_free_memory() {
+        let mut s = HourlySummary::default();
+        let mut lines = Vec::new();
+        // A reading a minute: 20 min Ok, 10 min Attention, then Problem.
+        for m in 0..=120_i64 {
+            let (level, free) = match m % 60 {
+                0..=19 if m < 60 => (LevelName::Ok, 5.0),
+                20..=29 if m < 60 => (LevelName::Attention, 2.5),
+                30 if m < 60 => (LevelName::Problem, 0.7),
+                31..=59 if m < 60 => (LevelName::Problem, 1.0),
+                _ => (LevelName::Ok, if m == 90 { 4.0 } else { 6.0 }),
+            };
+            if let Some(line) = s.record(at(m * 60), level, free) {
+                lines.push((m, line));
+            }
+        }
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert_eq!(lines[0].0, 60);
+        assert_eq!(
+            lines[0].1,
+            "Memory pressure for apps in the last hour: Ok 20 min, Attention 10 min, Problem 30 min; lowest 0.7 GB free"
+        );
+        // The next hour starts clean and reads only its own figures.
+        assert_eq!(lines[1].0, 120);
+        assert_eq!(
+            lines[1].1,
+            "Memory pressure for apps in the last hour: Ok 60 min, Attention 0 min, Problem 0 min; lowest 4.0 GB free"
+        );
+    }
+
+    #[test]
+    fn a_gap_in_readings_is_not_counted() {
+        let mut s = HourlySummary::default();
+        s.record(at(0), LevelName::Ok, 5.0);
+        // The PC slept for 3 hours: one summary for the time awake only.
+        let line = s.record(at(3 * 3600), LevelName::Ok, 5.0).unwrap();
+        assert!(line.contains("Ok 0 min"), "{line}");
     }
 }

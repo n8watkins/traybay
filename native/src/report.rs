@@ -82,7 +82,7 @@ mod tests {
     fn it_names_each_app_and_the_warnings() {
         let s = fixture("busy");
         let warnings = vec![WarningView {
-            at: "18:02".into(),
+            at: "Dec 16 18:02".into(),
             level: "warn".into(),
             message: "VoiceDock did not answer".into(),
             count: 3,
@@ -92,7 +92,7 @@ mod tests {
         for app in &s.apps {
             assert!(text.contains(&format!("- {} ", app.name)), "{}", app.name);
         }
-        assert!(text.ends_with("Recent warnings:\n  18:02 VoiceDock did not answer (x3)\n"));
+        assert!(text.ends_with("Recent warnings:\n  Dec 16 18:02 VoiceDock did not answer (x3)\n"));
         assert_eq!(mb(None), "-");
         assert_eq!(mb(Some(1950.0)), "1.9 GB");
     }

@@ -993,7 +993,7 @@ pub mod tests {
         fn stage(s: &mut Stage) {
             s.snapshot.apps[0].name = "A very long name for a staged app".into();
             s.warnings.push(traybay_core::model::WarningView {
-                at: "18:02".into(),
+                at: "Dec 16 18:02".into(),
                 level: "warn".into(),
                 message: "VoiceDock did not answer".into(),
                 count: 3,

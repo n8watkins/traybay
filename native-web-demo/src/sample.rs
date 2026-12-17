@@ -146,7 +146,7 @@ fn warnings_for(name: &str) -> Vec<WarningView> {
         .iter()
         .map(|(minutes, level, message, count)| WarningView {
             at: (now - chrono::Duration::minutes(*minutes))
-                .format("%H:%M")
+                .format("%b %-d %H:%M")
                 .to_string(),
             level: (*level).into(),
             message: (*message).into(),

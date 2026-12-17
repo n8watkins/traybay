@@ -19,6 +19,9 @@ pub mod alerts;
 pub mod command;
 pub mod folders;
 pub mod history;
+// Std only (files, the clock): the window's "Recent warnings" reads it too, and
+// the web demo builds that file without the host.
+pub mod logging;
 pub mod model;
 pub mod pins;
 pub mod placement;
@@ -40,8 +43,6 @@ pub mod discovery;
 pub mod host;
 #[cfg(feature = "host")]
 pub mod lease;
-#[cfg(feature = "host")]
-pub mod logging;
 #[cfg(feature = "host")]
 pub mod resolve;
 #[cfg(feature = "host")]

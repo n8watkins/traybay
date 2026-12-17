@@ -210,14 +210,14 @@ export component KeyValues inherits VerticalLayout {
     }
 }
 
-// A warning from the log: its time ("18:02") and message.
+// A warning from the log: its date and time ("Dec 16 18:02") and message.
 export struct WarningItem {
     time: string,
     text: string,
     error: bool,
 }
 
-// A list of warnings (`.warnings`: a 40 px time column, then the message;
+// A list of warnings (`.warnings`: a 76 px time column, then the message;
 // errors in the problem colour). Each `li` has `margin: 2px 0`, which
 // collapses between items (2 px apart) and adds to the list's padding at
 // its ends (6 px above, 12 px below).
@@ -236,7 +236,7 @@ export component WarningList inherits VerticalLayout {
         // At the top of its row, in the message's first line box.
         WrapLabel {
             text: item.time;
-            width: 40px;
+            width: 76px;
             font-size: Theme.text-small;
             color: Theme.faint;
             wrap: no-wrap;

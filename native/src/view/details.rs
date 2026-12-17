@@ -78,9 +78,14 @@ fn warning(at: &str, level: &str, message: &str, count: u32) -> WarningView {
 #[cfg(debug_assertions)]
 fn stage_preview(stage: &mut super::router::Stage) {
     *stage.warnings = vec![
-        warning("18:02", "warn", "leadscraper: Over its 1 GB warning", 1),
         warning(
-            "17:41",
+            "Dec 16 18:02",
+            "warn",
+            "leadscraper: Over its 1 GB warning",
+            1,
+        ),
+        warning(
+            "Dec 16 17:41",
             "warn",
             "voicedock: could not start: bin/voicedock-hub.exe is missing",
             3,
@@ -91,14 +96,14 @@ fn stage_preview(stage: &mut super::router::Stage) {
 #[cfg(debug_assertions)]
 fn stage_warnings(stage: &mut super::router::Stage) {
     *stage.warnings = vec![
-        warning("18:02", "error", "VoiceDock exited with code 1", 1),
+        warning("Dec 16 18:02", "error", "VoiceDock exited with code 1", 1),
         warning(
-            "17:58",
+            "Dec 16 17:58",
             "warn",
             "Memory report from LeadScraper is late, so its figures come from the process list instead of its own status file",
             4,
         ),
-        warning("17:40", "warn", "Update check failed", 2),
+        warning("Dec 16 17:40", "warn", "Update check failed", 2),
     ];
 }
 

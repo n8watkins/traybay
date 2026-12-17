@@ -41,7 +41,7 @@ use crate::logging::Limiter;
 use crate::model::{
     HostSnapshot, LevelName, MemoryView, ProblemView, SettingsView, TrayUsage, UpdateView,
 };
-use crate::pressure::Hysteresis;
+use crate::pressure::{HourlySummary, Hysteresis};
 use crate::resolve;
 use crate::settings::{self, Channel};
 use crate::status_io::{self, ActionError, Http, Observation};
@@ -438,6 +438,8 @@ struct Host {
     /// from the system's free memory (D21). It is sent to apps only: it
     /// never colors the tray or notifies (D34).
     push_pressure: Hysteresis,
+    /// The level over the hour, for the one INFO line an hour.
+    pressure_summary: HourlySummary,
     /// When the host before this one failed (a restart after a panic).
     failed_at: Option<DateTime<Utc>>,
     /// Whether the user wanted each app running, from the host before this
@@ -537,6 +539,7 @@ impl Host {
             gpu_at: None,
             history: History::new(&history_dir, keep_days),
             push_pressure: Hysteresis::push(attention, problem),
+            pressure_summary: HourlySummary::default(),
             failed_at: restart.as_ref().map(|r| r.failed_at),
             intent,
             asked_stops: Vec::new(),
@@ -1053,9 +1056,14 @@ impl Host {
                 let free = m.available_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
                 let before = self.push_pressure.level();
                 let level = self.push_pressure.step(free, now);
-                // Every change of level goes to the log.
+                // Every change of level goes to the log at DEBUG (the PC's free
+                // memory swings many times an hour); the INFO log gets one
+                // summary line an hour.
                 if before != Some(level) {
-                    info!("Memory pressure for apps: {level:?}, {free:.1} GB free");
+                    debug!("Memory pressure for apps: {level:?}, {free:.1} GB free");
+                }
+                if let Some(summary) = self.pressure_summary.record(now, level, free) {
+                    info!("{summary}");
                 }
             }
             None => self.push_pressure.reset(),
@@ -1212,8 +1220,9 @@ impl Host {
                         .pressure(&origin, &token, pressure, StdDuration::from_secs(2))
                         .is_ok()
                 });
+                // Said at INFO only when the app refuses it (`Done::Pressure`).
                 if accepted {
-                    info!("{app}: memory pressure {pressure:?} sent");
+                    debug!("{app}: memory pressure {pressure:?} sent");
                 }
                 let _ = tx.send(Done::Pressure {
                     app,
