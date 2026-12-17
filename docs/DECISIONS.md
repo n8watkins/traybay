@@ -1316,7 +1316,7 @@ He plays full-screen games, so nothing Traybay does may take the focus while it 
   `updates.check: false` reads as Off and `true` as Install automatically; the file keeps `check` beside the new `mode` so an older Traybay reads the choice too, and unknown keys are kept (D66).
 - The logic lives in Traybay (`native/src/auto_update.rs`), not in `n8-update`: it uses only that crate's public download, verify and quoting functions, so the pinned native-kit tag does not change.
 
-## D73. The log is quieter, capped and in local time (2026-12-16)
+## D74. The log is quieter, capped and in local time (2026-12-16)
 
 The 2026-12-13 audit (section 2, items G1, G3, G4, G5) found that three quarters of the log were the memory pressure level and its push to an app, that nothing capped a day's file or checked an app's text for line breaks, that the file used UTC while "Recent warnings" used local HH:MM, and that "Recent warnings" started empty after every start.
 G2 (the crash loop) shipped with D69.
