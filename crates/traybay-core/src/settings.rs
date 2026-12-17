@@ -2,16 +2,22 @@
 //! the user chose. Written atomically as UTF-8 without a BOM; a file that does
 //! not parse is reported and never overwritten (the PowerShell tray's rules).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::util::write_atomic;
 
-pub const SCHEMA_VERSION: u32 = 1;
+/// The schema (D73): 2 dropped `memory.notify`, `wslMemory` and
+/// `apps.wslmemory`, the keys of 0.6 and of the PowerShell tray's WSL Memory.
+pub const SCHEMA_VERSION: u32 = 2;
+
+/// Settings of an app with no manifest are kept this long, then removed.
+pub const FORGET_AFTER_DAYS: i64 = 30;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -312,6 +318,11 @@ pub struct AppSettings {
     /// `maxMb`, `cpuWarnPercent` or `sustainSeconds` keeps working as before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub budget: Option<BudgetOverride>,
+    /// Since when the app has had no manifest (D73). Set when the host first
+    /// finds it gone, cleared when it comes back; an entry gone for
+    /// `FORGET_AFTER_DAYS` is removed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing_since: Option<DateTime<Utc>>,
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }
@@ -324,6 +335,7 @@ impl Default for AppSettings {
             own_icon: false,
             pinned: true,
             budget: None,
+            missing_since: None,
             other: Map::new(),
         }
     }
@@ -372,6 +384,36 @@ impl Settings {
     pub fn app_mut(&mut self, id: &str) -> &mut AppSettings {
         self.apps.entry(id.to_string()).or_default()
     }
+
+    /// Schema 1 to 2: the keys of 0.6 and of the WSL Memory built-in go.
+    fn migrate_to_2(&mut self) {
+        self.memory.other.remove("notify");
+        self.other.remove("wslMemory");
+        self.apps.remove("wslmemory");
+        self.schema_version = 2;
+    }
+
+    /// Notes which apps have a manifest now (D73): the first time one has
+    /// none its day is written down, a manifest that comes back clears it,
+    /// and an entry without one for `FORGET_AFTER_DAYS` is removed. Returns
+    /// whether anything changed, so the host saves only then.
+    pub fn note_manifests(&mut self, present: &BTreeSet<String>, now: DateTime<Utc>) -> bool {
+        let mut changed = false;
+        for (id, app) in &mut self.apps {
+            if present.contains(id) {
+                changed |= app.missing_since.take().is_some();
+            } else if app.missing_since.is_none() {
+                app.missing_since = Some(now);
+                changed = true;
+            }
+        }
+        let before = self.apps.len();
+        self.apps.retain(|_, app| {
+            app.missing_since
+                .is_none_or(|since| now - since < Duration::days(FORGET_AFTER_DAYS))
+        });
+        changed || self.apps.len() != before
+    }
 }
 
 /// The settings as loaded, with the reason they could not be read (D66).
@@ -393,6 +435,9 @@ pub struct Loaded {
     pub path: PathBuf,
     /// The file's text as last read or saved, to notice a hand edit.
     seen: Option<String>,
+    /// The file was an older schema and was brought up to date in memory
+    /// only; the next save writes it (D73).
+    pub migrated: bool,
 }
 
 impl Loaded {
@@ -441,6 +486,7 @@ impl Loaded {
         let text = render(&self.settings)?;
         write_atomic(&self.path, text.as_bytes())?;
         self.seen = Some(text);
+        self.migrated = false;
         self.keep_last_good()
     }
 
@@ -470,16 +516,26 @@ pub fn last_good_path(path: &Path) -> PathBuf {
 
 /// Reads settings text. The type is read straight from the text, so an error
 /// in a value names its line too, not only a syntax error.
-fn parse(text: &str) -> Result<Settings, String> {
-    let settings: Settings = serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(text))
-        .map_err(|e| e.to_string())?;
+/// An older schema is brought up to date in memory (D73); the flag says so.
+fn parse(text: &str) -> Result<(Settings, bool), String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut settings: Settings = serde_json::from_str(text).map_err(|e| e.to_string())?;
     if settings.schema_version > SCHEMA_VERSION {
         return Err(format!(
             "schemaVersion {} is newer than this Traybay reads ({SCHEMA_VERSION})",
             settings.schema_version
         ));
     }
-    Ok(settings)
+    // A file without the key is the oldest schema, not the current one.
+    let in_file = serde_json::from_str::<Value>(text)
+        .ok()
+        .and_then(|v| v.get("schemaVersion").and_then(Value::as_u64))
+        .unwrap_or(1);
+    let migrated = in_file < u64::from(SCHEMA_VERSION);
+    if migrated {
+        settings.migrate_to_2();
+    }
+    Ok((settings, migrated))
 }
 
 /// Reads the settings file; a missing file is the defaults. A file that
@@ -491,13 +547,17 @@ pub fn load(path: &Path) -> Loaded {
         last_good: false,
         path: path.to_path_buf(),
         seen: None,
+        migrated: false,
     };
     match std::fs::read_to_string(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return loaded,
         Err(e) => loaded.error = Some(e.to_string()),
         Ok(text) => {
             match parse(&text) {
-                Ok(settings) => loaded.settings = settings,
+                Ok((settings, migrated)) => {
+                    loaded.settings = settings;
+                    loaded.migrated = migrated;
+                }
                 Err(e) => loaded.error = Some(e),
             }
             loaded.seen = Some(text);
@@ -507,6 +567,7 @@ pub fn load(path: &Path) -> Loaded {
         && let Some(settings) = std::fs::read_to_string(last_good_path(path))
             .ok()
             .and_then(|text| parse(&text).ok())
+            .map(|(settings, _)| settings)
     {
         loaded.settings = settings;
         loaded.last_good = true;
@@ -527,64 +588,6 @@ pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A 0.6.0 settings file, with the low-memory notification turned on and
-    /// the WSL Memory built-in's app settings: it loads without an error,
-    /// and a save keeps both as they were, so going back a version keeps
-    /// the user's choices (D34).
-    #[test]
-    fn a_0_6_settings_file_loads_and_keeps_what_it_no_longer_reads() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings.json");
-        std::fs::write(
-            &path,
-            r#"{ "schemaVersion": 1, "notifications": true,
-                 "memory": { "attentionBelowGiB": 4, "problemBelowGiB": 2, "notify": true },
-                 "apps": { "wslmemory": { "enabled": true, "autoStart": true, "ownIcon": true, "pinned": false } },
-                 "wslMemory": { "distro": "Ubuntu-24.04" } }"#,
-        )
-        .unwrap();
-        let loaded = load(&path);
-        assert_eq!(loaded.error, None);
-        assert_eq!(SCHEMA_VERSION, 1);
-        assert!(loaded.settings.notifications);
-        assert_eq!(loaded.settings.memory.attention_below_gib, 4.0);
-        assert_eq!(loaded.settings.memory.problem_below_gib, 2.0);
-        assert_eq!(
-            loaded.settings.memory.other.get("notify"),
-            Some(&Value::Bool(true))
-        );
-        assert!(!loaded.settings.app("wslmemory").pinned);
-
-        // Saved by this version (any change saves the whole file).
-        let mut settings = loaded.settings;
-        settings.updates.mode = UpdateMode::Off;
-        save(&path, &settings).unwrap();
-        let again = load(&path);
-        assert_eq!(again.error, None);
-        assert_eq!(again.settings, settings);
-        let written: Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(written["memory"]["notify"], true);
-        assert_eq!(written["memory"]["attentionBelowGiB"], 4.0);
-        assert_eq!(written["apps"]["wslmemory"]["autoStart"], true);
-        assert_eq!(written["wslMemory"]["distro"], "Ubuntu-24.04");
-
-        // The 0.6.0 memory settings read that file back as they wrote it.
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct OlderMemorySettings {
-            #[serde(rename = "attentionBelowGiB")]
-            attention_below_gib: f64,
-            #[serde(rename = "problemBelowGiB")]
-            problem_below_gib: f64,
-            notify: bool,
-        }
-        let older: OlderMemorySettings = serde_json::from_value(written["memory"].clone()).unwrap();
-        assert!(older.notify);
-        assert_eq!(older.attention_below_gib, 4.0);
-        assert_eq!(older.problem_below_gib, 2.0);
-    }
 
     /// A file this version writes from scratch has no `notify`: 0.6.0 reads
     /// a missing `notify` as off, its default.
@@ -630,7 +633,6 @@ mod tests {
         .unwrap();
         let loaded = load(&path);
         assert_eq!(loaded.error, None);
-        assert_eq!(SCHEMA_VERSION, 1);
         assert!(loaded.settings.app("voicedock").pinned);
 
         // Unpinned, it is saved and read back.
@@ -703,7 +705,6 @@ mod tests {
         .unwrap();
         let loaded = load(&path);
         assert_eq!(loaded.error, None);
-        assert_eq!(SCHEMA_VERSION, 1);
         let mut settings = loaded.settings;
         assert_eq!(settings.app("leadscraper").memory_warning_mb(), Some(900));
         assert_eq!(settings.app("voicedock").memory_warning_mb(), None);
@@ -752,7 +753,6 @@ mod tests {
         std::fs::write(&path, r#"{ "schemaVersion": 1, "notifications": false }"#).unwrap();
         let loaded = load(&path);
         assert_eq!(loaded.error, None);
-        assert_eq!(SCHEMA_VERSION, 1);
         assert!(!loaded.settings.compact);
         assert_eq!(loaded.settings.window_height, WindowHeight::Short);
 
@@ -870,7 +870,7 @@ mod tests {
                 "line 3",
             ),
             ("{\n  \"notifications\": \"yes\"\n}", "line 2"),
-            ("{ \"schemaVersion\": 2 }", "schemaVersion 2 is newer"),
+            ("{ \"schemaVersion\": 3 }", "schemaVersion 3 is newer"),
         ] {
             std::fs::write(&path, text).unwrap();
             let loaded = load(&path);
@@ -1067,5 +1067,114 @@ mod tests {
         assert_eq!(written["apps"]["a"]["budget"]["gpuWarnMb"], 500);
         assert!(written["apps"]["a"]["budget"].get("warnMb").is_none());
         assert_eq!(load(&path).settings, loaded.settings);
+    }
+
+    /// Schema 2 (D73): a version 1 file loses the keys of 0.6 and the WSL
+    /// Memory built-in once, keeps everything else, and is read as version 2.
+    #[test]
+    fn a_version_1_file_is_migrated_and_loses_the_dead_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let old = r#"{ "schemaVersion": 1, "notifications": false, "later": 7,
+             "memory": { "attentionBelowGiB": 4, "problemBelowGiB": 2, "notify": true, "mine": 1 },
+             "apps": { "wslmemory": { "enabled": true, "autoStart": true },
+                       "voicedock": { "enabled": false, "wslmemory": 1 } },
+             "wslMemory": { "distro": "Ubuntu-24.04" } }"#;
+        std::fs::write(&path, old).unwrap();
+        let mut loaded = load(&path);
+        assert_eq!(loaded.error, None);
+        assert!(loaded.migrated);
+        let s = &loaded.settings;
+        assert_eq!(s.schema_version, 2);
+        assert!(!s.memory.other.contains_key("notify"));
+        assert_eq!(s.memory.other.get("mine"), Some(&Value::from(1)));
+        assert_eq!(s.memory.attention_below_gib, 4.0);
+        assert!(!s.other.contains_key("wslMemory"));
+        assert_eq!(s.other.get("later"), Some(&Value::from(7)));
+        assert!(!s.apps.contains_key("wslmemory"));
+        assert!(!s.app("voicedock").enabled, "other apps are kept");
+        assert!(s.apps["voicedock"].other.contains_key("wslmemory"));
+        assert!(!s.notifications);
+
+        // Nothing is written by a load; a save writes version 2 and no more
+        // dead keys, and the file then reads without a migration.
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
+        loaded.save().unwrap();
+        let written: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(written["schemaVersion"], 2);
+        assert!(written["memory"].get("notify").is_none());
+        assert!(written.get("wslMemory").is_none());
+        assert!(written["apps"].get("wslmemory").is_none());
+        let again = load(&path);
+        assert!(!again.migrated);
+        assert_eq!(again.settings, loaded.settings);
+    }
+
+    /// A version 2 file is not migrated again: a key the user adds by hand
+    /// afterwards, even one that was retired, is kept like any unknown key.
+    #[test]
+    fn a_version_2_file_keeps_what_it_has() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{ "schemaVersion": 2, "wslMemory": { "x": 1 }, "memory": { "notify": true } }"#,
+        )
+        .unwrap();
+        let loaded = load(&path);
+        assert_eq!(loaded.error, None);
+        assert!(!loaded.migrated);
+        assert!(loaded.settings.other.contains_key("wslMemory"));
+        assert!(loaded.settings.memory.other.contains_key("notify"));
+
+        std::fs::write(&path, r#"{ "schemaVersion": 3 }"#).unwrap();
+        assert!(load(&path).error.unwrap().contains("newer"));
+    }
+
+    /// An app with no manifest keeps its settings for 30 days, so a
+    /// reinstall finds its choices; then the entry goes (D73).
+    #[test]
+    fn settings_of_an_app_without_a_manifest_go_after_30_days() {
+        let t0 = Utc::now();
+        let mut s = Settings::default();
+        s.app_mut("here").own_icon = true;
+        s.app_mut("gone").pinned = false;
+        let present: BTreeSet<String> = ["here".to_string()].into();
+
+        assert!(s.note_manifests(&present, t0), "the loss is noted");
+        assert_eq!(s.apps["gone"].missing_since, Some(t0));
+        assert_eq!(s.apps["here"].missing_since, None);
+        assert!(!s.note_manifests(&present, t0), "nothing new to save");
+
+        let later = t0 + Duration::days(29);
+        assert!(!s.note_manifests(&present, later));
+        assert_eq!(
+            s.apps["gone"].missing_since,
+            Some(t0),
+            "the first day stays"
+        );
+
+        // Back before the 30 days: the clock is cleared.
+        let both: BTreeSet<String> = ["here".to_string(), "gone".to_string()].into();
+        assert!(s.note_manifests(&both, later));
+        assert_eq!(s.apps["gone"].missing_since, None);
+        assert!(!s.apps["gone"].pinned, "its choices are kept");
+
+        // Gone again, and then for 30 days: removed, the others stay.
+        assert!(s.note_manifests(&present, later));
+        let end = later + Duration::days(30);
+        assert!(!s.note_manifests(&present, end - Duration::seconds(1)));
+        assert!(s.apps.contains_key("gone"));
+        assert!(s.note_manifests(&present, end));
+        assert!(!s.apps.contains_key("gone"));
+        assert!(s.apps["here"].own_icon);
+
+        // The date is in the file as written and reads back.
+        s.app_mut("later").pinned = false;
+        s.note_manifests(&present, end);
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(text.contains("\"missingSince\""), "{text}");
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), s);
     }
 }
