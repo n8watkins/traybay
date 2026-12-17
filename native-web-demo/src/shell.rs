@@ -420,11 +420,12 @@ impl Shell {
         let line = crate::view::format::update_line(&self.host.now.update);
         mark(
             "update",
-            &line.map(|l| match l.detail {
-                Some(d) => format!("{}. {d}", l.text),
-                None => l.text,
-            })
-            .unwrap_or_default(),
+            &line
+                .map(|l| match l.detail {
+                    Some(d) => format!("{}. {d}", l.text),
+                    None => l.text,
+                })
+                .unwrap_or_default(),
         );
         mark(
             "view",
