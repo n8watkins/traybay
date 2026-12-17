@@ -415,6 +415,17 @@ impl Shell {
     /// After a fill: the canvas has the window's height on the next turn,
     /// as the Windows shell fits its window.
     fn shown(&mut self) {
+        // The update banner's words, for the test: the canvas has no text a
+        // page can read.
+        let line = crate::view::format::update_line(&self.host.now.update);
+        mark(
+            "update",
+            &line.map(|l| match l.detail {
+                Some(d) => format!("{}. {d}", l.text),
+                None => l.text,
+            })
+            .unwrap_or_default(),
+        );
         mark(
             "view",
             &format!("{:?}", self.session.router.view()).to_lowercase(),
@@ -528,8 +539,15 @@ impl Host for Shell {
     }
 
     fn install_update(&mut self) {
-        let version = self.host.now.update.available.clone().unwrap_or_default();
-        self.on_windows(&format!("downloads Traybay {version} and installs it"));
+        let update = &self.host.now.update;
+        let version = update.available.clone().unwrap_or_default();
+        // A kept update is already downloaded: Install now only installs it.
+        let what = if update.staged.is_some() {
+            format!("installs Traybay {version} now and starts it again")
+        } else {
+            format!("downloads Traybay {version} and installs it")
+        };
+        self.on_windows(&what);
     }
 
     fn read_history(&mut self, ids: Vec<String>, range: Range, done: HistoryDone) {

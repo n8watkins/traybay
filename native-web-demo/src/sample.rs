@@ -94,6 +94,10 @@ fn fixture(name: &str, update: bool) -> HostSnapshot {
     if update {
         let next = next_minor(version);
         snapshot.update.url = Some("https://github.com/n8watkins/traybay/releases".into());
+        // The default is Install automatically (D72): the update is
+        // downloaded and checked in the background and kept ready for the
+        // next start, so the offer is the "is ready" state.
+        snapshot.update.staged = Some(next.clone());
         snapshot.update.available = Some(next);
     }
     snapshot
@@ -270,6 +274,11 @@ impl SampleHost {
             }
             Command::SetUpdateMode(mode) => {
                 s.settings.update_mode = mode.name().into();
+                // Only Install automatically keeps an update ready; the app
+                // removes the one it kept otherwise (as the host does).
+                if s.settings.update_mode != "auto" {
+                    s.update.staged = None;
+                }
                 Applied::Done
             }
             Command::SetUpdateNotifications(on) => {
