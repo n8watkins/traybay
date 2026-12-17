@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 - 2026-12-16
+
+### New
+
+- Updates install by themselves at the next start; or choose Ask me or Off ([#132](https://github.com/n8watkins/traybay/pull/132))
+
 ## 0.10.1 - 2026-12-13
 
 ### Fixed

@@ -6,7 +6,7 @@ members = ["crates/*"]
 exclude = ["native"]
 
 [workspace.package]
-version = "0.10.1"
+version = "0.11.0"
 authors = ["n8builds.dev <contact@n8builds.dev>"]
 edition = "2024"
 rust-version = "1.89"
