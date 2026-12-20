@@ -4,6 +4,42 @@
   "repository": "n8watkins/n8tray",
   "releases": [
     {
+      "version": "0.12.0",
+      "tag": "v0.12.0",
+      "date": "2026-12-20",
+      "time": "2026-12-20T19:38:23Z",
+      "url": "https://github.com/n8watkins/traybay/releases/tag/v0.12.0",
+      "previous": "v0.11.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "settings",
+          "text": "Hand edits to the settings file apply at once; old keys are cleaned up",
+          "breaking": false,
+          "pr": 135,
+          "prUrl": "https://github.com/n8watkins/traybay/pull/135",
+          "commit": "983ee886744ccb2a2f1d866aadcb231b6111ab54",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/983ee886744ccb2a2f1d866aadcb231b6111ab54"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "log",
+          "text": "A quieter, capped log in local time, and Recent warnings that survive a restart",
+          "breaking": false,
+          "pr": 136,
+          "prUrl": "https://github.com/n8watkins/traybay/pull/136",
+          "commit": "8f3d2073c203b0cba2d57e79cc9337f6845b2d47",
+          "commitUrl": "https://github.com/n8watkins/traybay/commit/8f3d2073c203b0cba2d57e79cc9337f6845b2d47"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.11.0",
       "tag": "v0.11.0",
       "date": "2026-12-16",

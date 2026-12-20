@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0 - 2026-12-20
+
+### New
+
+- Hand edits to the settings file apply at once; old keys are cleaned up ([#135](https://github.com/n8watkins/traybay/pull/135))
+- A quieter, capped log in local time, and Recent warnings that survive a restart ([#136](https://github.com/n8watkins/traybay/pull/136))
+
 ## 0.11.0 - 2026-12-16
 
 ### New
