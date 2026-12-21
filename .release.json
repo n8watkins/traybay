@@ -48,6 +48,9 @@
   "workflows": "package",
   "repository": "n8watkins/traybay",
   "visibility": "public",
+  "autoMerge": {
+    "hold": ["slint", "slint-build", "i-slint-*", "n8-update"]
+  },
   "protect": {
     "checks": [
       "CI result"

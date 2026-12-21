@@ -28,6 +28,11 @@ The workspace version lives once, in `Cargo.toml` `[workspace.package]`, and `.r
 It drops the kit's marker line so a re-run of apply keeps it instead of replacing it and losing Cargo; apply still checks the kit's rules on it.
 When a kit release changes its Dependabot file, merge the change in by hand.
 
+Since 2026-12-21 the Cargo entry covers the app (`native/`) and the web demo (`native-web-demo/`) as well as the libraries, in one entry, because the demo's test fails when a crate it shares with the app is at another version.
+Before that only the libraries' lockfile was updated, not the one the shipped app is built from.
+Slint and `n8-update` always wait for a person (`.release.json` `autoMerge.hold`).
+A merged update never releases anything: it ships with the next release the owner asks for.
+
 ## D5. The JSON Schemas are normative; authoring is strict, run time is lenient (2026-11-09)
 
 The schemas in `spec/schema/` define the shape of every document, and the specification adds only what a schema cannot express, as rule codes (section 11).
