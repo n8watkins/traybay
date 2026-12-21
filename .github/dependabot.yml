@@ -5,7 +5,9 @@
 # changes in by hand.
 #
 #
-# Two entries per ecosystem, both for the repo root:
+# Two entries per ecosystem. The kit's cover the repo root; the others also
+# cover the app (native/) and the web demo (native-web-demo/), which have
+# lockfiles of their own:
 #
 # 1. The kit. A new kit release arrives as one update PR (the dev dependency and
 #    the workflow pins), daily. One multi-ecosystem group, so the npm and
@@ -21,9 +23,10 @@
 #    major) lets a bad release be pulled before it reaches the repo. These
 #    entries ignore the kit, which the first ones update.
 #
-# Security updates use neither allow nor groups here, so Dependabot opens one for
-# any vulnerable dependency, direct or transitive, as soon as an alert appears
-# (no cooldown). Don't add an allow list: Dependabot applies it to security
+# Security updates use no allow list here, so Dependabot opens one for any
+# vulnerable dependency, direct or transitive, as soon as an alert appears (no
+# cooldown). Cargo's are grouped, so that a fix reaches the app and the demo in
+# one PR (see the Cargo entry). Don't add an allow list: Dependabot applies it to security
 # updates too, and a dependency it leaves out gets none ("all versions were
 # ignored").
 version: 2
@@ -43,7 +46,9 @@ updates:
     cooldown:
       exclude: ["release-kit"]
   - package-ecosystem: npm
-    directory: /
+    directories:
+      - /
+      - /native-web-demo
     schedule:
       interval: weekly
     ignore:
@@ -86,10 +91,18 @@ updates:
         update-types: [minor, patch]
       actions-major:
         update-types: [major]
-  # The Rust workspace: weekly, patch and minor in one PR (auto-merged once CI
-  # passes), majors in another for a person.
+  # The three Rust workspaces: the libraries, the app and the web demo. One
+  # entry, so a group's PR moves all three lockfiles together: the demo's test
+  # fails when a crate it shares with the app is at another version. Weekly,
+  # patch and minor in one PR (auto-merged once CI passes), majors in another
+  # for a person. Slint draws every pixel and n8-update installs the updates, so
+  # each has a PR of its own that waits for a person (.release.json
+  # "autoMerge"); a group listed first takes its crates from the later ones.
   - package-ecosystem: cargo
-    directory: /
+    directories:
+      - /
+      - /native
+      - /native-web-demo
     schedule:
       interval: weekly
     cooldown:
@@ -99,6 +112,13 @@ updates:
       prefix: build
       include: scope
     groups:
+      slint:
+        patterns: ["slint", "slint-build", "i-slint-*"]
+      updater:
+        patterns: ["n8-update"]
+      cargo-security:
+        applies-to: security-updates
+        patterns: ["*"]
       cargo-minor-patch:
         update-types: [minor, patch]
       cargo-major:
