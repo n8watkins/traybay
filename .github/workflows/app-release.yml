@@ -84,7 +84,9 @@ jobs:
     # A dry run publishes nothing, so it also runs before the repository is
     # renamed; anything that publishes needs the renamed repository (here, and
     # again in the signing and publishing jobs below).
-    if: (github.repository == 'n8watkins/traybay' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    # The Release workflow also rehearses a release on a release/vX.Y.Z branch,
+    # before its tag is public (RELEASING.md): no job here runs for that.
+    if: (github.repository == 'n8watkins/traybay' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && !startsWith(github.event.workflow_run.head_branch, 'release/')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
