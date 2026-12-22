@@ -4,7 +4,8 @@
 # workflow artifact: pkg/ (the wasm after wasm-opt -Oz and its JS glue), the
 # poster (the CI golden of the hub, light and dark), demo.json and the
 # license notices. Job publish then uploads that pack to the R2 bucket
-# n8builds-demos (D62), after the owner approves environment demo-publish.
+# n8builds-demos (D62), with no approval: only a v* tag may use environment
+# demo-publish.
 name: Web demo release
 
 on:
@@ -64,8 +65,8 @@ jobs:
           retention-days: 90
 
   # Publishes the pack to the R2 bucket the build pages load demos from
-  # (D62), under <app>/<version>/, then latest.json. The job waits for the
-  # owner's approval of environment demo-publish, which holds the only
+  # (D62), under <app>/<version>/, then latest.json. Nobody has to approve
+  # it: environment demo-publish lets only a v* tag in. It holds the only
   # secrets that can write to the bucket: an R2 access key pair limited to
   # that one bucket (R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) and the account
   # id. Such a token works only with R2's S3-compatible API, so the upload is
