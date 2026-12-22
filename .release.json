@@ -45,7 +45,6 @@
       "pattern": "^name = \"traybay-platform\"\\nversion = \"(.*)\"$"
     }
   ],
-  "workflows": "package",
   "repository": "n8watkins/traybay",
   "visibility": "public",
   "autoMerge": {
@@ -55,5 +54,8 @@
     "checks": [
       "CI result"
     ]
-  }
+  },
+  "level": "release",
+  "branchRules": true,
+  "squashOnly": true
 }
