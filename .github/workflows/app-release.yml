@@ -14,7 +14,8 @@
 # The guards below name the repository after its rename: before it, this
 # workflow publishes nothing, and only a dry run runs.
 #
-# Five jobs, so that only one holds the signing key and only one can write:
+# Six jobs, so that only one holds the signing key and only one can write to
+# the release:
 #
 #   build           builds the native shell and its installer from the tag, from
 #                   scratch (no build cache), with no secrets and read access
@@ -33,6 +34,8 @@
 #                   checksums, and copies R2's latest.json; read-only.
 #   publish         uploads to the release; the only job that can write. Skipped
 #                   by a dry run, which therefore leaves nothing published.
+#   web-demo        starts web-demo-release.yml on the tag, so the demo on
+#                   n8builds.dev follows the installer (D75).
 #
 # The owner's approval (docs/RELEASE-APPROVAL.md): a real run builds, then
 # waits at "Sign with the updater key" until the owner clicks "Approve and
@@ -433,3 +436,19 @@ jobs:
             curl -fsSIL "$url" > /dev/null
             echo "Published $feed: $url"
           done
+
+  web-demo:
+    name: Start the web demo release
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start web-demo-release.yml, nothing else
+    steps:
+      # On the tag, so it builds the released source and the environment
+      # demo-publish stays limited to v* tags.
+      - name: Run web-demo-release.yml on the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run web-demo-release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
