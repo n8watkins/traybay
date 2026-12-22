@@ -3,6 +3,7 @@
 //! silently: the hub shows it as a problem row.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
@@ -266,13 +267,20 @@ pub fn watch_file(file: &Path, changed: Sender<()>) -> notify::Result<Recommende
     std::fs::create_dir_all(dir).map_err(notify::Error::io)?;
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         if let Ok(event) = event
-            && event.paths.iter().any(|p| p.file_name() == name.as_deref())
+            && may_change(&event, name.as_deref())
         {
             let _ = changed.send(());
         }
     })?;
     watcher.watch(dir, RecursiveMode::NonRecursive)?;
     Ok(watcher)
+}
+
+/// Whether `event` may be a change to the file called `name`. A "rescan"
+/// event names no path: the system dropped changes, and the file may be in
+/// them.
+fn may_change(event: &notify::Event, name: Option<&OsStr>) -> bool {
+    event.need_rescan() || event.paths.iter().any(|p| p.file_name() == name)
 }
 
 #[cfg(test)]
@@ -366,5 +374,18 @@ mod tests {
     fn a_missing_folder_has_no_apps() {
         let found = discover(Path::new("/does/not/exist/traybay"));
         assert!(found.apps.is_empty() && found.problems.is_empty());
+    }
+
+    #[test]
+    fn a_rescan_event_without_a_path_may_be_a_change() {
+        use notify::event::{Event, EventKind, Flag};
+        let name = Some(OsStr::new("settings.json"));
+        let rescan = Event::new(EventKind::Other).set_flag(Flag::Rescan);
+        assert!(may_change(&rescan, name));
+        let ours = Event::new(EventKind::Any).add_path("modules/settings.json".into());
+        assert!(may_change(&ours, name));
+        let another = Event::new(EventKind::Any).add_path("modules/other.json".into());
+        assert!(!may_change(&another, name));
+        assert!(!may_change(&Event::new(EventKind::Other), name));
     }
 }

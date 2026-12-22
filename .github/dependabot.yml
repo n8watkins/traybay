@@ -111,6 +111,19 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    ignore:
+      # Slint's winit backend, its accessibility and font crates, sysinfo and
+      # tray-icon build against windows 0.62 and windows-sys 0.61, so a newer
+      # one would only be a second copy in the exe. Lift each when a Slint or
+      # tray-icon update moves to it (cargo tree -i).
+      - dependency-name: windows
+        versions: [">=0.63"]
+      - dependency-name: windows-sys
+        versions: [">=0.62"]
+      # notify 9.0.1 moves to windows-sys 0.101 (the same second copy). Lift it
+      # with the windows-sys entry above; it also holds back security updates.
+      - dependency-name: notify
+        versions: [">=9.0.1"]
     groups:
       slint:
         patterns: ["slint", "slint-build", "i-slint-*"]
