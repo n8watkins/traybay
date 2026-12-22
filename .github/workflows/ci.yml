@@ -27,7 +27,7 @@ env:
 jobs:
   changes:
     name: What changed
-    uses: n8watkins/release-kit/.github/workflows/changes.yml@v2.12.1
+    uses: n8watkins/release-kit/.github/workflows/changes.yml@v3.0.0
 
   kit:
     name: Kit update
