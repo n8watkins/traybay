@@ -64,7 +64,7 @@ tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std", "ansi", "registry"] }
 # Pulse's version (D33).
-tray-icon = "0.27.0"
+tray-icon = "0.28.0"
 
 # The accessibility test walks the window's element tree (roles, labels,
 # states) as a screen reader gets it; the crate is slint's own and is already
@@ -76,7 +76,7 @@ i-slint-backend-testing = "=1.19.1"
 # made in the test (`update::tests`). Dev-dependency features reach only test
 # builds (resolver 3), never `cargo build --release`.
 base64 = "0.23.1"
-minisign = "0.7.9"
+minisign = "0.11.0"
 n8-update = { git = "https://github.com/n8watkins/native-kit", tag = "v0.1.0", features = ["loopback-http"] }
 tempfile = "3"
 
