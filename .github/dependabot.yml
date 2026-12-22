@@ -120,6 +120,10 @@ updates:
         versions: [">=0.63"]
       - dependency-name: windows-sys
         versions: [">=0.62"]
+      # notify 9.0.1 moves to windows-sys 0.101 (the same second copy). Lift it
+      # with the windows-sys entry above; it also holds back security updates.
+      - dependency-name: notify
+        versions: [">=9.0.1"]
     groups:
       slint:
         patterns: ["slint", "slint-build", "i-slint-*"]
