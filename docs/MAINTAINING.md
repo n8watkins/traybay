@@ -49,7 +49,8 @@ After any kit update, check that job and merge the kit's Dependabot file changes
 - **The updater key.**
   Installed copies accept updates only from it.
   Its public half is `native/updater-key.pub`; the private half and its password are secrets of the GitHub environment `release`.
-  GitHub does not show a secret again, so keep your own backup (D27 records it in the owner's password store with an offline copy).
+  GitHub does not show a secret again, so the owner's password store is the only readable copy: back up the store and the GPG key that opens it, and test that the backup opens.
+  The key does not expire, so never replace it on a schedule.
 - **The update signer pinned in `package.json`, and its minisign key format.**
   Do not remove or swap it casually: installed copies check the signatures it makes, so a change there can stop them from updating ([RELEASE-APPROVAL.md](RELEASE-APPROVAL.md)).
 - **The feed `traybay-windows.json`** on the latest release: every current copy reads it.

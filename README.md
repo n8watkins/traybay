@@ -47,8 +47,8 @@ Traybay is empty until an app that works with it is installed.
 An app works with Traybay when it follows version 3 of Traybay's contract ("contract 3").
 An app still on contract 2 runs on its own, with its own tray icon, until it has a contract 3 release.
 
-Contract 3 apps include [VoiceDock](https://github.com/n8watkins/voicedock), [N8 Commentary](https://github.com/n8watkins/n8commentary), [N8 Hotkeys](https://github.com/n8watkins/n8hotkeys) and Lead Scraper.
-Each is installed separately from Traybay.
+Contract 3 apps include [VoiceDock](https://github.com/n8watkins/voicedock), [N8 Commentary](https://github.com/n8watkins/n8commentary) and [N8 Hotkeys](https://github.com/n8watkins/n8hotkeys).
+Each is installed separately from Traybay, with the steps in its own repository.
 
 ## Updates
 
