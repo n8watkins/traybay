@@ -147,10 +147,11 @@ function Lease($home8) {
 
 function Write-Utf8($path, $text) { [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $false)) }
 
+# Everything the copy logged. The log is a file per UTC day (D50), named by
+# the date, so a run that passes midnight UTC has two: read all, oldest first.
 function Log-Text($home8) {
-  $log = Get-ChildItem (Join-Path $home8 "logs") -Filter "traybay*.log" -ErrorAction SilentlyContinue |
-    Sort-Object LastWriteTime -Descending | Select-Object -First 1
-  if ($log) { Get-Content -Raw $log.FullName } else { "" }
+  $logs = Get-ChildItem (Join-Path $home8 "logs") -Filter "traybay*.log" -ErrorAction SilentlyContinue | Sort-Object Name
+  -join @($logs | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName })
 }
 
 function Copy-Logs($home8, $name) {

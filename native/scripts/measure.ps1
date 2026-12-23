@@ -285,8 +285,9 @@ function Measure-Run([string]$exe, [string]$tag, [hashtable]$envVars) {
   }
   [void]$trays.Remove($tray)
   Stop-Fakes
-  $log = Get-ChildItem (Join-Path $home8 "logs") -Filter "traybay*.log" -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($log) { $run.logLines = @(Get-Content $log.FullName | Where-Object { $_ -match "frame insets|opens at|created in|dropped|kept|started|exited|WARN|ERROR" } | ForEach-Object { [string]$_ }) }
+  # A file per UTC day: a run that passes midnight UTC has two.
+  $logs = @(Get-ChildItem (Join-Path $home8 "logs") -Filter "traybay*.log" -ErrorAction SilentlyContinue | Sort-Object Name)
+  if ($logs) { $run.logLines = @($logs | ForEach-Object { Get-Content -LiteralPath $_.FullName } | Where-Object { $_ -match "frame insets|opens at|created in|dropped|kept|started|exited|WARN|ERROR" } | ForEach-Object { [string]$_ }) }
   return $run
 }
 
