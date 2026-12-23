@@ -10,7 +10,7 @@
 # (D70) it is frozen, a byte copy of R2's (v0.9.0's), so such an install takes
 # R2, which still carries the move from the old name, and R2 then takes the
 # current release from traybay-windows.json. v0.9.0 must never be deleted.
-# The feed's shape is the one the 0.6.x Tauri app's updater reads
+# The feed's shape is the one the old 0.6.x app's updater reads
 # (docs/NATIVE-SWITCH.md, "The update bridge").
 # The guards below name the repository after its rename: before it, this
 # workflow publishes nothing, and only a dry run runs.
@@ -266,8 +266,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      # The Tauri CLI at the exact version the root's package.json and lockfile
-      # pin (only its signer is used), without install scripts.
+      # The update signer at the exact version the root's package.json and
+      # lockfile pin (only signing is used), without install scripts.
       # (No npm cache: nothing restored here may reach a step that holds the key.)
       - run: npm ci --ignore-scripts
       - run: node --test scripts/updater-feed.test.mjs scripts/verify-updater-signature.test.mjs

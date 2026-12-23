@@ -41,8 +41,8 @@
 # refuses any command here that names it.
 #
 # The signature carries the signed version in its trusted comment
-# (`tauri signer sign --app-version`), which the native updater (n8-update)
-# requires and the Tauri updater of 0.6.x accepts. Its `file:` field is
+# (the signer's `--app-version`), which the native updater (n8-update)
+# requires and the old 0.6.x app's updater accepts. Its `file:` field is
 # Traybay_<version>_x64-setup.exe (before the rename the names began with the
 # old name), so a file name prefix check in the updater must accept those too
 # (D45).
@@ -288,8 +288,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      # The Tauri CLI at the exact version the root's package.json and lockfile
-      # pin (only its signer is used), without install scripts.
+      # The update signer at the exact version the root's package.json and
+      # lockfile pin (only signing is used), without install scripts.
       # (No npm cache: nothing restored here may reach a step that holds the key.)
       - run: npm ci --ignore-scripts
       # The scripts that write and check the feed, tested before the key is used

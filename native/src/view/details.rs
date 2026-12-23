@@ -73,7 +73,7 @@ fn warning(at: &str, level: &str, message: &str, count: u32) -> WarningView {
     }
 }
 
-/// The two warnings the Tauri app's preview showed (gone with it, D71), so
+/// The two warnings the old app's preview showed (gone with it, D71), so
 /// the pictures stay comparable with the earlier ones.
 #[cfg(debug_assertions)]
 fn stage_preview(stage: &mut super::router::Stage) {

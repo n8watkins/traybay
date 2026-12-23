@@ -302,7 +302,7 @@ try {
 
     $marker = Join-Path $Work "started.txt"
     Remove-Item -LiteralPath $marker -ErrorAction SilentlyContinue
-    # What Tauri's updater runs: /P /UPDATE /R /ARGS <the app's arguments>. Here the "app" is cmd.exe
+    # What the updater runs: /P /UPDATE /R /ARGS <the app's arguments>. Here the "app" is cmd.exe
     # and its arguments write a marker file, so the start is observable.
     Run $v2 "/P /UPDATE /R /ARGS /c echo started with args> `"$marker`""
 
@@ -436,7 +436,7 @@ finally {
     if ($checkHost) { Remove-Item -LiteralPath (Join-Path $hostData "keep.txt") -Force -ErrorAction SilentlyContinue }
     if ($createdHostData) { Remove-Item -LiteralPath $hostData -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $desk -Force -ErrorAction SilentlyContinue
-    # The publisher key stays after an ordinary uninstall (as Tauri's does); the test's own goes here.
+    # The publisher key stays after an ordinary uninstall (as the old 0.6.x uninstaller did); the test's own goes here.
     Remove-Item -LiteralPath "HKCU:\Software\n8builds.dev\$testName" -Force -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath "$uninstRoot\$testName") { try { Uninstall $testName } catch { Write-Warning $_ } }
 }

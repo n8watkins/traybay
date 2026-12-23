@@ -1,6 +1,6 @@
-// Tests for verify-updater-signature.mjs, against signatures the Tauri CLI
+// Tests for verify-updater-signature.mjs, against signatures the update signer
 // writes. They need the root's dependencies (`npm ci`, which installs the
-// Tauri CLI the release workflows sign with) and are skipped without them.
+// signer the release workflows use) and are skipped without them.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

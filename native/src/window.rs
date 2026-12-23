@@ -384,7 +384,7 @@ impl Hub {
             &crate::view::theme::for_window(ui.window()),
         );
         listen(ui);
-        // D25: a frameless Tauri window kept 7 px invisible borders; say what
+        // D25: the old app's frameless window kept 7 px invisible borders; say what
         // this one keeps, so the placement code path stays honest.
         let insets = traybay_platform::window::frame_insets(hwnd);
         info!("The window's frame insets (left, top, right, bottom): {insets:?}");

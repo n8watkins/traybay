@@ -37,7 +37,7 @@ pub fn feed_urls(channel: Channel) -> Vec<String> {
     }
 }
 
-/// The published feeds for a channel, in the format Tauri's updater reads,
+/// The published feeds for a channel, in the old 0.6.x app's feed format,
 /// in the order they are read: Traybay's, at the repository's own name. (The
 /// feeds installs from before the rename read stay where they are, frozen
 /// at R2, the stepping stone (D70); docs/NATIVE-SWITCH.md, "The update feed
