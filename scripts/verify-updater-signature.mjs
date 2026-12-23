@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks a Tauri updater signature the way the installed apps do, so a release
+// Checks an update signature the way the installed apps do, so a release
 // candidate is never published with a signature they would refuse:
 //
 //   node scripts/verify-updater-signature.mjs --file setup.exe --sig setup.exe.sig \
@@ -7,12 +7,12 @@
 //
 // It reads the public key from a file holding the base64 of a minisign public
 // key file (native/updater-key.pub, the key built into the app; or the
-// `.pub` file `tauri signer generate` writes for a throwaway key), checks the
+// `.pub` file the signer generates for a throwaway key), checks the
 // minisign signature of the file (Ed25519 over the BLAKE2b-512 of the file,
 // "ED"; or over the file, "Ed") and the global signature that covers the
 // trusted comment, and requires the trusted comment to carry
 // `version:<version>` as a whole tab-separated field (what the n8-update crate
-// and `tauri signer sign --app-version` use). No dependencies.
+// and the signer's `--app-version` use). No dependencies.
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 

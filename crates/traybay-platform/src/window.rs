@@ -181,7 +181,7 @@ pub fn warn_box(title: &str, text: &str) {
 }
 
 /// Lets the process's menus (the tray menu) follow the system's dark mode,
-/// exactly as tao (the 0.6.x Tauri app's window library) did: Windows
+/// exactly as tao (the old 0.6.x app's window library) did: Windows
 /// 10 build 17763 or later, uxtheme loaded from System32. Returns whether it
 /// was done.
 pub fn allow_dark_menus() -> bool {

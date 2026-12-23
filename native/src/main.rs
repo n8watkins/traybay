@@ -1,5 +1,5 @@
-//! Traybay for Windows, the native shell: the same host as the Tauri app,
-//! the same tray icon and menu, and a Slint window with no WebView
+//! Traybay for Windows, the native shell: the same host as the old 0.6.x
+//! app, the same tray icon and menu, and a Slint window with no WebView
 //! (docs/DECISIONS.md, D33). Since the switch (D47) it is what users get, as
 //! `traybay.exe` in the install folder 0.6.x used: it runs in the user's real
 //! folders, owns the sign-in entry and installs its own updates. A home of
@@ -81,7 +81,7 @@ fn gallery() {
 fn main() {
     gallery();
     let args = args::parse(std::env::args().skip(1));
-    // The user's folders, as the Tauri app reads them: `TRAYBAY_HOME` puts
+    // The user's folders, as the old 0.6.x app read them: `TRAYBAY_HOME` puts
     // everything under one folder (tests), and `TRAYBAY_RUN_DIR` and
     // `TRAYBAY_MODULES_DIR` override the two folders apps share (spec 2).
     let Some(folders) = Folders::from_env() else {

@@ -84,10 +84,10 @@ pub fn set_setting(key: &str, on: bool, app: Option<String>) -> Result<Command, 
         ("enabled", Some(app)) => Command::SetEnabled { app, enabled: on },
         ("autoStart", Some(app)) => Command::SetAutoStart { app, on },
         ("hosted", Some(app)) => Command::SetOwnIcon { app, on: !on },
-        // Not in the Tauri app's list on purpose: pinning (D32) is shown by
+        // Not in the old app's list on purpose: pinning (D32) is shown by
         // the native window only, so only its commands take it.
         ("pinned", Some(app)) => Command::SetPinned { app, pinned: on },
-        // Likewise for compact rows (D35): the Tauri window has no density.
+        // Likewise for compact rows (D35): the old window had no density.
         ("compact", None) => Command::SetCompact(on),
         _ => return Err(format!("unknown setting {key}")),
     })
@@ -96,7 +96,7 @@ pub fn set_setting(key: &str, on: bool, app: Option<String>) -> Result<Command, 
 /// The window's height limit, by preset name: `short`, `medium` or `tall`
 /// (D35). Anything else is refused, never guessed; it is a separate function
 /// from `set_setting` because its value is a name, not an on-off switch.
-/// Like `compact`, the Tauri app does not take it.
+/// Like `compact`, the old app did not take it.
 pub fn set_window_height(name: &str) -> Result<Command, String> {
     WindowHeight::from_name(name)
         .map(Command::SetWindowHeight)
@@ -113,7 +113,7 @@ pub fn set_update_mode(name: &str) -> Result<Command, String> {
 
 /// An app's memory warning in MiB, or `None` to turn it off (D38). A value
 /// outside `settings::MEMORY_WARNING_MB` is refused, never clamped. Only the
-/// native window offers it; the Tauri app's panel has no such row.
+/// native window offers it; the old app's panel had no such row.
 pub fn set_memory_warning(app: String, mb: Option<u64>) -> Result<Command, String> {
     match mb {
         Some(mb) if !traybay_core::settings::MEMORY_WARNING_MB.contains(&mb) => {
@@ -350,7 +350,7 @@ mod tests {
     }
 
     /// Compact and the window height are native-only (D35), like `pinned`:
-    /// the Tauri app's list does not have them, on purpose.
+    /// the old app's list did not have them, on purpose.
     #[test]
     fn compact_and_the_window_height_are_native_only_settings() {
         for on in [true, false] {

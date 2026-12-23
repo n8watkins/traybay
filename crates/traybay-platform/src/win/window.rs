@@ -315,7 +315,7 @@ fn windows_version() -> (u32, u32, u32) {
     (info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber)
 }
 
-/// What tao (Tauri's window library) does at start, `allow_dark_mode_for_app(true)`:
+/// What tao (the old 0.6.x app's window library) does at start, `allow_dark_mode_for_app(true)`:
 /// on Windows 10 build 17763 or later, uxtheme's export 135 with "allow dark"
 /// (`AllowDarkModeForApp(true)` before build 18362, `SetPreferredAppMode(AllowDark)`
 /// from it), then export 104, `RefreshImmersiveColorPolicyState`.

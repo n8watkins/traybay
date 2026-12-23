@@ -244,7 +244,7 @@ Var CloseExe
 ; and WM_ENDSESSION with ENDSESSION_CLOSEAPP, which the native shell answers by stopping as on
 ; Exit), and ended if it does not answer in time. Anything else that holds the file (Explorer
 ; reading its icon, a virus scanner, a copy running from another folder) is left alone: shutting
-; down the file's holders, as Tauri's template did, can end Explorer and leave it down.
+; down the file's holders, as the old 0.6.x installer did, can end Explorer and leave it down.
 ; None of ours running (or no such file) is a success; another holder does not count.
 ;
 ; If a copy of ours is still there after a few tries, or the Restart Manager failed every time:
@@ -636,7 +636,7 @@ Section Install
   ${EndIf}
 SectionEnd
 
-; Sets $R0 to everything after "/ARGS " on the command line (Tauri's updater appends the app's
+; Sets $R0 to everything after "/ARGS " on the command line (the updater appends the app's
 ; own arguments there), or to "" when there is none. Uses $R1 to $R3.
 Function GetArgsTail
   StrCpy $R0 ""
@@ -657,9 +657,9 @@ FunctionEnd
 ; install (the others have a finish page).
 ;
 ; The app is started with Exec, so it runs with the installer's rights. The installer asks for no
-; elevation (RequestExecutionLevel user) and Tauri's updater runs it as the user, so that is a
+; elevation (RequestExecutionLevel user) and the updater runs it as the user, so that is a
 ; normal, un-elevated start. Only a user who chose "Run as administrator" gets an elevated app;
-; starting it un-elevated from there needs a shell trick (Tauri's RunAsUser plugin) that is not
+; starting it un-elevated from there needs a shell trick (a RunAsUser plugin) that is not
 ; worth a plugin for a case the update path never takes.
 Function RestartApp
   ${If} $PassiveMode = 1
@@ -745,7 +745,7 @@ Section Uninstall
       Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
     ${EndIf}
     !insertmacro DeleteAppUserModelId "${BUNDLE_ID}"
-    ; "Start with Windows" belongs to the app. Tauri's uninstaller deletes the value outright; here
+    ; "Start with Windows" belongs to the app. The old 0.6.x uninstaller deleted the value outright; here
     ; it goes only when it starts this folder's exe (a value another program wrote is left).
     ReadRegStr $0 HKCU "${RUNKEY}" "${PRODUCT_NAME}"
     ${If} $0 != ""
@@ -757,7 +757,7 @@ Section Uninstall
   ${EndIf}
 
   ; The Installed-apps entry goes. The publisher key (the install folder, for the next install) stays
-  ; on an ordinary uninstall, as with Tauri's: it only goes with its "delete app data" box.
+  ; on an ordinary uninstall, as with the old 0.6.x one: it only goes with its "delete app data" box.
   DeleteRegKey HKCU "${UNINSTKEY}"
 
   ; %LOCALAPPDATA%\Traybay (settings, history, hosted apps) is deliberately left alone.

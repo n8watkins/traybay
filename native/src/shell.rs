@@ -96,7 +96,7 @@ struct Stage {
 pub fn start_host(folders: &Folders) -> Result<HostHandle, String> {
     let mut options = traybay_core::host::Options::new(folders.clone());
     options.check_updates = true;
-    // The sign-in entry follows the setting, as the Tauri app's does: the
+    // The sign-in entry follows the setting, as the old app's did: the
     // same value, `"<this exe>" --autostart`, so the entry 0.6.x wrote for
     // the same install folder is already ours (D47). A home of its own
     // (`TRAYBAY_HOME`, tests) never touches the real entry.
@@ -160,7 +160,7 @@ impl Shell {
                 self.tray = Some(tray);
             }
             Err(e) => {
-                // As the Tauri app, which fails its setup: no hosting without
+                // As the old app, which failed its setup: no hosting without
                 // an icon to reach Traybay by (apps keep running).
                 tracing::error!("The tray icon could not be created: {e}; {PRODUCT_NAME} exits");
                 self.exit_code = 1;
@@ -466,7 +466,7 @@ impl Shell {
     }
 
     /// The setup started, or did not. Started: this copy exits at once, as
-    /// the Tauri plugin does, so the copy the setup starts finds the
+    /// the old app's updater did, so the copy the setup starts finds the
     /// single-instance name and the tray free. Not started: the host starts
     /// again in place and shows the failure; if even that fails, Traybay
     /// exits with code 1 so the next start is clean.

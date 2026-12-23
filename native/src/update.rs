@@ -1,5 +1,5 @@
 //! Installing updates in the native shell, the way the 0.6.x app's updater
-//! did (`tauri-plugin-updater` 2.14.1), so the feeds and the key stay the same:
+//! did, so the feeds and the key stay the same:
 //! the channel's feed, the NSIS setup it names, its minisign signature
 //! checked against the key built in, then the host stopped (so `host.lock`
 //! and the lease are released; apps keep running) and the setup started with
@@ -129,9 +129,9 @@ pub fn safe_mode_limits() -> Limits {
 
 /// What an update must prove: a signature by `public_key` that names the
 /// version the feed announces (every release since 0.6.0 is signed with it:
-/// `tauri build` adds `version:` to the trusted comment). No file name
+/// the signer adds `version:` to the trusted comment). No file name
 /// prefix: the key signs Traybay's setups only, and their names differ
-/// between the Tauri bundle (`Traybay_<v>_x64-setup.exe`) and the native one
+/// between the old app's bundle (`Traybay_<v>_x64-setup.exe`) and the native one
 /// (`Traybay_<v>_x64-setup.exe`).
 pub fn trust(public_key: &str) -> Trust<'_> {
     Trust {
@@ -160,7 +160,7 @@ pub fn restart_args(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
 
 /// The newer release the first readable feed of `feeds` names for this
 /// computer, if any. A feed that cannot be reached, is missing or cannot be
-/// read passes to the next (as the host's check and the Tauri updater do);
+/// read passes to the next (as the host's check and the old app's updater do);
 /// when none can be read, the last one's error stands.
 pub fn find(feeds: &[String], current: &str, limits: &Limits) -> Result<Option<Release>, Error> {
     let target = n8_update::target().ok_or(Error::Unsupported)?;
@@ -556,12 +556,13 @@ pub(crate) mod test_feed {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;
 
-    /// Tauri's form of a key or a signature: the base64 of minisign's text.
+    /// The update signer's form of a key or a signature: the base64 of
+    /// minisign's text.
     pub fn encode(bytes: &[u8]) -> String {
         STANDARD.encode(bytes)
     }
 
-    /// A throwaway key pair in Tauri's form: the public key as base64 of
+    /// A throwaway key pair in the signer's form: the public key as base64 of
     /// minisign's public key file, and a signer.
     pub struct Key {
         pub public: String,
@@ -577,8 +578,8 @@ pub(crate) mod test_feed {
             Key { public, pair }
         }
 
-        /// What `tauri signer sign --app-version <version>` writes (without a
-        /// version when `version` is `None`).
+        /// What the signer's `--app-version <version>` writes (without a version
+        /// when `version` is `None`).
         pub fn sign(&self, data: &[u8], file: &str, version: Option<&str>) -> String {
             let mut comment = format!("timestamp:1796000000\tfile:{file}");
             if let Some(version) = version {

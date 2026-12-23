@@ -1,5 +1,7 @@
 # Window features by shell
 
+**History:** this is a comparison of two windows, of which only the native one is left; for how things are today see [README.md](../README.md), [DEVELOPMENT.md](DEVELOPMENT.md) and [DECISIONS.md](DECISIONS.md).
+
 > **Frozen since 2026-12-01 (D46).**
 > Traybay is Windows-only, so there is no second shell to compare and this page is no longer kept in step.
 > It is kept as a record of the Tauri window and goes away with the Tauri app.

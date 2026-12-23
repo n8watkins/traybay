@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes the update feed Tauri's updater reads (latest.json): the version,
+// Writes the update feed in the old 0.6.x app's format (latest.json): the version,
 // its notes and, per platform, the download URL and the minisign signature
 // the build wrote next to the installer (.sig).
 //
@@ -72,7 +72,7 @@ platforms.forEach((platform, i) => {
   }
   if (url.protocol !== "https:" && !(allowHttp && url.protocol === "http:")) fail(`${url} must be HTTPS`);
   const signature = readFileSync(sigs[i], "utf8").trim();
-  // A Tauri signature is the base64 of a minisign signature file.
+  // A signature is the base64 of a minisign signature file.
   const decoded = Buffer.from(signature, "base64").toString("utf8");
   if (!decoded.startsWith("untrusted comment:")) fail(`${sigs[i]} is not a Tauri updater signature`);
   feed.platforms[platform] = { signature, url: url.href };

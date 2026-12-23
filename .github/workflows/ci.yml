@@ -62,8 +62,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # The release scripts' tests, with the Tauri CLI the release workflows
-      # sign with (the root's pinned devDependency, installed above).
+      # The release scripts' tests, with the update signer the release workflows
+      # use (the root's pinned devDependency, installed above).
       - name: The release scripts' tests
         run: node --test scripts/*.test.mjs
       - run: rustup toolchain install # the version in rust-toolchain.toml
@@ -288,9 +288,10 @@ jobs:
           path: ${{ runner.temp }}/installer-check/*.json
           if-no-files-found: ignore
       # What makes the native shell what users get (D47): App release builds,
-      # checks and signs its installer and never the Tauri app, the installer
-      # carries traybay.exe alone, and the native tree links no Tauri or
-      # WebView crate. The check is tested against bad samples first.
+      # checks and signs its installer and never the old app's, the installer
+      # carries traybay.exe alone, and the native tree links no WebView crate
+      # and nothing of the old app's. The check is tested against bad samples
+      # first.
       - name: App release ships the native shell and nothing of Tauri's
         if: runner.os == 'Linux'
         run: |
@@ -346,7 +347,7 @@ jobs:
   # two failed starts with checks off, and a setup run over a running copy
   # closes it cleanly through the Restart Manager
   # (native/tests/update/native-update.ps1).
-  # The setups are signed with `tauri signer sign --app-version`, the
+  # The setups are signed with the update signer's `--app-version`, the
   # signature App release publishes; the real key never reaches a pull
   # request.
   native-update:
@@ -363,7 +364,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # The Tauri CLI the release workflows sign with (the root's pinned devDependency).
+      # The update signer the release workflows use (the root's pinned devDependency).
       - run: npm ci
       - run: rustup toolchain install # the version in rust-toolchain.toml
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

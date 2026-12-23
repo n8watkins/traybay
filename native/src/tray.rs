@@ -765,7 +765,7 @@ mod tests {
     }
 
     /// Since the switch the native shell owns the sign-in entry, as the
-    /// Tauri app did (D47): a click turns the setting the other way.
+    /// old app did (D47): a click turns the setting the other way.
     #[test]
     fn start_at_sign_in_turns_the_setting_the_other_way() {
         use crate::commands::sign_in_command;

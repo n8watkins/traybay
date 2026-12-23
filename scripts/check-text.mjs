@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 const OLD_NAME = /n8[ _-]?tray/i
 
 // The only places the old name may remain (docs/NATIVE-SWITCH.md, "Where the
-// old name may remain"): history, since R3 (D70) and the Tauri app's
+// old name may remain"): history, since R3 (D70) and the old app's
 // deletion (D71).
 const OLD_NAME_ALLOWED = [
   // History: never rewritten.

@@ -53,7 +53,7 @@ if (-not $Version) {
 if ($Version -notmatch '^(\d+\.\d+\.\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$') { throw "version must be semver (x.y.z, optionally -prerelease and +build), got '$Version'" }
 # The installer's own file version has four numbers: the numeric core and 0 (as native/build.rs).
 $version4 = "$($Matches[1]).0"
-# What Tauri's template adds to the installed size: the exe's size in kB.
+# What the old 0.6.x app's installer added to the installed size: the exe's size in kB.
 $sizeKb = [int][math]::Floor((Get-Item -LiteralPath $Exe).Length / 1024)
 if (-not $Icon) { $Icon = Join-Path $repo "native\icons\icon.ico" }
 if (-not (Test-Path -LiteralPath $Icon)) { throw "icon not found: $Icon" }
