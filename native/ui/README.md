@@ -1,6 +1,6 @@
 # Traybay's native window and widget kit
 
-The native window began as an exact copy of the Tauri app's web view window (its `app/ui` folder, removed by D71), with the changes the owner approved on 2026-11-25 and 26.
+The native window began as an exact copy of the old 0.6.x app's web view window (its `app/ui` folder, removed by D71), with the changes the owner approved on 2026-11-25 and 26.
 Since D63 it has the look Traybay shares with Pulse: a plain window, soft cards, pills, and details that open in place as cards under what opened them, in a window that keeps one height.
 Where a spec below says "today's", it means the words and figures of the web view window, which the native window still uses unless D63 changed them.
 This folder holds the shell (one window and its navigation), the shared look (theme tokens and widgets), one stub per view, and the gallery that shows them all.
@@ -113,7 +113,7 @@ Navigation is `Nav.go(View, id)`, `Nav.back()` and `Nav.close()` in Slint.
 
 ## The views
 
-Each view began as a copy of one of the web view window's files (its `src/views/`, gone with the Tauri app, D71) and its helpers in `model.ts` and `format.ts` (ported in `view::format`).
+Each view began as a copy of one of the web view window's files (its `src/views/`, gone with the old app, D71) and its helpers in `model.ts` and `format.ts` (ported in `view::format`).
 "Today's" means the shipped window as it draws on 2026-11-26; where a spec says otherwise, the spec wins.
 Fixtures for shots: `busy`, `healthy`, `trouble`, `watching`, `updating`, `updateFailed`, `empty`, `pinned` and `compactTall` in `native/fixtures/`.
 Their app icons are relative to the spec's examples (`icons/voicedock.svg`, as today's preview reads them); `gallery::fixture` makes them absolute, so a shot shows the real icons with no stage of its own.

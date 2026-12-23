@@ -1,5 +1,7 @@
 # The native switch and the Traybay rename
 
+**History:** this is the plan of work that is finished; for how things are today see [README.md](../README.md), [DEVELOPMENT.md](DEVELOPMENT.md) and [DECISIONS.md](DECISIONS.md).
+
 > **2026-12-01: Traybay is Windows-only (D46).**
 > The owner dropped the Tauri app for macOS and Linux: "can't we just drop the tauri element of traybay and just make this a windows only thing and speedline this".
 > This supersedes the 2026-11-29 plan below to ship the Tauri app on macOS and Linux.

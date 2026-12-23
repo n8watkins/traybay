@@ -7,6 +7,8 @@ This replaces the repository variable `STABLE_GO` (D49) and the owner's word giv
 
 - The updater key (`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) is a secret of the GitHub environment `release`, not of the repository.
   GitHub hands an environment's secrets only to a job that names the environment, and holds such a job until a required reviewer approves it.
+- The update signer is the package `@tauri-apps/cli`, pinned to an exact version in `package.json`, and installed copies check its signatures (minisign key format).
+  Do not remove or swap it casually.
 - The environment's only required reviewer is the owner, admins cannot bypass it, and only the branch `main` may use it (both workflows publish only from main).
 - One job per workflow names it: "Sign with the updater key" (`sign-real`) in `app-release.yml` and in `rc.yml`.
   The build runs first, so the owner approves an installer that is already built and checked.

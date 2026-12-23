@@ -18,7 +18,7 @@ Pin the tag: the authoring check is strict, so a newer kit may know fields an ol
 | Kit | Checks |
 |---|---|
 | `n8tray-conformance` up to `v0.6.0` (installed from `https://github.com/n8watkins/n8tray`, which redirects) | contract 2 |
-| `traybay-conformance`, from the first release that carries contract 3 (planned 0.8.0) | contract 3 only |
+| `traybay-conformance`, from `v0.8.0`, the first release with contract 3 | contract 3 only |
 
 The kit checks and probes contract 3 only: it rejects a contract 2 document (`contract` is `2`), and its fake module and test tray speak contract 3.
 
