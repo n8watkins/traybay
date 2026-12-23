@@ -21,12 +21,12 @@ Trying a release candidate over his own copy before he approves a stable release
 
 ## What the owner sees
 
-1. A release tag (from `npm run release -- --push`) publishes the GitHub Release with its notes (release-kit's Release workflow), then App release builds the installer; or a real Release candidate run builds the candidate.
+1. A release tag (from `npm run release -- --push`) makes a draft GitHub Release with its notes (the Release workflow), then App release builds the installer; or a real Release candidate run builds the candidate.
 2. The run then pauses at "Sign with the updater key", shown as "Waiting", and GitHub emails the owner (and notifies the GitHub mobile app).
 3. Before approving, he checks what he is approving, on the run's page and in the "A published release" or "The inputs" step: the tag or candidate version, and the commit that was built, which must be the one he expects on main.
    App release builds the tag's commit and Release candidate the commit it was given; after the click the key signs whatever that build produced, so an approval is for this version from this commit, not for "a release".
 4. He clicks **Review deployments**, ticks `release`, and clicks **Approve and deploy**.
-   One approval covers the run: it signs, writes the feed, publishes, and then starts the web demo's release (D75).
+   One approval covers the run: it signs, writes the feed, makes the release public, and then starts the web demo's release (D75).
    **Reject** stops the run with nothing signed or published.
 5. An approval that never comes leaves the run waiting for up to 30 days, then it fails; nothing is signed, and "Re-run failed jobs" asks again.
    The built installer the signing job uses is kept 30 days, so an approval within that window always finds it.
@@ -37,12 +37,11 @@ A dry run (`dry_run` on) signs with a throwaway key and waits for no one.
 
 ## The GitHub Release before the click
 
-release-kit's Release workflow, which the tag starts, publishes a GitHub Release with the notes only, and GitHub marks it "latest", before App release asks for the approval.
-Until the owner approves, `releases/latest/download/traybay-windows.json` and `latest.json` therefore return 404.
-Installed native copies treat that as "no update", so nothing is stranded: they keep their version and update once the approved run uploads the feed.
-If he rejects the run, he should delete that GitHub Release (or mark it a pre-release), so "latest" goes back to the previous release and its feed.
-
-Follow-up for release-kit: create the release as a draft, or not as latest, and let App release mark it latest after the feed checks pass, so "latest" never points at a release without a feed.
+Until the owner approves, the GitHub Release is a draft that only the owner sees (D76).
+The Release workflow, which the tag starts, makes it with the notes; App release adds the installer and the feeds after the approval, and only then makes it public and the latest.
+So the previous release stays the latest while the approval is waited for, and its feed and the website's download link keep working.
+If he rejects the run, the live release stays as it was; the draft can be deleted, or published later by running App release again with the tag.
+The tag, the version bump and the changelog on `main` are public before the click, as in any public repository.
 
 ## Setting it up (the owner, once)
 

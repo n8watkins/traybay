@@ -1,5 +1,6 @@
-# The app's installer and its update feed, added to a GitHub Release once the
-# Release workflow (release-kit) has published it: the native shell's NSIS
+# The app's installer and its update feed, added to the draft GitHub Release
+# that the Release workflow (release-kit) made with its notes, which this
+# workflow then makes public (D76): the native shell's NSIS
 # installer (docs/DECISIONS.md, D47), signed with Traybay's updater key, its
 # signature, checksums, and traybay-windows.json, the feed every installed
 # Traybay reads through
@@ -32,19 +33,22 @@
 #                   proves the signing and the checks without the real key.
 #   feed            checks the signature, writes traybay-windows.json and the
 #                   checksums, and copies R2's latest.json; read-only.
-#   publish         uploads to the release; the only job that can write. Skipped
-#                   by a dry run, which therefore leaves nothing published.
+#   publish         uploads to the draft release, then makes it public and the
+#                   latest (scripts/publish-release.mjs); the only job that
+#                   writes. Skipped by a dry run, which therefore leaves
+#                   nothing published.
 #   web-demo        starts web-demo-release.yml on the tag, so the demo on
 #                   n8builds.dev follows the installer (D75).
 #
 # The owner's approval (docs/RELEASE-APPROVAL.md): a real run builds, then
 # waits at "Sign with the updater key" until the owner clicks "Approve and
-# deploy" in GitHub; until then the release has no installer and installed
-# copies find no feed on it. The approval replaces the repository variable
+# deploy" in GitHub; until then the release is a draft that only the owner
+# sees, and the previous release stays the latest for everyone (D76).
+# The approval replaces the repository variable
 # STABLE_GO (D49), which anyone who can push could set.
 #
-# Retry with "Run workflow" and the tag. A release that already has these
-# files is left alone: delete them first to publish a new build.
+# Retry with "Re-run failed jobs", or "Run workflow" and the tag. A public
+# release's files are never replaced; a draft's are.
 #
 # A dry run ("Run workflow" with dry_run on, from any branch) builds the commit
 # the workflow runs on, stamped with the tag's version, and leaves the files
@@ -80,7 +84,7 @@ env:
 
 jobs:
   check:
-    name: A published release
+    name: A release to publish
     # A dry run publishes nothing, so it also runs before the repository is
     # renamed; anything that publishes needs the renamed repository (here, and
     # again in the signing and publishing jobs below).
@@ -90,7 +94,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
+      contents: write # only to read the draft: GitHub shows drafts to no other token
       actions: read # the release environment's rules
     outputs:
       publish: ${{ steps.release.outputs.publish }}
@@ -99,7 +103,7 @@ jobs:
     steps:
       # The tag reaches the shell only through $TAG, and only once it is known
       # to be a plain vX.Y.Z.
-      - name: The tag names a published release
+      - name: The tag names a release
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -118,6 +122,7 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then
             # The commit this workflow runs on, stamped with the tag's version.
             echo "Dry run: building $WORKFLOW_SHA ($WORKFLOW_REF) as ${TAG#v}; nothing is published." | tee -a "$GITHUB_STEP_SUMMARY"
+            printf 'Dry run of Traybay %s, built from %s.\n' "${TAG#v}" "$WORKFLOW_SHA" > notes.md
             { echo "publish=true"; echo "version=${TAG#v}"; echo "ref=$WORKFLOW_SHA"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -131,12 +136,19 @@ jobs:
             echo "::error::Only a dry run may run from $WORKFLOW_REF: publishing signs with the updater key, so it runs from main."
             exit 1
           fi
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName > /dev/null 2>&1; then
-            echo "::notice::$TAG has no GitHub Release (a baseline tag); nothing to build."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          # The Release workflow's draft, with its notes, which the feed carries.
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md; then
+            echo "::error::Could not read the release of $TAG, which the Release workflow makes."
+            exit 1
           fi
           { echo "publish=true"; echo "version=${TAG#v}"; echo "ref=refs/tags/$TAG"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.release.outputs.publish == 'true'
+        with:
+          name: release-notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 30 # GitHub holds an approval up to 30 days
       # A real run's signing job waits for the owner in the environment
       # `release`; refuse before building if that rule is not set up (GitHub
       # would otherwise make the environment, with no rules, on the spot).
@@ -351,6 +363,10 @@ jobs:
           pattern: app-{unsigned,signature}
           path: app-in
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: release-notes
       - name: The update feed and the checksums
         env:
           GH_TOKEN: ${{ github.token }}
@@ -368,15 +384,7 @@ jobs:
           # 0.6.x's updater accepts it when it matches the feed (D44).
           node scripts/verify-updater-signature.mjs --file "app-release/$setup" --sig "app-release/$setup.sig" \
             --pubkey "$pubkey" --version "$VERSION"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md 2> /dev/null; then
-            :
-          elif [ "$DRY_RUN" = "true" ]; then
-            printf 'Dry run of Traybay %s, built from %s.\n' "$VERSION" "$GITHUB_SHA" > notes.md
-          else
-            echo "::error::Could not read the notes of $TAG."
-            exit 1
-          fi
-          node scripts/updater-feed.mjs --version "$VERSION" --notes-file notes.md --out app-release \
+          node scripts/updater-feed.mjs --version "$VERSION" --notes-file release-notes/notes.md --out app-release \
             --feed-name traybay-windows.json --platform windows-x86_64 \
             --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$setup" \
             --sig "app-release/$setup.sig"
@@ -406,7 +414,7 @@ jobs:
           retention-days: 30 # GitHub holds an approval up to 30 days
 
   publish:
-    name: Add to the GitHub Release
+    name: Publish the GitHub Release
     needs: [check, sign-real, feed]
     # Publishes only what the owner approved: the signature from sign-real.
     if: ${{ github.repository == 'n8watkins/traybay' && !cancelled() && needs.sign-real.result == 'success' && needs.feed.result == 'success' && inputs.dry_run != true }}
@@ -415,29 +423,21 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The workflow's own ref (main), never the tag, as in sign-real.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: app-release
           path: app-release
-      - name: Upload, never replacing what people may have downloaded
+      - name: Upload every file, then make the release public
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          existing="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
-          for file in app-release/*; do
-            if printf '%s\n' "$existing" | grep -Fxq "$(basename "$file")"; then
-              echo "::error::$TAG already has $(basename "$file"); delete the app's files from the release to publish this build."
-              exit 1
-            fi
-          done
-          gh release upload "$TAG" app-release/* --repo "$GITHUB_REPOSITORY"
-          # Each feed must name a file that is really there, with its signature.
-          for feed in traybay-windows.json latest.json; do
-            curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$feed" -o check.json
-            url="$(jq -r '.platforms["windows-x86_64"].url' check.json)"
-            curl -fsSIL "$url" > /dev/null
-            echo "Published $feed: $url"
-          done
+        run: node scripts/publish-release.mjs --tag "$TAG" --dir app-release
 
   web-demo:
     name: Start the web demo release

@@ -1383,3 +1383,20 @@ Until now a pushed tag started Web demo release (D62), so the demo went live bef
   A pull request that adds a feature people see also shows it in the demo, or says why it cannot (it needs real Windows data, say).
   CI fails when the demo breaks, not when a feature is missing from it, so this is for the author and the reviewer.
 - **A fix to the demo alone ships in a patch release,** so the two versions never differ.
+
+## D76. A release is a draft until the owner approves it (2026-12-22)
+
+The Release workflow used to publish the GitHub Release with its notes alone, as the latest, before App release asked for the approval.
+Until the click, visitors found a release without an installer, the website's download link had no file, and installed copies found no feed.
+The owner asked for Pulse's order: nothing public before the approval, then everything at once.
+
+- **The draft.**
+  Job `draft` in `release.yml` makes a draft release for the tag before release-kit's own job runs.
+  The kit's publish step finishes a release it finds instead of making one, so it adds the notes and `releases.json` and leaves the draft a draft; release-kit itself is unchanged.
+  A release-kit update that rewrites `release.yml` would drop the job, so `native/scripts/check-release.mjs`, which CI runs, fails without it.
+- **Public last.**
+  `scripts/publish-release.mjs` uploads the installer, its signature, the checksums and the feeds, checks their SHA-256 on GitHub, and only then makes the release public and the latest.
+  It refuses a draft that is not newer than the latest release, and never replaces a public release's files.
+- **The cost.**
+  GitHub shows drafts only to a token that may write, so App release's first job has `contents: write` to read the draft; it writes nothing.
+- **A baseline tag** (release-kit's `--baseline`) would get a draft too, which the owner would delete; Traybay had its baseline long ago.
