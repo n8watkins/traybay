@@ -2,6 +2,11 @@
 # or by running this workflow on a tag. Safe to run again: after a failure use
 # "Re-run failed jobs", or "Run workflow" from main with the tag as input.
 # The steps live in the release-kit repo, pinned below; apply.mjs updates the pin.
+#
+# Traybay's own part is job `draft` (D76): the release starts as a draft, and
+# the kit's publish step, which finishes a release it finds, adds the notes and
+# leaves it one. App release (app-release.yml) makes it public after the
+# owner's approval, with the installer on it.
 name: Release
 
 on:
@@ -23,9 +28,39 @@ permissions:
   contents: read
 
 jobs:
+  draft:
+    name: A draft release
+    # Not for a rehearsal: a release/vX.Y.Z branch publishes nothing.
+    if: github.repository == 'n8watkins/traybay' && (inputs.tag != '' || github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # make the draft, and see drafts
+    steps:
+      - name: Make the draft, unless the release is already there
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
+            echo "::error::'$TAG' is not a vX.Y.Z tag."
+            exit 1
+          fi
+          if out="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1)"; then
+            echo "$TAG has a release already (draft: $out); it is finished, not made again."
+          elif printf '%s' "$out" | grep -qi 'release not found'; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$TAG" \
+              --notes "The notes and the installer follow."
+          else
+            echo "::error::Could not look up the release for $TAG: $out"
+            exit 1
+          fi
+
   release:
+    needs: draft
     # Only the upstream repo publishes: a fork's tags and runs release nothing.
-    if: github.repository == 'n8watkins/traybay' # release-kit: fork guard
+    # After the draft; a rehearsal skips that job, and runs.
+    if: ${{ !cancelled() && needs.draft.result != 'failure' && github.repository == 'n8watkins/traybay' }} # release-kit: fork guard
     permissions:
       contents: write # only the kit's publish job uses it
     uses: n8watkins/release-kit/.github/workflows/release.yml@v3.0.1

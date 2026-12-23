@@ -21,6 +21,9 @@
 //   R2 (D70): App release re-publishes R2's own latest.json, downloaded from
 //   the v0.9.0 release, and never writes it from the new feed; neither
 //   workflow writes beta.json;
+// - .github/workflows/release.yml: it makes the release as a draft before
+//   release-kit's job, and App release is what makes it public (D76); a
+//   release-kit update that rewrites the file would drop that;
 // - native/installer/traybay.nsi: the installer carries one file of ours, the
 //   exe, installed as traybay.exe;
 // - native/Cargo.toml and native/Cargo.lock: the exe is named traybay and
@@ -245,6 +248,25 @@ export function checkReleaseWorkflow(yaml) {
   return problems;
 }
 
+/**
+ * Problems with who sees a release before the owner approves it (D76):
+ * release.yml must make a draft before release-kit's job, which would
+ * otherwise publish the release itself, and app-release.yml must be what
+ * makes it public, after the approval.
+ */
+export function checkDraftFirst(release, appRelease) {
+  const problems = [];
+  const kit = jobLines(release).filter(([job]) => job === "release").map(([, line]) => line.trim());
+  if (!commandLines(release).some((line) => /\bgh\s+release\s+create\b.*\s--draft\b/.test(line)) || !kit.includes("needs: draft")) {
+    problems.push("release.yml does not make a draft release (job draft) before release-kit's job, so the release would be public before the owner approves it (D76)");
+  }
+  const publishes = jobLines(appRelease).filter(([, line]) => /\bpublish-release\.mjs\b/.test(line)).map(([job]) => job);
+  if (publishes.length !== 1 || !jobLines(appRelease).some(([job, line]) => job === publishes[0] && /^ {4}needs:.*\bsign-real\b/.test(line))) {
+    problems.push("app-release.yml does not make the release public (scripts/publish-release.mjs) in one job that needs sign-real, the owner's approval (D76)");
+  }
+  return problems;
+}
+
 /** Problems in the installer script: it carries the exe and nothing else of ours. */
 export function checkInstaller(nsi) {
   const problems = [];
@@ -302,7 +324,15 @@ function selfTest() {
   const goodNsi = '!define MAIN_BINARY "traybay"\nSection\n  File "/oname=${MAIN_BINARY}.exe.new" "${EXE_SRC}"\nSectionEnd\n';
   const goodToml = '[package]\nname = "traybay-native"\n\n[[bin]]\nname = "traybay"\npath = "src/main.rs"\n';
   const goodLock = 'version = 4\n\n[[package]]\nname = "slint"\n\n[[package]]\nname = "tray-icon"\n';
+  const goodDraft = "jobs:\n  draft:\n    steps:\n      - run: gh release create \"$TAG\" --draft --verify-tag\n  release:\n    needs: draft\n    uses: kit\n";
+  const goodPublish = "jobs:\n  publish:\n    needs: [check, sign-real, feed]\n    steps:\n      - run: node scripts/publish-release.mjs --tag x --dir y\n";
   const cases = [
+    ["a draft until the approval", checkDraftFirst(goodDraft, goodPublish), 0],
+    ["release.yml as release-kit writes it", checkDraftFirst("jobs:\n  release:\n    uses: kit\n", goodPublish), 1],
+    ["a release made public at once", checkDraftFirst(goodDraft.replace(" --draft", ""), goodPublish), 1],
+    ["release-kit not waiting for the draft", checkDraftFirst(goodDraft.replace("    needs: draft\n", ""), goodPublish), 1],
+    ["public without the approval", checkDraftFirst(goodDraft, goodPublish.replace("sign-real, ", "")), 1],
+    ["never made public", checkDraftFirst(goodDraft, goodPublish.replace("publish-release", "other")), 1],
     ["a clean workflow", checkReleaseWorkflow(goodYaml), 0],
     ["a clean installer", checkInstaller(goodNsi), 0],
     ["a clean native crate", checkNativeCrate(goodToml, goodLock), 0],
@@ -397,6 +427,7 @@ if (process.argv.includes("--self-test")) {
     ...checkSigner("rc.yml", read(".github/workflows/rc.yml")),
     ...checkFrozenFeeds("app-release.yml", read(".github/workflows/app-release.yml"), true),
     ...checkFrozenFeeds("rc.yml", read(".github/workflows/rc.yml"), false),
+    ...checkDraftFirst(read(".github/workflows/release.yml"), read(".github/workflows/app-release.yml")),
     ...checkSignerPin(read("package.json")),
     ...workflows.flatMap((name) => checkSigningJobs(name, read(`.github/workflows/${name}`), name === "rc.yml")),
     ...checkInstaller(read("native/installer/traybay.nsi")),
