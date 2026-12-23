@@ -26,7 +26,7 @@ Trying a release candidate over his own copy before he approves a stable release
 3. Before approving, he checks what he is approving, on the run's page and in the "A published release" or "The inputs" step: the tag or candidate version, and the commit that was built, which must be the one he expects on main.
    App release builds the tag's commit and Release candidate the commit it was given; after the click the key signs whatever that build produced, so an approval is for this version from this commit, not for "a release".
 4. He clicks **Review deployments**, ticks `release`, and clicks **Approve and deploy**.
-   One approval covers the run: it signs, writes the feed and publishes.
+   One approval covers the run: it signs, writes the feed, publishes, and then starts the web demo's release (D75).
    **Reject** stops the run with nothing signed or published.
 5. An approval that never comes leaves the run waiting for up to 30 days, then it fails; nothing is signed, and "Re-run failed jobs" asks again.
    The built installer the signing job uses is kept 30 days, so an approval within that window always finds it.

@@ -1060,7 +1060,7 @@ It is a demo on sample data for Traybay's build page, never a product: Traybay s
 
 ## D62. A release tag packs the web demo as an artifact and publishes it to R2 (2026-12-13)
 
-On a release tag, workflow Web demo release builds the demo (D61) from the tag's source, runs its headless Chromium test, and packs it with `native-web-demo/scripts/package-demo.mjs` as the workflow artifact `traybay-web-demo-<tag>`.
+For a release tag, workflow Web demo release builds the demo (D61) from the tag's source, runs its headless Chromium test, and packs it with `native-web-demo/scripts/package-demo.mjs` as the workflow artifact `traybay-web-demo-<tag>`.
 Job Web demo in CI runs the same packer on every pull request, so it is tested before a tag needs it.
 
 - **The pack:** `pkg/` (the wasm after `wasm-opt -Oz` and its JavaScript glue, with wasm-bindgen's `snippets/`), `poster-light.png` and `poster-dark.png` (the CI golden of the hub, which the page shows until the demo runs and when it cannot), `demo.json` (Traybay's version, the commit, Slint's version, every file's size raw, gzip and brotli with its SHA-256, the functions, scenes, looks, `data-` attributes and events), and `notices/` (a Slint attribution note, Slint's badge files unchanged, and Inter's SIL Open Font License 1.1).
@@ -1068,7 +1068,7 @@ Job Web demo in CI runs the same packer on every pull request, so it is tested b
 - **Where it is published (decided 2026-12-13):** every desktop app's demo pack goes to one Cloudflare R2 bucket, `n8builds-demos`, from the app's own release job, and the website loads it from there.
   Job `publish` in Web demo release needs the pack job, downloads the artifact and runs `native-web-demo/scripts/publish-demo.mjs`, which uploads with the AWS CLI's `s3api put-object` to R2's S3-compatible API at `https://<account id>.r2.cloudflarestorage.com` (region `auto`).
   The AWS CLI is on GitHub's ubuntu runners, so nothing is installed and no dependency is added.
-  The job runs in the GitHub environment `demo-publish`, where the owner is a required reviewer and which holds the secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (an R2 API token with Object Read & Write on the bucket `n8builds-demos` only) and `CLOUDFLARE_ACCOUNT_ID`.
+  The job runs in the GitHub environment `demo-publish`, which only a `v*` tag may use, with no required reviewer (D75), and which holds the secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (an R2 API token with Object Read & Write on the bucket `n8builds-demos` only) and `CLOUDFLARE_ACCOUNT_ID`.
 - **Why S3 and not wrangler:** an R2 token limited to specific buckets is an object-level token, and Cloudflare's R2 troubleshooting page says object-level tokens work only with the S3-compatible API (SigV4) and are refused by the REST API, which `wrangler r2 object put --remote` uses.
   The first version of this job used wrangler and could not have worked with the bucket-only token the owner requires.
   The script sets `AWS_REQUEST_CHECKSUM_CALCULATION` and `AWS_RESPONSE_CHECKSUM_VALIDATION` to `when_required`, because recent AWS CLI versions add a checksum trailer to every upload and Cloudflare's pages do not document R2 support for it.
@@ -1366,3 +1366,20 @@ G2 (the crash loop) shipped with D69.
   Before the first line of a start is written, the WARN and ERROR lines of today's file (UTC day) are read back into the list, repeats folded into a count; only the last 20 are kept.
 - **Left as it was: `Folders::tools`.**
   The audit asked about the trust `location_ok` gives it again; D65 decided it stays and why, and the comment on `Folders::tools` says so.
+
+## D75. The web demo always matches the version people can install (2026-12-22)
+
+The owner's policy, the same for Pulse.
+Until now a pushed tag started Web demo release (D62), so the demo went live before the owner approved the installer, and would have stayed live if he had rejected it.
+
+- **One approval, installer first.**
+  App release starts Web demo release on the tag as its last job, once the installer and `traybay-windows.json` are on the release.
+  A rejected or failed release leaves the live demo as it was.
+- **The demo checks for itself.**
+  Web demo release stops unless the tag's release is public and has `traybay-windows.json`, so running it by hand cannot get ahead of the installer either.
+- **Not at every merge.**
+  Pull requests build and test the demo and publish nothing, so the page never shows a feature nobody can download.
+- **New features show in the demo.**
+  A pull request that adds a feature people see also shows it in the demo, or says why it cannot (it needs real Windows data, say).
+  CI fails when the demo breaks, not when a feature is missing from it, so this is for the author and the reviewer.
+- **A fix to the demo alone ships in a patch release,** so the two versions never differ.

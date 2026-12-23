@@ -1,15 +1,19 @@
-# The web demo for Traybay's build page at n8builds.dev (D61, D62): on a
+# The web demo for Traybay's build page at n8builds.dev (D61, D62): for a
 # release tag, the demo is built from that tag's source, tested in headless
 # Chromium, and packed (native-web-demo/scripts/package-demo.mjs) as a
 # workflow artifact: pkg/ (the wasm after wasm-opt -Oz and its JS glue), the
 # poster (the CI golden of the hub, light and dark), demo.json and the
 # license notices. Job publish then uploads that pack to the R2 bucket
-# n8builds-demos (D62), after the owner approves environment demo-publish.
+# n8builds-demos (D62), in environment demo-publish, which only v* tags may
+# use; it asks for no approval, as the release was approved (D75).
+#
+# App release (app-release.yml) starts it on the tag once the installer and
+# its feed are on the release. By hand: "Run workflow", with the tag under
+# "Use workflow from". Pushing a tag does not start it.
 name: Web demo release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,8 +22,37 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  ref:
+    name: A release people can install
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Only a vX.Y.Z tag
+        run: |
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The web demo is released from a vX.Y.Z tag only, not $GITHUB_REF (choose the tag under 'Use workflow from')."
+            exit 1
+          fi
+      # The demo never shows a version nobody can install: the release's feed
+      # is added only after the owner approved it (D75).
+      - name: Traybay's feed is on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for try in 1 2 3 4 5; do
+            found="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets \
+              --jq '(.isDraft | not) and any(.assets[]; .name == "traybay-windows.json")' || true)"
+            if [ "$found" = "true" ]; then exit 0; fi
+            echo "Try $try: $TAG has no public release with traybay-windows.json yet."
+            if [ "$try" -lt 5 ]; then sleep 10; fi
+          done
+          echo "::error::$TAG is not a release people can install, so its web demo is not published. Finish the release first."
+          exit 1
+
   pack:
     name: Pack the web demo
+    needs: ref
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -64,8 +97,8 @@ jobs:
           retention-days: 90
 
   # Publishes the pack to the R2 bucket the build pages load demos from
-  # (D62), under <app>/<version>/, then latest.json. The job waits for the
-  # owner's approval of environment demo-publish, which holds the only
+  # (D62), under <app>/<version>/, then latest.json. Nobody has to approve
+  # it: environment demo-publish lets only a v* tag in. It holds the only
   # secrets that can write to the bucket: an R2 access key pair limited to
   # that one bucket (R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) and the account
   # id. Such a token works only with R2's S3-compatible API, so the upload is
