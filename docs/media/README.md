@@ -1,18 +1,19 @@
 # Traybay media
 
-Screenshots of the native Windows window for the README, the website and posts.
-Everything here was recorded from a test copy of the app in a home of its own, hosting three stand-in apps (the conformance kit's fake module under the contract's example names), never from a real desktop and never from the installed app.
-The product name in the window still reads "Traybay" because the rename to Traybay has not landed in the app yet.
+Pictures of the Windows window for the README, the website and posts.
 
 | File | What it shows |
 | --- | --- |
-| `traybay-hub-dark.png` | The hub in the dark theme, cropped to the window (380 by 310 pixels, 100% scale). |
+| `traybay-hub-dark.png` | The hub in the dark theme (380 by 400 pixels, 100% scale). |
 | `traybay-hub-light.png` | The same window in the light theme. |
 
-There are no 2x stills: the window follows the monitor's scale and the app has no hook to force one, so a 200% display is needed.
+The apps in them are sample data, never a real desktop.
 
-## How they were made
+## How they are made
 
-`native/scripts/shots.ps1` starts the release exe in an isolated home (`TRAYBAY_HOME`) with `TRAYBAY_THEME` set per case and `TRAYBAY_NO_ACTIVATE=1`, waits until the three stand-in apps report ready, and captures the window with `PrintWindow` by its window handle.
-It sends no keys, makes no clicks, never takes the focus and never captures the screen.
-The stand-in apps' summary lines come from the fake module's `--summary` flag.
+Both are copies of the window's golden images, `native/tests/goldens/view-hub/healthy-dark.png` and `healthy-light.png`, which the tests render from `native/fixtures/healthy.json`.
+They are drawn with the tests' bundled font (Inter), so the lettering differs a little from the window on a real PC.
+After a change to the hub, update the goldens (see [docs/DEVELOPMENT.md](../DEVELOPMENT.md)) and copy the two files here again.
+
+For a picture of the real window, `native/scripts/shots.ps1` captures a release exe in a home of its own with stand-in apps, without taking the focus or capturing the screen.
+The `slint/` folder holds Slint's own badge files, unchanged (see [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)).
